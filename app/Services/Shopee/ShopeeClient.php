@@ -141,6 +141,39 @@ class ShopeeClient
     }
 
     /**
+     * Unggah berkas ke API publik Shopee (multipart), cth. gambar produk ke
+     * /media_space/upload_image. Ditandatangani seperti API publik (tanpa shop_id):
+     * image_id yang dihasilkan bisa dipakai add_item toko mana pun di partner ini.
+     *
+     * @param  array<string, string>  $fields  field multipart tambahan (cth. scene)
+     * @return array<string, mixed>
+     */
+    public function publicUpload(string $path, string $field, string $contents, string $filename, array $fields = []): array
+    {
+        $timestamp = now()->getTimestamp();
+        $url = $this->host().$path.'?'.http_build_query([
+            'partner_id' => $this->partnerId(),
+            'timestamp' => $timestamp,
+            'sign' => $this->sign($path, $timestamp),
+        ]);
+
+        try {
+            $request = Http::acceptJson()->connectTimeout(config('shopee.connect_timeout', 10))->timeout(max(60, (int) config('shopee.timeout')))
+                ->attach($field, $contents, $filename);
+
+            foreach ($fields as $name => $value) {
+                $request = $request->attach($name, $value);
+            }
+
+            $response = $request->post($url);
+        } catch (ConnectionException $e) {
+            throw new ShopeeException(ConnectionError::message('Shopee', $e), connectionFailed: true, notSent: ConnectionError::neverSent($e));
+        }
+
+        return $this->parse($response);
+    }
+
+    /**
      * Kirim beberapa request API toko sekaligus (paralel, sebanyak config shopee.concurrency
      * bersamaan), supaya atur pengiriman / cetak resi banyak pesanan tidak menunggu satu per satu.
      * Request yang kena gangguan sementara (batas panggilan, koneksi) diulang sendiri-sendiri

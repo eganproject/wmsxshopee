@@ -66,6 +66,7 @@ class Navigation
                 'items' => [
                     ['label' => 'Toko Marketplace', 'route' => 'marketplace.shops', 'active' => ['marketplace.shops', 'marketplace.background-tasks', 'shopee.mappings.*', 'tiktok.mappings.*'], 'icon' => 'heroicon-o-building-storefront', 'can' => ['shopee.view', 'tiktok.view']],
                     ['label' => 'Produk Channel', 'route' => 'marketplace.channel-products', 'active' => 'marketplace.channel-products', 'icon' => 'heroicon-o-squares-2x2', 'can' => ['shopee.view', 'tiktok.view']],
+                    ['label' => 'Salin Produk', 'route' => 'marketplace.copy-products.index', 'active' => 'marketplace.copy-products.*', 'icon' => 'heroicon-o-document-duplicate', 'can' => 'shopee.copy', 'keywords' => 'copy duplikat produk antar toko shopee'],
                     ['label' => 'Status Produk', 'route' => 'marketplace.products', 'active' => 'marketplace.products', 'icon' => 'heroicon-o-check-badge', 'can' => ['shopee.view', 'tiktok.view']],
                     ['label' => 'Riwayat Sinkron', 'route' => 'marketplace.sync-logs', 'active' => 'marketplace.sync-logs', 'icon' => 'heroicon-o-arrow-path', 'can' => ['shopee.view', 'tiktok.view']],
                 ],

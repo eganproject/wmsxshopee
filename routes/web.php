@@ -24,6 +24,7 @@ use App\Http\Controllers\Marketplace\MarketplaceChannelProductController;
 use App\Http\Controllers\Marketplace\MarketplaceController;
 use App\Http\Controllers\Marketplace\MarketplaceProductStatusController;
 use App\Http\Controllers\Marketplace\MarketplaceSyncLogController;
+use App\Http\Controllers\Marketplace\ShopeeProductCopyController;
 use App\Http\Controllers\Master\BarcodeController;
 use App\Http\Controllers\Master\BundleController;
 use App\Http\Controllers\Master\BundleImportController;
@@ -368,6 +369,11 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         // Produk Channel: semua listing toko (Shopee & TikTok) per produk marketplace beserta variasinya.
         Route::get('channel-products', [MarketplaceChannelProductController::class, 'index'])->middleware('can:marketplace.view')->name('channel-products');
         Route::post('channel-products/auto-match', [MarketplaceChannelProductController::class, 'autoMatch'])->middleware('can:marketplace.view')->name('channel-products.auto-match');
+        // Salin Produk: buat produk toko Shopee A di toko Shopee B (gambar diunggah ulang, variasi ikut), lewat antrean.
+        Route::get('copy-products', [ShopeeProductCopyController::class, 'index'])->middleware('can:shopee.copy')->name('copy-products.index');
+        Route::post('copy-products', [ShopeeProductCopyController::class, 'store'])->middleware('can:shopee.copy')->name('copy-products.store');
+        Route::get('copy-products/{copy}', [ShopeeProductCopyController::class, 'show'])->middleware('can:shopee.copy')->name('copy-products.show');
+        Route::post('copy-products/{copy}/retry', [ShopeeProductCopyController::class, 'retry'])->middleware('can:shopee.copy')->name('copy-products.retry');
         Route::post('sync-products', [MarketplaceController::class, 'syncProducts'])->middleware('can:marketplace.view')->name('sync-products');
         Route::post('sync-all', [MarketplaceController::class, 'syncAll'])->middleware('can:marketplace.view')->name('sync-all');
         Route::get('background-tasks', [MarketplaceController::class, 'backgroundTasks'])->middleware('can:marketplace.view')->name('background-tasks');

@@ -218,6 +218,7 @@ return [
                 'connect' => 'Hubungkan, perbarui token & hapus koneksi toko',
                 'mapping' => 'Tarik produk & atur pemetaan SKU',
                 'sync' => 'Sinkron pesanan, resi, stok & retur sekarang',
+                'copy' => 'Salin produk dari satu toko Shopee ke toko Shopee lain',
             ],
         ],
 
