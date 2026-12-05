@@ -40,8 +40,8 @@ class MarketplaceSyncLogController extends Controller
         $user = $request->user();
         $shops = MarketplaceShopSync::shopsFor($user);
         $platforms = collect(['shopee', 'tiktok'])->filter(fn ($p) => $user->can("{$p}.view"))->values()->all();
-        // Job gagal berisi data semua toko, jadi hanya untuk user yang mengakses semua gudang.
-        $jobsVisible = $user->hasAllWarehouses();
+        // Job gagal berisi data semua toko, jadi hanya untuk user tanpa batas gudang & toko.
+        $jobsVisible = $user->hasUnrestrictedAccess();
         $tab = in_array($request->input('tab'), $jobsVisible ? ['push', 'jobs'] : ['push'], true) ? $request->input('tab') : 'logs';
         [$platform, $shopId] = array_pad(explode('-', (string) $request->input('shop'), 2), 2, null);
         $shop = $shops->first(fn ($row) => $row['platform'] === $platform && (string) $row['shop']->id === $shopId);
@@ -139,7 +139,7 @@ class MarketplaceSyncLogController extends Controller
     public function retryJob(Request $request, ?string $job = null): RedirectResponse
     {
         abort_unless($request->user()->canAny(['shopee.sync', 'tiktok.sync']), 403, 'Anda tidak punya izin menyinkron toko marketplace.');
-        abort_unless($request->user()->hasAllWarehouses(), 403, 'Job gagal hanya bisa dikelola user dengan akses semua gudang.');
+        abort_unless($request->user()->hasUnrestrictedAccess(), 403, 'Job gagal hanya bisa dikelola user dengan akses semua gudang dan semua toko.');
 
         $count = FailedJobs::retry($job);
 
@@ -150,7 +150,7 @@ class MarketplaceSyncLogController extends Controller
     public function forgetJob(Request $request, ?string $job = null): RedirectResponse
     {
         abort_unless($request->user()->canAny(['shopee.sync', 'tiktok.sync']), 403, 'Anda tidak punya izin menyinkron toko marketplace.');
-        abort_unless($request->user()->hasAllWarehouses(), 403, 'Job gagal hanya bisa dikelola user dengan akses semua gudang.');
+        abort_unless($request->user()->hasUnrestrictedAccess(), 403, 'Job gagal hanya bisa dikelola user dengan akses semua gudang dan semua toko.');
 
         $count = FailedJobs::forget($job);
 

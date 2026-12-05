@@ -104,6 +104,11 @@ class TiktokShopController extends Controller
             return redirect()->route('marketplace.shops', ['platform' => 'tiktok'])->with('error', 'Gagal menghubungkan toko. '.$e->getMessage());
         }
 
+        // User bertoko terbatas otomatis mendapat akses ke toko yang baru dihubungkannya.
+        foreach ($shops as $shop) {
+            request()->user()?->grantShopAccess('tiktok', $shop->id);
+        }
+
         $names = collect($shops)->map->displayName()->implode(', ');
         Log::info("Toko TikTok terhubung: {$names}");
 

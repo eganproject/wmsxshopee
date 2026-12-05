@@ -50,6 +50,7 @@
                         <th class="h-8 px-4 py-0 font-normal">User</th>
                         <th class="h-8 px-4 py-0 font-normal"><span class="whitespace-nowrap">Role <x-hint text="Kelompok hak akses user. Menentukan menu dan tombol apa saja yang bisa dipakai." /></span></th>
                         <th class="h-8 px-4 py-0 font-normal"><span class="whitespace-nowrap">Gudang <x-hint text="Gudang yang datanya bisa dilihat dan dikelola user ini." /></span></th>
+                        <th class="h-8 px-4 py-0 font-normal"><span class="whitespace-nowrap">Toko <x-hint text="Toko marketplace yang bisa dilihat user ini. Toko tetap harus berada di gudang yang diakses." /></span></th>
                         <th class="h-8 px-4 py-0 font-normal"><span class="whitespace-nowrap">Status <x-hint text="Nonaktif berarti user tidak bisa login, tapi riwayat aktivitasnya tetap tersimpan." /></span></th>
                         <th class="h-8 px-4 py-0 font-normal">Login Terakhir</th>
                         <th class="h-8 px-4 py-0 font-normal text-right">Aksi</th>
@@ -96,6 +97,21 @@
                                             </span>
                                         @empty
                                             <span class="text-xs text-rose-600">Belum ada gudang</span>
+                                        @endforelse
+                                    </div>
+                                @endif
+                            </td>
+                            <td class="px-4 py-2.5">
+                                @if ($user->hasAllShops())
+                                    <span class="text-xs text-slate-500">Semua toko</span>
+                                @else
+                                    <div class="flex flex-wrap gap-1.5">
+                                        @forelse ($user->shopLabels() as $label)
+                                            <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
+                                                <x-heroicon-o-building-storefront class="size-3.5" /> {{ $label }}
+                                            </span>
+                                        @empty
+                                            <span class="text-xs text-rose-600">Belum ada toko</span>
                                         @endforelse
                                     </div>
                                 @endif
@@ -167,7 +183,7 @@
                             </td>
                         </tr>
                     @empty
-                        <x-empty-state colspan="6" icon="heroicon-o-users" title="Belum ada user" description="Tambahkan user untuk tim gudang Anda." />
+                        <x-empty-state colspan="7" icon="heroicon-o-users" title="Belum ada user" description="Tambahkan user untuk tim gudang Anda." />
                     @endforelse
                 </tbody>
             </table>

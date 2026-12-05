@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\LogsActivity;
 use App\Models\Concerns\ScopedToWarehouse;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -69,6 +70,16 @@ class TiktokShop extends Model
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    /**
+     * Hanya toko yang ditugaskan ke user (Akses Toko di form User).
+     *
+     * @param  array{shopee: list<int>, tiktok: list<int>}  $ids
+     */
+    public function restrictToShops(Builder $query, array $ids): void
+    {
+        $query->whereIn($this->qualifyColumn('id'), $ids['tiktok']);
     }
 
     public function mappings(): HasMany
