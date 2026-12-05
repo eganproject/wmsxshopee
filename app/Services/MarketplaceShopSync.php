@@ -49,7 +49,7 @@ class MarketplaceShopSync
     /** User boleh menekan tombol sinkron untuk toko ini. */
     public static function canSync(User $user, string $platform, ShopeeShop|TiktokShop $shop): bool
     {
-        return $user->can("{$platform}.sync") && $user->canAccessWarehouse($shop->warehouse_id);
+        return $user->can("{$platform}.sync") && $user->canAccessWarehouse($shop->warehouse_id) && $user->canAccessShop($platform, $shop->id);
     }
 
     /**
