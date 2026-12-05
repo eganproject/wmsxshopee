@@ -72,7 +72,8 @@ class ShopUserAccessTest extends TestCase
     /** Admin semua gudang, tapi hanya toko Shopee A dan TikTok A. */
     private function shopAUser(): User
     {
-        $user = User::factory()->create()->assignRole('Admin');
+        // Username eksplisit: username acak Faker bisa memakai titik yang ditolak validasi.
+        $user = User::factory()->create(['username' => 'admin_toko_a'])->assignRole('Admin');
         $user->syncShopAccess(false, ["shopee-{$this->shopeeA->id}", "tiktok-{$this->tiktokA->id}"]);
 
         return $user->fresh();
