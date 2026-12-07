@@ -68,6 +68,11 @@ class ShopeeShopController extends Controller
             return redirect()->route('marketplace.shops', ['platform' => 'shopee'])->with('error', 'Gagal menghubungkan toko. '.$e->getMessage());
         }
 
+        // User bertoko terbatas otomatis mendapat akses ke toko yang baru dihubungkannya.
+        foreach ($shops as $shop) {
+            $request->user()->grantShopAccess('shopee', $shop->id);
+        }
+
         $names = collect($shops)->map->displayName()->implode(', ');
 
         return redirect()->route('marketplace.shops', ['platform' => 'shopee'])->with('success', "Toko {$names} berhasil terhubung.");

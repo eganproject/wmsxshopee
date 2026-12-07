@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\LogsActivity;
 use App\Models\Concerns\ScopedToWarehouse;
 use App\Support\DocumentNumber;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -69,6 +70,19 @@ class SalesReturn extends Model
             'return_date' => 'date',
             'received_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Retur marketplace hanya terlihat bila tokonya termasuk toko yang
+     * ditugaskan ke user (Akses Toko). Retur tanpa toko ikut gudang saja.
+     *
+     * @param  array{shopee: list<int>, tiktok: list<int>}  $ids
+     */
+    public function restrictToShops(Builder $query, array $ids): void
+    {
+        $query
+            ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('shopee_shop_id'))->orWhereIn($this->qualifyColumn('shopee_shop_id'), $ids['shopee']))
+            ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('tiktok_shop_id'))->orWhereIn($this->qualifyColumn('tiktok_shop_id'), $ids['tiktok']));
     }
 
     public function order(): BelongsTo
