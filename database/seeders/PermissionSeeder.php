@@ -28,7 +28,7 @@ class PermissionSeeder extends Seeder
             'returns.view', 'returns.create', 'returns.receive', 'returns.delete',
             'damaged.view', 'damaged.move', 'damaged.return', 'damaged.dispose', 'damaged.repair', 'damaged.assemble', 'damaged.approve',
             'opname.view', 'opname.create', 'opname.post', 'opname.delete', 'reports.view',
-            'activity.view', 'shopee.view', 'shopee.mapping', 'shopee.sync',
+            'activity.view', 'shopee.view', 'shopee.mapping', 'shopee.sync', 'shopee.copy',
             'tiktok.view', 'tiktok.mapping', 'tiktok.sync', 'mobile.access', 'mobile.releases',
         ],
         'Staff Gudang' => [
