@@ -364,6 +364,19 @@ class SalesOrder extends Model
             ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('tiktok_shop_id'))->orWhereIn($this->qualifyColumn('tiktok_shop_id'), $shopsIn('tiktok_shops')));
     }
 
+    /**
+     * Pesanan marketplace hanya terlihat bila tokonya termasuk toko yang
+     * ditugaskan ke user. Pesanan manual (tanpa toko) tetap ikut gudang saja.
+     *
+     * @param  array{shopee: list<int>, tiktok: list<int>}  $ids
+     */
+    public function restrictToShops(Builder $query, array $ids): void
+    {
+        $query
+            ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('shopee_shop_id'))->orWhereIn($this->qualifyColumn('shopee_shop_id'), $ids['shopee']))
+            ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('tiktok_shop_id'))->orWhereIn($this->qualifyColumn('tiktok_shop_id'), $ids['tiktok']));
+    }
+
     public function shopeeShop(): BelongsTo
     {
         return $this->belongsTo(ShopeeShop::class)->withoutGlobalScope('warehouse_access');

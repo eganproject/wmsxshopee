@@ -35,6 +35,7 @@ class User extends Authenticatable
         'password',
         'is_active',
         'all_warehouses',
+        'all_shops',
         'created_by',
     ];
 
@@ -45,10 +46,14 @@ class User extends Authenticatable
      */
     protected $attributes = [
         'all_warehouses' => true,
+        'all_shops' => true,
     ];
 
     /** @var list<int>|null Cache ID gudang yang boleh diakses. */
     protected ?array $warehouseIdsCache = null;
+
+    /** @var array{shopee: list<int>, tiktok: list<int>}|null Cache ID toko yang boleh diakses. */
+    protected ?array $shopIdsCache = null;
 
     /**
      * The attributes that should be hidden for serialization.
@@ -72,6 +77,7 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'is_active' => 'boolean',
             'all_warehouses' => 'boolean',
+            'all_shops' => 'boolean',
             'password' => 'hashed',
         ];
     }
@@ -131,6 +137,102 @@ class User extends Authenticatable
         $this->warehouseIdsCache = null;
     }
 
+    public function hasAllShops(): bool
+    {
+        return $this->all_shops || $this->isSuperAdmin();
+    }
+
+    /**
+     * ID toko per platform yang boleh diakses, atau null kalau semua toko.
+     * Dibaca langsung dari tabel pivot agar tidak terkena global scope.
+     * Toko tetap harus berada di gudang yang boleh diakses (dicek scope).
+     *
+     * @return array{shopee: list<int>, tiktok: list<int>}|null
+     */
+    public function accessibleShopIds(): ?array
+    {
+        if ($this->hasAllShops()) {
+            return null;
+        }
+
+        if ($this->shopIdsCache === null) {
+            $rows = DB::table('user_shops')->where('user_id', $this->getKey())->get(['platform', 'shop_id']);
+            $this->shopIdsCache = ['shopee' => [], 'tiktok' => []];
+            foreach ($rows as $row) {
+                if (array_key_exists($row->platform, $this->shopIdsCache)) {
+                    $this->shopIdsCache[$row->platform][] = (int) $row->shop_id;
+                }
+            }
+        }
+
+        return $this->shopIdsCache;
+    }
+
+    public function canAccessShop(string $platform, ?int $shopId): bool
+    {
+        $ids = $this->accessibleShopIds();
+
+        return $ids === null || ($shopId !== null && in_array($shopId, $ids[$platform] ?? [], true));
+    }
+
+    /**
+     * Daftar toko yang ditugaskan, sebagai kunci "platform-id" (cth. "shopee-3").
+     *
+     * @return list<string>
+     */
+    public function shopKeys(): array
+    {
+        $ids = DB::table('user_shops')->where('user_id', $this->getKey())->orderBy('platform')->orderBy('shop_id')->get(['platform', 'shop_id']);
+
+        return $ids->map(fn ($row) => "{$row->platform}-{$row->shop_id}")->all();
+    }
+
+    /**
+     * @param  list<string>  $shopKeys  kunci "platform-id"
+     */
+    public function syncShopAccess(bool $all, array $shopKeys): void
+    {
+        $this->all_shops = $all;
+        $this->save();
+
+        DB::table('user_shops')->where('user_id', $this->getKey())->delete();
+
+        if (! $all) {
+            $rows = collect($shopKeys)->map(fn (string $key) => explode('-', $key, 2))
+                ->filter(fn (array $parts) => count($parts) === 2 && in_array($parts[0], ['shopee', 'tiktok'], true) && ctype_digit($parts[1]))
+                ->map(fn (array $parts) => ['user_id' => $this->getKey(), 'platform' => $parts[0], 'shop_id' => (int) $parts[1]])
+                ->unique(fn (array $row) => $row['platform'].'-'.$row['shop_id'])
+                ->values()
+                ->all();
+
+            if ($rows !== []) {
+                DB::table('user_shops')->insert($rows);
+            }
+        }
+
+        $this->shopIdsCache = null;
+    }
+
+    /**
+     * Tambahkan satu toko ke daftar akses user bertoko terbatas, misalnya toko
+     * yang baru dihubungkannya sendiri, supaya toko itu tidak langsung hilang.
+     */
+    public function grantShopAccess(string $platform, int $shopId): void
+    {
+        if ($this->hasAllShops()) {
+            return;
+        }
+
+        DB::table('user_shops')->insertOrIgnore(['user_id' => $this->getKey(), 'platform' => $platform, 'shop_id' => $shopId]);
+        $this->shopIdsCache = null;
+    }
+
+    /** Tanpa batas gudang maupun toko: boleh melihat data lintas toko seperti job gagal. */
+    public function hasUnrestrictedAccess(): bool
+    {
+        return $this->hasAllWarehouses() && $this->hasAllShops();
+    }
+
     public function scopeActive(Builder $query): void
     {
         $query->where('is_active', true);
@@ -170,6 +272,20 @@ class User extends Authenticatable
             $theirs = $target->accessibleWarehouseIds();
             if ($theirs === null || array_diff($theirs, $own)) {
                 return false;
+            }
+        }
+
+        // Begitu juga akses toko.
+        $ownShops = $this->accessibleShopIds();
+        if ($ownShops !== null) {
+            $theirShops = $target->accessibleShopIds();
+            if ($theirShops === null) {
+                return false;
+            }
+            foreach ($ownShops as $platform => $ids) {
+                if (array_diff($theirShops[$platform], $ids)) {
+                    return false;
+                }
             }
         }
 
@@ -214,6 +330,23 @@ class User extends Authenticatable
             ->values();
     }
 
+    /**
+     * Nama toko yang ditugaskan, cth. "Shopee · Toko A", untuk daftar user & log.
+     *
+     * @return list<string>
+     */
+    public function shopLabels(): array
+    {
+        $ids = $this->accessibleShopIds() ?? ['shopee' => [], 'tiktok' => []];
+
+        $shopee = ShopeeShop::withoutGlobalScope('warehouse_access')->whereIn('id', $ids['shopee'])->orderBy('shop_name')->get()
+            ->map(fn (ShopeeShop $shop) => $shop->channelName());
+        $tiktok = TiktokShop::withoutGlobalScope('warehouse_access')->whereIn('id', $ids['tiktok'])->orderBy('shop_name')->get()
+            ->map(fn (TiktokShop $shop) => $shop->channelName());
+
+        return $shopee->concat($tiktok)->values()->all();
+    }
+
     public function activityModule(): string
     {
         return 'users';
@@ -240,6 +373,7 @@ class User extends Authenticatable
             'Akses Gudang' => $this->all_warehouses
                 ? ['Semua gudang']
                 : Warehouse::withoutGlobalScope('warehouse_access')->whereIn('id', $this->warehouses()->allRelatedIds())->orderBy('code')->pluck('code')->all(),
+            'Akses Toko' => $this->all_shops ? ['Semua toko'] : $this->shopLabels(),
         ];
     }
 }

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\ShopeeShop;
+use App\Models\TiktokShop;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Rules\AccessibleRecord;
@@ -10,6 +12,7 @@ use App\Support\Activity;
 use App\Support\PermissionGroups;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -61,6 +64,7 @@ class UserController extends Controller
             $user->syncRoles(Role::whereIn('id', $data['roles'] ?? [])->get());
             $user->syncPermissions($data['permissions'] ?? []);
             $user->syncWarehouseAccess($data['all_warehouses'], $data['warehouses']);
+            $user->syncShopAccess($data['all_shops'], $data['shops']);
         });
 
         return redirect()->route('admin.users.index')
@@ -95,6 +99,7 @@ class UserController extends Controller
                 $user->syncRoles(Role::whereIn('id', $data['roles'] ?? [])->get());
                 $user->syncPermissions($data['permissions'] ?? []);
                 $user->syncWarehouseAccess($data['all_warehouses'], $data['warehouses']);
+                $user->syncShopAccess($data['all_shops'], $data['shops']);
             }
 
             $user->save();
@@ -149,6 +154,14 @@ class UserController extends Controller
             ]);
         }
 
+        // Begitu juga akses toko.
+        if (! $request->has('all_shops')) {
+            $request->merge([
+                'all_shops' => $user ? $user->all_shops : $actor->hasAllShops(),
+                'shops' => $request->input('shops', $user?->shopKeys() ?? $this->grantableShopKeys()),
+            ]);
+        }
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'alpha_dash', 'min:3', 'max:50', Rule::unique('users')->ignore($user)],
@@ -165,11 +178,17 @@ class UserController extends Controller
             'all_warehouses' => ['nullable', 'boolean', Rule::prohibitedIf(! $isSelf && ! $actor->hasAllWarehouses() && $request->boolean('all_warehouses'))],
             'warehouses' => [Rule::requiredIf(! $isSelf && ! $request->boolean('all_warehouses')), 'nullable', 'array'],
             'warehouses.*' => ['integer', 'distinct', new AccessibleRecord(Warehouse::class)],
+            // Toko: hanya toko yang bisa dilihat pengedit (lolos scope gudang & toko).
+            'all_shops' => ['nullable', 'boolean', Rule::prohibitedIf(! $isSelf && ! $actor->hasAllShops() && $request->boolean('all_shops'))],
+            'shops' => ['nullable', 'array'],
+            'shops.*' => $isSelf ? [] : ['string', 'distinct', Rule::in($this->grantableShopKeys())],
         ], [
             'roles.*.in' => 'Anda tidak bisa memberikan role tersebut.',
             'permissions.*.in' => 'Anda tidak bisa memberikan permission yang tidak Anda miliki.',
             'all_warehouses.prohibited' => 'Anda tidak bisa memberikan akses ke semua gudang.',
             'warehouses.required' => 'Pilih minimal satu gudang, atau aktifkan akses semua gudang.',
+            'all_shops.prohibited' => 'Anda tidak bisa memberikan akses ke semua toko.',
+            'shops.*.in' => 'Toko yang dipilih di luar toko yang bisa Anda akses.',
         ], [
             'name' => 'nama',
             'phone' => 'no. telepon',
@@ -178,8 +197,41 @@ class UserController extends Controller
 
         $data['all_warehouses'] = $request->boolean('all_warehouses');
         $data['warehouses'] = $data['all_warehouses'] ? [] : array_map('intval', $data['warehouses'] ?? []);
+        $data['all_shops'] = $request->boolean('all_shops');
+        $data['shops'] = $data['all_shops'] ? [] : array_values($data['shops'] ?? []);
 
         return $data;
+    }
+
+    /**
+     * Toko yang boleh diberikan pengedit: hanya yang terlihat lewat scope-nya.
+     *
+     * @return list<string>
+     */
+    private function grantableShopKeys(): array
+    {
+        return $this->shopOptions()->pluck('key')->all();
+    }
+
+    /**
+     * Pilihan toko di form, ikut scope user yang sedang mengedit.
+     *
+     * @return Collection<int, array{key: string, platform: string, name: string, warehouse_id: int|null, warehouse: string|null, is_active: bool}>
+     */
+    private function shopOptions(): Collection
+    {
+        $row = fn (string $platform, ShopeeShop|TiktokShop $shop) => [
+            'key' => "{$platform}-{$shop->id}",
+            'platform' => $platform,
+            'name' => $shop->displayName(),
+            'warehouse_id' => $shop->warehouse_id,
+            'warehouse' => $shop->warehouse?->code,
+            'is_active' => (bool) $shop->is_active,
+        ];
+
+        return ShopeeShop::with('warehouse:id,code')->orderBy('shop_name')->get()->map(fn ($shop) => $row('shopee', $shop))
+            ->concat(TiktokShop::with('warehouse:id,code')->orderBy('shop_name')->get()->map(fn ($shop) => $row('tiktok', $shop)))
+            ->values();
     }
 
     /**
@@ -201,6 +253,10 @@ class UserController extends Controller
             'canGrantAllWarehouses' => $actor->hasAllWarehouses(),
             'allWarehouses' => (bool) old('all_warehouses', $user->exists ? $user->all_warehouses : $actor->hasAllWarehouses()),
             'selectedWarehouses' => array_map('intval', old('warehouses', $user->exists ? $user->warehouses()->pluck('warehouses.id')->all() : [])),
+            'shops' => $this->shopOptions(),
+            'canGrantAllShops' => $actor->hasAllShops(),
+            'allShops' => (bool) old('all_shops', $user->exists ? $user->all_shops : $actor->hasAllShops()),
+            'selectedShops' => array_values(old('shops', $user->exists ? $user->shopKeys() : [])),
         ];
     }
 }
