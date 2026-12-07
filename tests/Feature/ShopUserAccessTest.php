@@ -8,7 +8,9 @@ use App\Models\ShopeeShop;
 use App\Models\TiktokShop;
 use App\Models\User;
 use App\Models\Warehouse;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
@@ -95,6 +97,20 @@ class ShopUserAccessTest extends TestCase
         $this->assertTrue($user->fresh()->all_shops);
         $this->assertNull($user->accessibleShopIds());
         $this->assertTrue($this->superAdmin()->hasAllShops());
+    }
+
+    /** Kode baru sudah terpasang tapi migrasi akses toko belum dijalankan: dashboard tetap bisa dibuka. */
+    public function test_login_still_works_before_shop_access_migration_runs(): void
+    {
+        $admin = User::factory()->create(['username' => 'admin_lama'])->assignRole('Admin');
+
+        Schema::dropIfExists('user_shops');
+        Schema::table('users', fn (Blueprint $table) => $table->dropColumn('all_shops'));
+
+        $this->actingAs($admin->fresh());
+
+        $this->get('/dashboard')->assertOk();
+        $this->get('/marketplace/shops')->assertOk()->assertSee('Shopee Toko A')->assertSee('Shopee Toko Jakarta');
     }
 
     public function test_limited_user_only_sees_assigned_shops(): void
