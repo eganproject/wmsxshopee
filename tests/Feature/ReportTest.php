@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Bundle;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SalesOrder;
@@ -114,8 +115,9 @@ class ReportTest extends TestCase
             ->assertSee('KAOS-M')->assertDontSee('KAOS-L');
 
         $rows = $this->readXlsx($this->get(route('reports.movements', ['from' => $from, 'to' => $to, 'export' => 'xlsx']))->streamedContent());
-        $this->assertSame(['SKU', 'Produk', 'Varian', 'Satuan', 'Saldo Awal', 'Masuk', 'Keluar', 'Penyesuaian', 'Saldo Akhir'], $rows[0]);
-        $this->assertSame(['KAOS-M', 'Kaos Polos', 'M', 'PCS', 12, 0, 5, -1, 6], $rows[1]);
+        $this->assertSame(['SKU', 'Produk', 'Varian', 'Satuan', 'Saldo Awal', 'Masuk', 'Keluar', 'Penyesuaian', 'Saldo Akhir', 'Omset', 'Dana Diterima'], $rows[0]);
+        // Barang keluar tanpa pesanan: omset 0.
+        $this->assertSame(['KAOS-M', 'Kaos Polos', 'M', 'PCS', 12, 0, 5, -1, 6, 0, 0], $rows[1]);
         $this->assertCount(2, $rows);
 
         // Termasuk yang tidak bergerak & rentang bulan lalu.
@@ -123,8 +125,71 @@ class ReportTest extends TestCase
         $last = $this->readXlsx($this->get(route('reports.movements', [
             'from' => now()->subMonth()->startOfMonth()->toDateString(), 'to' => now()->subMonth()->endOfMonth()->toDateString(), 'export' => 'xlsx',
         ]))->streamedContent());
-        $this->assertSame(['KAOS-L', 0, 6, 0, 0, 6], [$last[1][0], ...array_slice($last[1], 4)]);
-        $this->assertSame(['KAOS-M', 0, 12, 0, 0, 12], [$last[2][0], ...array_slice($last[2], 4)]);
+        $this->assertSame(['KAOS-L', 0, 6, 0, 0, 6], [$last[1][0], ...array_slice($last[1], 4, 5)]);
+        $this->assertSame(['KAOS-M', 0, 12, 0, 0, 12], [$last[2][0], ...array_slice($last[2], 4, 5)]);
+    }
+
+    public function test_movement_report_adds_revenue_and_seller_income_per_sku(): void
+    {
+        $stock = app(StockService::class);
+        $today = now()->toDateString();
+        $out = fn (string $number, array $items) => $stock->record(
+            ['type' => 'out', 'warehouse_id' => $this->warehouse->id, 'movement_date' => $today, 'reference' => $number], $items, protectOrders: false);
+        $order = fn (string $number, array $extra = []) => SalesOrder::create([
+            'number' => $number, 'status' => 'shipped', 'warehouse_id' => $this->warehouse->id, 'order_date' => $today, 'customer_name' => 'Budi', ...$extra,
+        ]);
+
+        // Manual: 2 × 75.000, belum ada dana diterima.
+        $manual = $order('SO-R1');
+        $manual->items()->create(['product_variant_id' => $this->variant->id, 'qty' => 2, 'price' => 75000]);
+        $out('SO-R1', [['product_variant_id' => $this->variant->id, 'from_location_id' => $this->bin->id, 'qty' => 2]]);
+
+        // Shopee: omset 150.000, escrow 120.000 → dibagi 80.000 (KAOS-M) dan 40.000 (KAOS-L).
+        $shopee = $order('SO-R2', ['shopee_escrow_amount' => 120000]);
+        $shopee->items()->create(['product_variant_id' => $this->variant->id, 'qty' => 1, 'price' => 100000]);
+        $shopee->items()->create(['product_variant_id' => $this->other->id, 'qty' => 1, 'price' => 50000]);
+        $out('SO-R2', [
+            ['product_variant_id' => $this->variant->id, 'from_location_id' => $this->bin->id, 'qty' => 1],
+            ['product_variant_id' => $this->other->id, 'from_location_id' => null, 'qty' => 1],
+        ]);
+
+        // Paket 90.000 berisi 2 KAOS-M + 1 KAOS-L → 60.000 dan 30.000 (isi paket berharga 0).
+        $bundle = Bundle::create(['sku' => 'PAKET-KAOS', 'name' => 'Paket Kaos', 'price' => 90000, 'is_active' => true]);
+        $packed = $order('SO-R3');
+        $line = $packed->bundles()->create(['bundle_id' => $bundle->id, 'qty' => 1, 'price' => 90000]);
+        $packed->items()->create(['sales_order_bundle_id' => $line->id, 'bundle_component_qty' => 2, 'product_variant_id' => $this->variant->id, 'qty' => 2, 'price' => 0]);
+        $packed->items()->create(['sales_order_bundle_id' => $line->id, 'bundle_component_qty' => 1, 'product_variant_id' => $this->other->id, 'qty' => 1, 'price' => 0]);
+        $out('SO-R3', [
+            ['product_variant_id' => $this->variant->id, 'from_location_id' => null, 'qty' => 2],
+            ['product_variant_id' => $this->other->id, 'from_location_id' => null, 'qty' => 1],
+        ]);
+
+        // Barang Keluar Manual bukan penjualan: tidak masuk omset.
+        $bkm = $order('BKM-R4', ['kind' => 'outbound']);
+        $bkm->items()->create(['product_variant_id' => $this->other->id, 'qty' => 1, 'price' => 999999]);
+        $out('BKM-R4', [['product_variant_id' => $this->other->id, 'from_location_id' => null, 'qty' => 1]]);
+
+        $params = ['from' => now()->startOfMonth()->toDateString(), 'to' => $today];
+        $this->get(route('reports.movements', $params))->assertOk()
+            ->assertSee('Rp 310.000')->assertSee('Rp 80.000')->assertSee('Rp 120.000')
+            ->assertViewHas('totals', fn ($t) => round((float) $t->revenue) == 390000 && round((float) $t->received) == 120000 && round((float) $t->unsettled) == 240000);
+
+        $rows = $this->readXlsx($this->get(route('reports.movements', [...$params, 'export' => 'xlsx']))->streamedContent());
+        $this->assertSame(['SKU', 'Produk', 'Varian', 'Satuan', 'Saldo Awal', 'Masuk', 'Keluar', 'Penyesuaian', 'Saldo Akhir', 'Omset', 'Dana Diterima'], $rows[0]);
+        $this->assertSame(['KAOS-L', 3, 80000, 40000], [$rows[1][0], $rows[1][6], $rows[1][9], $rows[1][10]]);
+        $this->assertSame(['KAOS-M', 10, 310000, 80000], [$rows[2][0], $rows[2][6], $rows[2][9], $rows[2][10]]);
+
+        // Filter gudang lain: tidak ada omset. Tanpa hak sales.income kolom dana diterima disembunyikan.
+        $other = Warehouse::create(['code' => 'SBY01', 'name' => 'Gudang Surabaya', 'is_active' => true]);
+        $this->get(route('reports.movements', [...$params, 'warehouse' => $other->id, 'all' => 1]))->assertOk()
+            ->assertViewHas('totals', fn ($t) => (float) $t->revenue == 0);
+
+        $viewer = User::factory()->create();
+        $viewer->givePermissionTo(['reports.view']);
+        $rows = $this->readXlsx($this->actingAs($viewer)->get(route('reports.movements', [...$params, 'export' => 'xlsx']))->streamedContent());
+        $this->assertSame('Omset', end($rows[0]));
+        $this->assertCount(10, $rows[1]);
+        $this->get(route('reports.movements', $params))->assertOk()->assertSee('Rp 310.000')->assertDontSee('Dana Diterima');
     }
 
     public function test_balance_report_shows_totals_as_of_date(): void
