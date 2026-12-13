@@ -87,10 +87,10 @@
                         <th class="h-8 px-4 py-0 font-normal">Produk / Varian</th>
                         <th class="h-8 px-4 py-0 font-normal">Kelas</th>
                         <th class="h-8 px-4 py-0 text-right font-normal">Terjual</th>
-                        <th class="h-8 px-4 py-0 text-right font-normal"><span class="whitespace-nowrap">Kali Keluar <x-hint text="Berapa kali SKU ini keluar karena pengiriman pesanan." /></span></th>
+                        <th class="h-8 px-4 py-0 text-right font-normal"><span class="whitespace-nowrap">Kali Keluar <x-hint text="Berapa pesanan yang mengirim SKU ini dalam periode." /></span></th>
                         <th class="h-8 px-4 py-0 text-right font-normal">Rata-rata/Hari</th>
                         <th class="h-8 px-4 py-0 text-right font-normal"><span class="whitespace-nowrap">Porsi <x-hint text="Persentase SKU ini dari total qty terjual. Kumulatif = jumlah porsi dari SKU terlaris sampai baris ini." /></span></th>
-                        <th class="h-8 px-4 py-0 text-right font-normal">Stok Sekarang</th>
+                        <th class="h-8 px-4 py-0 text-right font-normal"><span class="whitespace-nowrap">Stok Sekarang <x-hint text="Stok saat ini (bukan stok di akhir periode)." /></span></th>
                         <th class="h-8 px-4 py-0 text-right font-normal"><span class="whitespace-nowrap">Cukup <x-hint text="Perkiraan stok cukup untuk berapa hari lagi pada rata-rata penjualan periode ini." /></span></th>
                         <th class="h-8 px-4 py-0 font-normal">Terakhir Terjual</th>
                     </tr>
@@ -129,6 +129,6 @@
     </div>
 
     <p class="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
-        <x-heroicon-o-information-circle class="size-4" /> Penggolongan memakai metode ABC (Pareto) dari qty pesanan yang sudah dikirim. Batas persen Fast dan Medium bisa diubah di filter.
+        <x-heroicon-o-information-circle class="size-4" /> Penggolongan memakai metode ABC (Pareto) dari qty pesanan penjualan yang sudah dikirim (Barang Keluar Manual tidak dihitung). Kelas dihitung dari semua SKU di gudang terpilih; pencarian dan filter kelas hanya menyaring hasilnya. Batas persen Fast dan Medium bisa diubah di filter.
     </p>
 </x-layouts.app>
