@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
+use App\Models\Courier;
 use App\Models\GoodsReceipt;
 use App\Models\SalesOrder;
 use App\Models\StockLedger;
@@ -23,6 +24,11 @@ class DashboardController extends Controller
 {
     /** Jumlah hari pada grafik pergerakan barang. */
     private const CHART_DAYS = 14;
+
+    /** Jumlah hari bawaan & maksimum pada rekap resi harian per ekspedisi. */
+    public const RESI_DAYS = 7;
+
+    public const RESI_MAX_DAYS = 31;
 
     public function __invoke(Request $request): View
     {
@@ -85,6 +91,7 @@ class DashboardController extends Controller
         return view('dashboard', [
             'warehouses' => Warehouse::orderBy('code')->get(['id', 'code', 'name']),
             'orders' => $orders,
+            'resi' => $can('sales.view') ? $this->dailyShipments($request, $warehouseId, $today) : null,
             'lowStock' => $lowStock,
             'receipts' => $receipts,
             'chart' => $can('inventory.view') ? $this->movementChart($warehouseId, $today) : null,
@@ -130,6 +137,68 @@ class DashboardController extends Controller
             'max' => max(1, $days->max('in'), $days->max('out')),
             'in' => $days->sum('in'),
             'out' => $days->sum('out'),
+        ];
+    }
+
+    /**
+     * Rekap resi harian per ekspedisi: jumlah pesanan kurir yang sudah diserahkan
+     * (status Dikirim) per kurir per tanggal kirim. Tanggal kirim memakai
+     * shipped_at, yaitu saat resi discan di Serah Terima atau saat pesanan ikut
+     * dikirim otomatis mengikuti marketplace, sehingga satu pesanan dihitung satu resi.
+     * Pesanan Diambil Pembeli tidak ikut karena tidak punya resi.
+     * Rentang dari ?resi_from & ?resi_to (bawaan 7 hari terakhir, maksimal 31 hari).
+     *
+     * @return array{from: Carbon, to: Carbon, days: Collection, rows: Collection, day_totals: Collection, total: int}
+     */
+    private function dailyShipments(Request $request, ?int $warehouseId, Carbon $today): array
+    {
+        $parse = fn (string $key): ?Carbon => $request->filled($key) ? rescue(fn () => Carbon::parse($request->input($key)), null, false) : null;
+        $to = ($parse('resi_to') ?? $today->copy())->startOfDay()->min($today->copy());
+        $from = ($parse('resi_from') ?? $to->copy()->subDays(self::RESI_DAYS - 1))->startOfDay();
+        if ($from->gt($to)) {
+            [$from, $to] = [$to->copy(), $from];
+        }
+        if ($from->diffInDays($to) >= self::RESI_MAX_DAYS) {
+            $from = $to->copy()->subDays(self::RESI_MAX_DAYS - 1);
+        }
+
+        $counts = SalesOrder::query()
+            ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
+            ->where('status', 'shipped')
+            ->where('delivery_type', 'courier')
+            ->where('shipped_at', '>=', $from->toDateTimeString())
+            ->where('shipped_at', '<', $to->copy()->addDay()->toDateTimeString())
+            ->toBase()
+            ->groupByRaw('courier_id, DATE(shipped_at)')
+            ->selectRaw('courier_id, DATE(shipped_at) as ship_day, COUNT(*) as total')
+            ->get();
+
+        $days = collect(range(0, (int) $from->diffInDays($to)))->map(fn ($offset) => $from->copy()->addDays($offset));
+        $couriers = Courier::query()->whereIn('id', $counts->pluck('courier_id')->filter()->unique())->get(['id', 'code', 'name'])->keyBy('id');
+
+        $rows = $counts->groupBy(fn ($row) => (string) ($row->courier_id ?? ''))
+            ->map(function (Collection $group, string $key) use ($couriers, $days) {
+                $byDay = $group->mapWithKeys(fn ($row) => [$row->ship_day => (int) $row->total]);
+                $courier = $key === '' ? null : $couriers->get((int) $key);
+
+                return [
+                    'courier_id' => $key === '' ? null : (int) $key,
+                    'name' => $courier?->name ?? ($key === '' ? 'Kurir belum diatur' : 'Kurir #'.$key),
+                    'code' => $courier?->code,
+                    'days' => $days->map(fn (Carbon $day) => $byDay[$day->toDateString()] ?? 0),
+                    'total' => $byDay->sum(),
+                ];
+            })
+            ->sortBy([['total', 'desc'], ['name', 'asc']])
+            ->values();
+
+        return [
+            'from' => $from,
+            'to' => $to,
+            'days' => $days,
+            'rows' => $rows,
+            'day_totals' => $days->map(fn (Carbon $day, int $i) => $rows->sum(fn ($row) => $row['days'][$i])),
+            'total' => $rows->sum('total'),
         ];
     }
 

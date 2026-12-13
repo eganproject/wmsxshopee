@@ -80,6 +80,93 @@
             </div>
         @endif
 
+        {{-- Rekap resi harian per ekspedisi --}}
+        @if ($resi)
+            <div class="card lg:col-span-3">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-900">Rekap Resi Harian per Ekspedisi</h2>
+                        <p class="text-xs text-slate-500">Pesanan kurir yang sudah diserahkan (status Dikirim), dihitung dari tanggal scan serah terima. Total <b class="font-medium text-slate-900 tabular-nums">{{ $fmt($resi['total']) }}</b> resi.</p>
+                    </div>
+                    <form method="GET" class="flex flex-wrap items-center gap-2 text-sm" data-testid="resi-range">
+                        @if ($wh)<input type="hidden" name="warehouse" value="{{ $wh }}">@endif
+                        <label class="flex items-center gap-1.5 text-slate-500">Dari
+                            <input type="date" name="resi_from" value="{{ $resi['from']->toDateString() }}" max="{{ today()->toDateString() }}" class="form-input w-auto py-1" aria-label="Tanggal awal rekap resi">
+                        </label>
+                        <label class="flex items-center gap-1.5 text-slate-500">s/d
+                            <input type="date" name="resi_to" value="{{ $resi['to']->toDateString() }}" max="{{ today()->toDateString() }}" class="form-input w-auto py-1" aria-label="Tanggal akhir rekap resi">
+                        </label>
+                        <button type="submit" class="btn-secondary py-1">Terapkan</button>
+                        @php $quick = fn (int $days) => route('dashboard', array_filter(['warehouse' => $wh, 'resi_from' => today()->subDays($days - 1)->toDateString(), 'resi_to' => today()->toDateString()])); @endphp
+                        <span class="flex items-center gap-1 text-xs text-slate-500">
+                            <a href="{{ $quick(7) }}" class="rounded-md px-1.5 py-0.5 hover:bg-slate-100 hover:text-slate-900">7 hari</a>
+                            <a href="{{ $quick(14) }}" class="rounded-md px-1.5 py-0.5 hover:bg-slate-100 hover:text-slate-900">14 hari</a>
+                            <a href="{{ $quick(30) }}" class="rounded-md px-1.5 py-0.5 hover:bg-slate-100 hover:text-slate-900">30 hari</a>
+                        </span>
+                    </form>
+                </div>
+                @if ($resi['rows']->isEmpty())
+                    <p class="px-5 py-10 text-center text-sm text-slate-500">Belum ada resi yang dikirim pada {{ $resi['from']->translatedFormat('d M Y') }}{{ $resi['from']->ne($resi['to']) ? ' s/d '.$resi['to']->translatedFormat('d M Y') : '' }}.</p>
+                @else
+                    @php
+                        $resiLink = fn ($courierId, $day) => route('sales.orders.index', array_filter([
+                            'warehouse' => $wh, 'date_by' => 'shipped', 'courier' => $courierId ?? 'none',
+                            'from' => ($day ?? $resi['from'])->toDateString(), 'to' => ($day ?? $resi['to'])->toDateString(),
+                        ], fn ($v) => $v !== null && $v !== ''));
+                        $max = max(1, $resi['rows']->max(fn ($row) => $row['days']->max()));
+                    @endphp
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm" data-testid="resi-table">
+                            <thead>
+                                <tr class="border-b border-slate-100 text-xs text-slate-500">
+                                    <th class="sticky left-0 bg-white px-5 py-2 text-left font-medium">Ekspedisi</th>
+                                    @foreach ($resi['days'] as $day)
+                                        <th @class(['px-2 py-2 text-center font-medium whitespace-nowrap tabular-nums', 'text-slate-900' => $day->isToday()])>
+                                            <span class="block">{{ $day->translatedFormat('D') }}</span>
+                                            <span class="block font-normal">{{ $day->format('d/m') }}</span>
+                                        </th>
+                                    @endforeach
+                                    <th class="px-5 py-2 text-right font-medium">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach ($resi['rows'] as $row)
+                                    <tr class="hover:bg-slate-50/60">
+                                        <td class="sticky left-0 bg-white px-5 py-2 whitespace-nowrap">
+                                            <span class="font-medium text-slate-900">{{ $row['name'] }}</span>
+                                            @if ($row['code'])<span class="ml-1 text-xs text-slate-500">{{ $row['code'] }}</span>@endif
+                                        </td>
+                                        @foreach ($row['days'] as $i => $count)
+                                            <td class="px-2 py-2 text-center tabular-nums">
+                                                @if ($count)
+                                                    <a href="{{ $resiLink($row['courier_id'], $resi['days'][$i]) }}" @class(['inline-block min-w-8 rounded-md px-1.5 py-0.5 font-medium text-slate-900 hover:ring-1 hover:ring-slate-300',
+                                                        'bg-emerald-100' => $count >= $max * 0.66, 'bg-emerald-50' => $count < $max * 0.66])>{{ $fmt($count) }}</a>
+                                                @else
+                                                    <span class="text-slate-300">–</span>
+                                                @endif
+                                            </td>
+                                        @endforeach
+                                        <td class="px-5 py-2 text-right font-semibold text-slate-900 tabular-nums">
+                                            <a href="{{ $resiLink($row['courier_id'], null) }}" class="hover:text-brand-600">{{ $fmt($row['total']) }}</a>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                            <tfoot>
+                                <tr class="border-t border-slate-200 bg-slate-50/60 font-semibold text-slate-900">
+                                    <td class="sticky left-0 bg-slate-50 px-5 py-2">Total per hari</td>
+                                    @foreach ($resi['day_totals'] as $total)
+                                        <td class="px-2 py-2 text-center tabular-nums">{{ $total ? $fmt($total) : '–' }}</td>
+                                    @endforeach
+                                    <td class="px-5 py-2 text-right tabular-nums">{{ $fmt($resi['total']) }}</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                @endif
+            </div>
+        @endif
+
         {{-- Grafik pergerakan barang --}}
         @if ($chart)
             <div class="card flex flex-col lg:col-span-2">
