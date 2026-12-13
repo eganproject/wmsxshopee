@@ -346,7 +346,7 @@ class ShopeeOrderSync
             'courier_id' => $this->courierFor($detail, $package),
             'courier_service' => isset($detail['shipping_carrier']) ? mb_substr($detail['shipping_carrier'], 0, 50) : null,
             'shipping_fee' => $detail['actual_shipping_fee'] ?? $detail['estimated_shipping_fee'] ?? 0,
-            'notes' => filled($detail['message_to_seller'] ?? null) ? 'Pesan pembeli: '.$detail['message_to_seller'] : null,
+            'notes' => filled($detail['message_to_seller'] ?? null) ? SalesOrder::BUYER_NOTE_PREFIX.$detail['message_to_seller'] : null,
         ]));
 
         $this->fillAndConfirm($order, $shop, $detail);

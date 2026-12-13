@@ -535,6 +535,26 @@ class SalesOrder extends Model
         return in_array($this->status, ['draft', ...self::RESERVING], true);
     }
 
+    /** Awalan catatan pesanan yang berasal dari pesan pembeli di Shopee / TikTok. */
+    public const BUYER_NOTE_PREFIX = 'Pesan pembeli: ';
+
+    /** Catatan pembeli tanpa awalan "Pesan pembeli:", atau null bila pesanan tidak punya catatan. */
+    public function buyerNote(): ?string
+    {
+        $note = trim((string) $this->notes);
+        if (str_starts_with($note, self::BUYER_NOTE_PREFIX)) {
+            $note = trim(substr($note, strlen(self::BUYER_NOTE_PREFIX)));
+        }
+
+        return $note !== '' ? $note : null;
+    }
+
+    /** Hanya pesanan yang punya catatan (pesan pembeli dari marketplace atau catatan pesanan manual). */
+    public function scopeWithBuyerNote(Builder $query): void
+    {
+        $query->whereNotNull('notes')->where('notes', '!=', '')->where('notes', '!=', self::BUYER_NOTE_PREFIX);
+    }
+
     public function isShopee(): bool
     {
         return $this->shopee_shop_id !== null;
