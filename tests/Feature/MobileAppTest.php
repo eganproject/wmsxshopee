@@ -17,6 +17,8 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
+use App\Services\SalesOrderService;
+use App\Services\StockCountService;
 use App\Services\StockService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -192,7 +194,7 @@ class MobileAppTest extends TestCase
     {
         $spx = Courier::where('code', 'SPX')->firstOrFail();
         $order = $this->order(['tracking_number' => 'SPX-1', 'courier_id' => $spx->id]);
-        app(\App\Services\SalesOrderService::class)->pack($order);
+        app(SalesOrderService::class)->pack($order);
 
         $this->get('/m/handover')->assertOk()->assertSee($spx->name);
         $this->postJson('/m/handover/scan', ['code' => 'SPX-1'])->assertOk()->assertJsonPath('order.number', $order->number);
@@ -313,6 +315,57 @@ class MobileAppTest extends TestCase
         $this->actingAs($this->staff(['mobile.access', 'opname.create']))->postJson("/m/opname/{$count->id}", ['action' => 'post', 'lines' => [['id' => $m['id'], 'counted_qty' => 19]]])->assertForbidden();
     }
 
+    public function test_opname_can_be_posted_after_all_counts_were_sent(): void
+    {
+        $count = app(StockCountService::class)->create(['warehouse_id' => $this->warehouse->id, 'scope' => 'all', 'count_date' => now()->toDateString()]);
+        $m = $count->items()->where('product_variant_id', $this->kaosM->id)->firstOrFail();
+
+        // Alur di HP: "Kirim hitungan" dulu, lalu tombol Posting tanpa hitungan baru.
+        $this->postJson("/m/opname/{$count->id}", ['lines' => [['id' => $m->id, 'counted_qty' => 18]]])->assertOk();
+        $this->postJson("/m/opname/{$count->id}", ['action' => 'post', 'lines' => []])->assertOk()->assertJsonPath('posted', true);
+
+        $this->assertSame('posted', $count->fresh()->status);
+        $this->assertSame(18, (int) Stock::where('warehouse_location_id', $this->bin->id)->where('product_variant_id', $this->kaosM->id)->value('qty'));
+        // Baris yang tidak dihitung tidak disentuh.
+        $this->assertSame(20, (int) Stock::where('product_variant_id', $this->kaosL->id)->whereNull('warehouse_location_id')->value('qty'));
+
+        // Tanpa hitungan sama sekali tetap ditolak, dan "Kirim" tanpa baris juga.
+        $empty = app(StockCountService::class)->create(['warehouse_id' => $this->warehouse->id, 'scope' => 'all', 'count_date' => now()->toDateString()]);
+        $this->postJson("/m/opname/{$empty->id}", ['action' => 'post', 'lines' => []])->assertUnprocessable()->assertJsonPath('errors.count.0', 'Belum ada baris yang dihitung.');
+        $this->postJson("/m/opname/{$empty->id}", ['lines' => []])->assertUnprocessable()->assertJsonPath('errors.lines.0', 'Belum ada hitungan yang dikirim.');
+    }
+
+    public function test_opname_lines_carry_sheet_scope_and_other_warehouse_sheets_are_hidden(): void
+    {
+        $zone = $this->warehouse->zones()->first();
+        $otherRack = $this->warehouse->zones()->create(['code' => 'B', 'name' => 'Zona B', 'type' => 'storage', 'is_active' => true])
+            ->racks()->create(['code' => 'B01', 'levels' => 1, 'is_active' => true]);
+        $otherBin = $otherRack->locations()->create(['warehouse_id' => $this->warehouse->id, 'code' => 'B01-01-01', 'type' => 'bin', 'is_active' => true]);
+
+        $zoned = app(StockCountService::class)->create(['warehouse_id' => $this->warehouse->id, 'scope' => 'zone', 'warehouse_zone_id' => $zone->id, 'count_date' => now()->toDateString()]);
+        $this->getJson("/m/opname/{$zoned->id}/lines")->assertOk()
+            ->assertJsonPath('scope', 'zone')
+            ->assertJsonPath('allow_unbinned', false)
+            ->assertJsonPath('allowed_location_ids', [$this->bin->id]);
+
+        $all = app(StockCountService::class)->create(['warehouse_id' => $this->warehouse->id, 'scope' => 'all', 'count_date' => now()->toDateString()]);
+        $this->getJson("/m/opname/{$all->id}/lines")->assertOk()
+            ->assertJsonPath('scope', 'all')
+            ->assertJsonPath('allow_unbinned', true)
+            ->assertJsonPath('allowed_location_ids', null);
+
+        // Rak zona lain tetap ditolak server bila HP mengirimnya.
+        $this->postJson("/m/opname/{$zoned->id}", ['lines' => [['product_variant_id' => $this->kaosL->id, 'warehouse_location_id' => $otherBin->id, 'counted_qty' => 1]]])
+            ->assertUnprocessable()->assertJsonFragment(['lines.0.warehouse_location_id' => ['Lokasi di luar cakupan opname ini.']]);
+
+        // Lembar gudang lain tidak dibuka dari gudang aktif aplikasi.
+        $other = Warehouse::create(['code' => 'BDG01', 'name' => 'Gudang Bandung', 'is_active' => true]);
+        $foreign = app(StockCountService::class)->create(['warehouse_id' => $other->id, 'scope' => 'all', 'count_date' => now()->toDateString()]);
+        $this->withSession(['mobile_warehouse_id' => $this->warehouse->id])->get("/m/opname/{$foreign->id}")->assertNotFound();
+        $this->withSession(['mobile_warehouse_id' => $this->warehouse->id])->get('/m/opname')->assertOk()->assertSee($zoned->number)->assertDontSee($foreign->number);
+        $this->withSession(['mobile_warehouse_id' => $other->id])->get("/m/opname/{$foreign->id}")->assertOk();
+    }
+
     public function test_stock_check_submits_adjustment_for_approval(): void
     {
         $this->getJson('/m/stock-check/bin?code=A01-01-01')->assertOk()
@@ -335,7 +388,7 @@ class MobileAppTest extends TestCase
     public function test_return_from_order_with_condition_and_photo(): void
     {
         $order = $this->order(['tracking_number' => 'RESI-RT']);
-        app(\App\Services\SalesOrderService::class)->pack($order);
+        app(SalesOrderService::class)->pack($order);
         $order->update(['status' => 'shipped', 'shipped_at' => now()]);
 
         $item = $order->items()->first();
@@ -409,8 +462,8 @@ class MobileAppTest extends TestCase
     public function test_reports_mirror_the_web_reports_for_the_active_warehouse(): void
     {
         $order = $this->order(['tracking_number' => 'RESI-LAP']);
-        app(\App\Services\SalesOrderService::class)->pack($order);
-        app(\App\Services\SalesOrderService::class)->ship($order->fresh(), ['courier_id' => Courier::firstOrFail()->id, 'tracking_number' => 'RESI-LAP'], $this->admin->id);
+        app(SalesOrderService::class)->pack($order);
+        app(SalesOrderService::class)->ship($order->fresh(), ['courier_id' => Courier::firstOrFail()->id, 'tracking_number' => 'RESI-LAP'], $this->admin->id);
         $this->kaosM->update(['min_stock' => 50]);
 
         $this->get('/m/reports')->assertOk()->assertSee('Stok per Lokasi')->assertSee('Fast / Slow Moving')->assertSee('Barang Hilang');
