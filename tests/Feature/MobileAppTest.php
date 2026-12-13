@@ -424,6 +424,8 @@ class MobileAppTest extends TestCase
         $this->getJson('/m/reports/movements/data?search=KAOS-M')->assertOk()->assertJsonPath('rows.0.value', '18')->assertJsonPath('summary.1.value', '20')->assertJsonPath('summary.2.value', '2');
         $this->getJson('/m/reports/moving/data')->assertOk()->assertJsonPath('rows.0.title', 'KAOS-M')->assertJsonPath('rows.0.badge', 'Fast Moving');
         $this->getJson('/m/reports/moving/data?class=dead')->assertOk()->assertJsonPath('rows.0.title', 'KAOS-L');
+        $this->getJson('/m/reports/moving/data?search=KAOS-L')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.badge', 'Tidak Bergerak');
+        $this->get('/m/reports/moving')->assertOk()->assertSee('u0022search', false);
         $this->getJson('/m/reports/min-stock/data')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.value', '18')->assertJsonPath('rows.0.badge', 'Kurang 32');
         $this->getJson('/m/reports/reorder/data')->assertOk()->assertJsonPath('rows.0.title', 'KAOS-M');
         $this->getJson('/m/reports/runout/data')->assertOk()->assertJsonPath('rows.0.title', 'KAOS-M')->assertJsonPath('rows.0.value_label', 'hari lagi');
