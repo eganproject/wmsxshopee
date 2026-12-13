@@ -573,6 +573,127 @@ Alpine.data('placementApp', (config) => ({
     },
 }));
 
+/* ---------- Set Lokasi SKU: scan SKU, scan rak, rak jadi lokasi tetap ---------- */
+
+Alpine.data('skuLocationApp', (config) => ({
+    maxBins: config.maxBins || 10,
+    code: '',
+    detail: null,
+    choice: null,
+    capacityBin: null,
+    capacityValue: '',
+    recent: [],
+    loading: false,
+    busy: false,
+    fmt: fmtNum,
+
+    init() {
+        useScan((code) => this.scan(code), { hint: 'Scan SKU barang' });
+    },
+
+    /** Stok ada di bin yang bukan lokasi tetap (hanya info, stok tidak dipindah dari sini). */
+    get misplaced() {
+        return !!this.detail && this.detail.fixed.length > 0 && this.detail.stock.some((s) => !s.fixed);
+    },
+
+    /** Server yang menebak: SKU -> buka barang, rak -> set lokasi (bila SKU sudah terbuka). */
+    async scan(raw) {
+        const code = String(raw || this.code).trim();
+        this.code = '';
+        if (!code || this.busy) return;
+        this.loading = true;
+        try {
+            const data = await getJson(`${config.find}?code=${encodeURIComponent(code)}`);
+            if (data.type === 'location') {
+                if (!this.detail) {
+                    bridge.feedback('warn');
+                    return toast(`${data.location.code} adalah rak. Scan SKU barangnya dulu.`, 'warn');
+                }
+                return this.pickBin(data.location);
+            }
+            this.show(data);
+            bridge.feedback('ok');
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad');
+        } finally {
+            this.loading = false;
+        }
+    },
+
+    openSku(sku) {
+        return this.scan(sku);
+    },
+
+    show(data) {
+        this.detail = { variant: data.variant, fixed: data.fixed, stock: data.stock };
+    },
+
+    /** Rak discan: SKU tanpa lokasi tetap langsung diset; selain itu pilih ganti utama / tambah cadangan. */
+    async pickBin(location) {
+        if (!location.active) {
+            bridge.feedback('error');
+            return toast(`Rak ${location.code} nonaktif.`, 'bad');
+        }
+        const fixed = this.detail.fixed;
+        if (!fixed.length) return this.post('add', { location_id: location.id });
+        if (fixed[0].id === location.id) {
+            bridge.feedback('ok');
+            return toast(`${location.code} sudah jadi lokasi utama ${this.detail.variant.sku}.`, 'ok');
+        }
+        this.choice = location;
+    },
+
+    async post(action, body = {}) {
+        if (this.busy || !this.detail) return;
+        this.busy = true;
+        try {
+            const data = await postJson(`${config.update}/${this.detail.variant.id}`, { action, ...body });
+            this.show(data);
+            this.remember(data);
+            bridge.feedback('ok');
+            toast(data.message, 'ok', 2600);
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad', 4500);
+        } finally {
+            this.busy = false;
+        }
+    },
+
+    async clearAll() {
+        if (!this.detail?.fixed.length) return;
+        if (!window.confirm(`Hapus semua lokasi tetap ${this.detail.variant.sku} di gudang ini?`)) return;
+        await this.post('clear');
+    },
+
+    editCapacity(bin) {
+        this.capacityBin = bin;
+        this.capacityValue = bin.capacity ?? '';
+    },
+
+    async saveCapacity() {
+        const bin = this.capacityBin;
+        this.capacityBin = null;
+        const value = String(this.capacityValue).trim();
+        await this.post('capacity', { location_id: bin.id, capacity: value === '' ? null : Math.max(1, parseInt(value, 10) || 1) });
+    },
+
+    remember(data) {
+        this.recent = [
+            { id: data.variant.id, sku: data.variant.sku, name: data.variant.name, codes: data.fixed.map((b) => b.code) },
+            ...this.recent.filter((r) => r.id !== data.variant.id),
+        ].slice(0, 20);
+    },
+
+    reset() {
+        this.detail = null;
+        this.choice = null;
+        this.capacityBin = null;
+        this.code = '';
+    },
+}));
+
 /* ---------- QC Kemas: resi dulu, lalu SKU ---------- */
 
 Alpine.data('qcApp', () => ({
