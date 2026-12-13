@@ -151,6 +151,60 @@ class ReportTest extends TestCase
             ->assertViewHas('totals', fn ($totals) => (int) $totals->qty === 0 && (int) $totals->row_count === 0);
     }
 
+    public function test_moving_report_classifies_all_skus_before_search_and_ignores_manual_outbound(): void
+    {
+        $stock = app(StockService::class);
+        $header = fn ($type, $date, $reference = null) => ['type' => $type, 'warehouse_id' => $this->warehouse->id, 'movement_date' => $date, 'reference' => $reference];
+        $product = Product::create(['sku' => 'TOPI', 'name' => 'Topi Hitam', 'unit_id' => Unit::where('code', 'PCS')->value('id'), 'has_variants' => false, 'is_active' => true]);
+        $topi = $product->variants()->create(['sku' => 'TOPI', 'name' => null, 'is_active' => true]);
+        $celana = Product::create(['sku' => 'CELANA', 'name' => 'Celana Panjang', 'unit_id' => Unit::where('code', 'PCS')->value('id'), 'has_variants' => false, 'is_active' => true])
+            ->variants()->create(['sku' => 'CELANA', 'name' => null, 'is_active' => true]);
+
+        // TOPI: 100 masuk, 95 terjual lewat 2 pesanan → fast (95% pertama). KAOS-M (5 terjual) mulai di 95% → slow.
+        $stock->record($header('in', now()->subMonth()->toDateString()), [
+            ['product_variant_id' => $topi->id, 'to_location_id' => null, 'qty' => 100],
+            ['product_variant_id' => $celana->id, 'to_location_id' => null, 'qty' => 50],
+        ]);
+        $stock->record($header('out', now()->toDateString()), [['product_variant_id' => $topi->id, 'from_location_id' => null, 'qty' => 60]]);
+        $stock->record($header('out', now()->toDateString()), [['product_variant_id' => $topi->id, 'from_location_id' => null, 'qty' => 35]]);
+
+        // CELANA: 40 keluar lewat Barang Keluar Manual (sampel) → bukan penjualan, tetap "Tidak Bergerak".
+        SalesOrder::create(['number' => 'BKM2612-0001', 'kind' => 'outbound', 'outbound_purpose' => 'sample', 'status' => 'shipped',
+            'warehouse_id' => $this->warehouse->id, 'order_date' => today(), 'customer_name' => 'Marketing', 'shipped_at' => now()]);
+        $stock->record($header('out', now()->toDateString(), 'BKM2612-0001'), [['product_variant_id' => $celana->id, 'from_location_id' => null, 'qty' => 40]]);
+
+        $byClass = fn ($response) => $response->viewData('rows')->mapWithKeys(fn ($row) => [$row->sku => $row->class])->all();
+
+        $all = $this->get(route('reports.moving'))->assertOk();
+        $this->assertSame(['TOPI' => 'fast', 'KAOS-M' => 'slow', 'CELANA' => 'dead', 'KAOS-L' => 'dead'], $byClass($all));
+        $topiRow = $all->viewData('rows')->firstWhere('sku', 'TOPI');
+        $this->assertSame(2, $topiRow->out_count);
+        $this->assertSame(5, $topiRow->stock);
+        $this->assertSame(10, $all->viewData('rows')->firstWhere('sku', 'CELANA')->stock);
+
+        // Mencari "KAOS" tidak boleh mengubah KAOS-M jadi fast: kelas tetap dari semua SKU.
+        $search = $this->get(route('reports.moving', ['search' => 'kaos']))->assertOk();
+        $this->assertSame(['KAOS-M' => 'slow', 'KAOS-L' => 'dead'], $byClass($search));
+        $this->assertEqualsWithDelta(5.0, $search->viewData('rows')->firstWhere('sku', 'KAOS-M')->share, 0.01);
+        $this->assertSame(1, $search->viewData('summary')['slow']['skus']);
+        $this->assertSame(0, $search->viewData('summary')['fast']['skus']);
+
+        // Filter kelas menyaring, bukan menghitung ulang.
+        $this->assertSame(['KAOS-M' => 'slow'], $byClass($this->get(route('reports.moving', ['class' => 'slow']))->assertOk()));
+
+        // Periode lampau: hanya SKU yang sudah ada waktu itu; penjualan bulan ini tidak ikut.
+        $past = $this->get(route('reports.moving', [
+            'from' => now()->subMonths(3)->toDateString(), 'to' => now()->subMonths(2)->toDateString(),
+        ]))->assertOk();
+        $this->assertSame([], $byClass($past));
+
+        // Qty terjual sama persis → kelas sama walau urutan abjad berbeda.
+        $stock->record($header('out', now()->toDateString()), [['product_variant_id' => $this->other->id, 'from_location_id' => null, 'qty' => 5]]);
+        $tie = $byClass($this->get(route('reports.moving', ['fast' => 90, 'medium' => 95]))->assertOk());
+        $this->assertSame($tie['KAOS-L'], $tie['KAOS-M']);
+        $this->assertSame('fast', $tie['TOPI']);
+    }
+
     public function test_reports_need_permission(): void
     {
         $staff = User::create(['name' => 'Staff', 'username' => 'staff', 'email' => 'staff@wms.local', 'password' => 'password', 'is_active' => true]);

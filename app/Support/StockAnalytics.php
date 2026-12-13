@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
  *   Fast / medium / slow : SKU diurutkan dari qty terjual terbanyak; SKU yang
  *                          menyumbang 80% penjualan pertama = fast, 15% berikutnya =
  *                          medium, sisanya slow, tidak terjual sama sekali = tidak bergerak.
+ *                          Kelas dihitung dari semua SKU, filter pencarian hanya menyaring hasil.
  */
 class StockAnalytics
 {
@@ -151,7 +152,12 @@ class StockAnalytics
 
     /**
      * Klasifikasi fast / medium / slow moving per varian dari qty terjual
-     * (mutasi Barang Keluar) dalam rentang tanggal.
+     * (mutasi Barang Keluar dari pesanan penjualan) dalam rentang tanggal.
+     *
+     * Kelas dihitung dari SEMUA SKU di gudang terpilih dulu, baru hasilnya
+     * disaring dengan $search, supaya kelas sebuah SKU tidak berubah hanya
+     * karena dicari. Barang Keluar Manual (BKM) bukan penjualan, jadi tidak
+     * dihitung terjual. Stok yang ditampilkan adalah stok sekarang.
      *
      * @return Collection<int, object>
      */
@@ -160,21 +166,25 @@ class StockAnalytics
         $start = $from->toDateString();
         $end = $to->copy()->addDay()->toDateString();
         $days = max(1, (int) $from->copy()->startOfDay()->diffInDays($to->copy()->startOfDay()) + 1);
-        $sold = "'".implode("','", self::SOLD_TYPES)."'";
+        $types = "'".implode("','", self::SOLD_TYPES)."'";
+        // Keluar ke pembeli: mutasi Barang Keluar yang bukan dari Barang Keluar Manual.
+        $sold = "stock_ledgers.type IN ({$types}) AND (so.kind IS NULL OR so.kind <> 'outbound')";
+        $inRange = "stock_ledgers.movement_date >= '{$start}' AND stock_ledgers.movement_date < '{$end}'";
 
         $rows = StockLedger::query()
             ->join('product_variants', 'product_variants.id', '=', 'stock_ledgers.product_variant_id')
             ->join('products', 'products.id', '=', 'product_variants.product_id')
             ->leftJoin('units', 'units.id', '=', 'products.unit_id')
-            ->where('stock_ledgers.movement_date', '<', $end)
+            ->leftJoin('stock_movements as mv', 'mv.id', '=', 'stock_ledgers.stock_movement_id')
+            ->leftJoin('sales_orders as so', 'so.number', '=', 'mv.reference')
             ->when($warehouseId, fn ($q) => $q->where('stock_ledgers.warehouse_id', $warehouseId))
-            ->when(filled($search), fn ($q) => self::search($q, $search))
             ->groupBy('stock_ledgers.product_variant_id', 'product_variants.sku', 'product_variants.name', 'products.name', 'units.code', 'product_variants.is_active')
             ->selectRaw("stock_ledgers.product_variant_id as id, product_variants.sku, product_variants.name as variant_name,
                 products.name as product_name, units.code as unit_code, product_variants.is_active,
-                SUM(CASE WHEN stock_ledgers.movement_date >= '{$start}' AND stock_ledgers.type IN ({$sold}) THEN stock_ledgers.qty_out ELSE 0 END) as sold,
-                SUM(CASE WHEN stock_ledgers.movement_date >= '{$start}' AND stock_ledgers.type IN ({$sold}) THEN 1 ELSE 0 END) as out_count,
-                MAX(CASE WHEN stock_ledgers.type IN ({$sold}) THEN stock_ledgers.movement_date END) as last_sold,
+                SUM(CASE WHEN {$inRange} AND {$sold} THEN stock_ledgers.qty_out ELSE 0 END) as sold,
+                COUNT(DISTINCT CASE WHEN {$inRange} AND {$sold} THEN stock_ledgers.stock_movement_id END) as out_count,
+                MAX(CASE WHEN {$sold} THEN stock_ledgers.movement_date END) as last_sold,
+                MIN(stock_ledgers.movement_date) as first_movement,
                 SUM(stock_ledgers.qty_in) - SUM(stock_ledgers.qty_out) as stock")
             ->toBase()
             ->get()
@@ -188,15 +198,17 @@ class StockAnalytics
 
                 return $row;
             })
-            // SKU yang tidak terjual dan tidak punya stok tidak relevan.
-            ->reject(fn ($row) => $row->sold === 0 && $row->stock <= 0)
+            // SKU yang tidak terjual dan tidak punya stok tidak relevan; SKU yang
+            // baru ada setelah periode berakhir juga tidak bisa dinilai di periode itu.
+            ->reject(fn ($row) => ($row->sold === 0 && $row->stock <= 0) || $row->first_movement >= $end)
             ->sortBy([['sold', 'desc'], ['sku', 'asc']])
             ->values();
 
         $total = max(1, $rows->sum('sold'));
         $running = 0;
+        $previous = null;
 
-        return $rows->map(function ($row) use ($total, &$running, $fastShare, $mediumShare) {
+        $rows = $rows->map(function ($row) use ($total, &$running, &$previous, $fastShare, $mediumShare) {
             if ($row->sold === 0) {
                 $row->share = 0.0;
                 $row->cumulative = 100.0;
@@ -213,8 +225,23 @@ class StockAnalytics
             $row->cumulative = $running / $total * 100;
             $row->class = $before < $fastShare ? 'fast' : ($before < $mediumShare ? 'medium' : 'slow');
 
+            // SKU dengan qty terjual sama persis tidak boleh beda kelas hanya karena urutan abjad.
+            if ($previous && $previous->sold === $row->sold) {
+                $row->class = $previous->class;
+            }
+            $previous = $row;
+
             return $row;
         });
+
+        if (filled($search)) {
+            $needle = mb_strtolower(trim($search));
+            $rows = $rows->filter(fn ($row) => str_contains(mb_strtolower($row->sku), $needle)
+                || str_contains(mb_strtolower($row->product_name), $needle)
+                || str_contains(mb_strtolower((string) $row->variant_name), $needle))->values();
+        }
+
+        return $rows;
     }
 
     /** @param  Builder|\Illuminate\Database\Query\Builder  $query */
