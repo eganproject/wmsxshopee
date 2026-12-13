@@ -117,7 +117,7 @@ class SalesOrderTest extends TestCase
         ]])->assertSessionHasNoErrors();
         $this->assertSame('picking', $order->fresh()->status);
 
-        app(\App\Services\SalesOrderService::class)->pack($order);
+        app(SalesOrderService::class)->pack($order);
         $this->post("/sales/orders/{$order->id}/ship", ['courier_id' => Courier::first()->id, 'tracking_number' => 'JNE123'])->assertSessionHasNoErrors();
 
         $order->refresh();
@@ -158,7 +158,7 @@ class SalesOrderTest extends TestCase
         $this->post("/sales/orders/{$order->id}/pick", ['picks' => [
             $item->id => [['warehouse_location_id' => $this->binA->id, 'qty' => 2]],
         ]])->assertSessionHasNoErrors();
-        app(\App\Services\SalesOrderService::class)->pack($order);
+        app(SalesOrderService::class)->pack($order);
         $this->get("/sales/orders/{$order->id}")->assertSee('Serahkan ke Pembeli');
 
         $this->post("/sales/orders/{$order->id}/hand-to-customer")->assertSessionHasNoErrors();
@@ -599,7 +599,7 @@ class SalesOrderTest extends TestCase
             ->assertSee('SO-NOC')->assertDontSee('SO-JNT');
     }
 
-    public function test_order_list_filters_instant_and_same_day_shipping(): void
+    public function test_order_list_filters_instant_and_regular_shipping(): void
     {
         $gosend = Courier::create(['code' => 'GSX', 'name' => 'GoSend Uji', 'is_active' => true]);
         $grabInstant = Courier::create(['code' => 'GRBX', 'name' => 'GrabExpress Instant Uji', 'is_active' => true]);
@@ -607,19 +607,46 @@ class SalesOrderTest extends TestCase
         $this->listOrder('SO-GSI', ['courier_id' => $gosend->id, 'courier_service' => 'GoSend Instant']);
         $this->listOrder('SO-GRB', ['courier_id' => $grabInstant->id]);
         $this->listOrder('SO-SPX', ['courier_service' => 'SPX Sameday']);
+        $this->listOrder('SO-GSD', ['courier_id' => $gosend->id, 'courier_service' => 'GoSend Same Day']);
+        $this->listOrder('SO-TTI', ['courier_service' => 'Instant']); // TikTok delivery_option_name
         $this->listOrder('SO-REG', ['courier_id' => $jnt->id, 'courier_service' => 'REG']);
+        $this->listOrder('SO-EXP', ['courier_id' => $jnt->id]); // "J&T Express": kata Express bukan instan
+        $this->listOrder('SO-NOC'); // kurir belum diatur: layanan kosong tetap terhitung reguler
+        $this->listOrder('SO-SELF', ['delivery_type' => 'self_pickup']);
 
+        // Chip Instan / Reguler beserta jumlahnya tampil di atas daftar.
+        $this->get(route('sales.orders.index'))->assertOk()
+            ->assertSee('data-testid="expedition-chips"', false)->assertSee('Instan')->assertSee('Reguler')
+            ->assertSee('data-count="instant">5<', false)
+            ->assertSee('data-count="regular">3<', false);
+
+        // Instan = Instant + Same Day, termasuk kurir on-demand tanpa nama layanan.
         $this->get(route('sales.orders.index', ['speed' => 'instant']))->assertOk()
-            ->assertSee('SO-GSI')->assertSee('SO-GRB')->assertDontSee('SO-SPX')->assertDontSee('SO-REG');
+            ->assertSee('SO-GSI')->assertSee('SO-GRB')->assertSee('SO-SPX')->assertSee('SO-GSD')->assertSee('SO-TTI')
+            ->assertDontSee('SO-REG')->assertDontSee('SO-EXP')->assertDontSee('SO-NOC')->assertDontSee('SO-SELF');
 
+        // Reguler = dikirim kurir, bukan Instant / Same Day. Diambil pembeli tidak ikut.
+        $this->get(route('sales.orders.index', ['speed' => 'regular']))->assertOk()
+            ->assertSee('SO-REG')->assertSee('SO-EXP')->assertSee('SO-NOC')
+            ->assertDontSee('SO-GSI')->assertDontSee('SO-GRB')->assertDontSee('SO-SPX')->assertDontSee('SO-GSD')->assertDontSee('SO-TTI')->assertDontSee('SO-SELF');
+
+        // Nilai lama dari pencarian tersimpan masih jalan: Same Day saja.
         $this->get(route('sales.orders.index', ['speed' => 'same_day']))->assertOk()
-            ->assertSee('SO-SPX')->assertDontSee('SO-GSI')->assertDontSee('SO-REG');
+            ->assertSee('SO-SPX')->assertSee('SO-GSD')->assertDontSee('SO-GSI')->assertDontSee('SO-REG');
 
         $this->get(route('sales.orders.index', ['speed' => 'bogus']))->assertOk()
             ->assertSee('SO-REG')->assertSee('SO-GSI');
 
+        // Chip ikut filter lain (kurir), kecuali filter ekspedisi itu sendiri.
+        $this->get(route('sales.orders.index', ['courier' => $gosend->id, 'speed' => 'regular']))->assertOk()
+            ->assertSee('data-count="instant">2<', false)
+            ->assertSee('data-count="regular">0<', false);
+
         $this->assertSame('instant', SalesOrder::where('number', 'SO-GSI')->first()->deliverySpeed());
+        $this->assertSame('same_day', SalesOrder::where('number', 'SO-GSD')->first()->deliverySpeed());
+        $this->assertTrue(SalesOrder::where('number', 'SO-GRB')->first()->isInstantDelivery());
         $this->assertNull(SalesOrder::where('number', 'SO-REG')->first()->deliverySpeed());
+        $this->assertNull(SalesOrder::where('number', 'SO-EXP')->first()->deliverySpeed());
     }
 
     public function test_order_list_filters_by_label_printed(): void

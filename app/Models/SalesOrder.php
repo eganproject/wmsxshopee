@@ -175,11 +175,21 @@ class SalesOrder extends Model
 
     /**
      * Kecepatan layanan kirim, dikenali dari nama layanan / kurir (GoSend Instant, SPX Sameday, dll).
-     * Instant didahulukan karena harus dikirim dalam hitungan jam.
+     * Same Day dicek lebih dulu supaya "GoSend Same Day" tidak terbaca Instant hanya karena kata GoSend.
+     * Kurir on-demand (GoSend, GrabExpress, Lalamove, Borzo) selalu dianggap instan walau nama layanannya kosong.
      */
     public const DELIVERY_SPEEDS = [
-        'instant' => ['label' => 'Instant', 'keywords' => ['instant', 'instan']],
         'same_day' => ['label' => 'Same Day', 'keywords' => ['same day', 'sameday', 'same-day']],
+        'instant' => ['label' => 'Instant', 'keywords' => ['instant', 'instan', 'gosend', 'go-send', 'go send', 'grabexpress', 'grab express', 'grab-express', 'lalamove', 'borzo']],
+    ];
+
+    /**
+     * Filter ekspedisi di daftar pesanan. Instan = Instant + Same Day (harus dikirim hari itu juga),
+     * Reguler = pesanan dikirim kurir dengan layanan biasa. Diambil pembeli tidak masuk keduanya.
+     */
+    public const EXPEDITION_FILTERS = [
+        'instant' => ['label' => 'Instan', 'hint' => 'Layanan Instant atau Same Day: GoSend, GrabExpress, SPX Instant, SPX Sameday, TikTok Instant / Same Day, dll. Harus dikemas dan diserahkan hari itu juga.'],
+        'regular' => ['label' => 'Reguler', 'hint' => 'Pesanan dikirim kurir dengan layanan biasa (bukan Instant / Same Day). Pesanan diambil pembeli tidak termasuk.'],
     ];
 
     /** Cara barang sampai ke pembeli. Diambil pembeli tidak butuh kurir, resi maupun serah terima. */
@@ -889,25 +899,39 @@ class SalesOrder extends Model
     }
 
     /**
-     * Filter daftar pesanan berdasarkan status Shopee atau selisih status Shopee vs gudang.
-     *
-     * @param  Builder<SalesOrder>  $query
+     * Filter ekspedisi: 'instant' = Instant + Same Day, 'same_day' = Same Day saja,
+     * 'regular' = dikirim kurir tapi bukan Instant / Same Day (lihat DELIVERY_SPEEDS & EXPEDITION_FILTERS).
      */
-    /** Pesanan dengan layanan kirim instant / same day (lihat DELIVERY_SPEEDS). */
     public function scopeDeliverySpeed(Builder $query, string $speed): void
     {
-        $keywords = self::DELIVERY_SPEEDS[$speed]['keywords'] ?? [];
+        $keywords = match ($speed) {
+            'instant', 'regular' => array_merge(...array_column(self::DELIVERY_SPEEDS, 'keywords')),
+            default => self::DELIVERY_SPEEDS[$speed]['keywords'] ?? [],
+        };
 
         if ($keywords === []) {
             return;
         }
 
-        $query->where(function (Builder $q) use ($keywords) {
+        $matches = function (Builder $q) use ($keywords) {
             foreach ($keywords as $keyword) {
-                $q->orWhereRaw('LOWER(courier_service) LIKE ?', ['%'.$keyword.'%'])
+                // COALESCE: layanan kosong tetap terhitung "tidak cocok" (LIKE pada NULL menghasilkan NULL, bukan false).
+                $q->orWhereRaw("LOWER(COALESCE(courier_service, '')) LIKE ?", ['%'.$keyword.'%'])
                     ->orWhereHas('courier', fn (Builder $c) => $c->whereRaw('LOWER(name) LIKE ?', ['%'.$keyword.'%']));
             }
-        });
+        };
+
+        if ($speed === 'regular') {
+            $query->where('delivery_type', 'courier')->whereNot($matches);
+        } else {
+            $query->where($matches);
+        }
+    }
+
+    /** Pesanan dengan layanan Instant atau Same Day (lihat EXPEDITION_FILTERS). */
+    public function isInstantDelivery(): bool
+    {
+        return $this->deliverySpeed() !== null;
     }
 
     /** Kunci DELIVERY_SPEEDS untuk pesanan ini, atau null bila layanan biasa. */
@@ -926,6 +950,11 @@ class SalesOrder extends Model
         return null;
     }
 
+    /**
+     * Filter daftar pesanan berdasarkan status Shopee atau selisih status Shopee vs gudang.
+     *
+     * @param  Builder<SalesOrder>  $query
+     */
     public function scopeShopeeFilter(Builder $query, string $filter): void
     {
         match ($filter) {
