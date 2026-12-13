@@ -175,21 +175,30 @@ class SalesOrder extends Model
 
     /**
      * Kecepatan layanan kirim, dikenali dari nama layanan / kurir (GoSend Instant, SPX Sameday, dll).
-     * Same Day dicek lebih dulu supaya "GoSend Same Day" tidak terbaca Instant hanya karena kata GoSend.
-     * Kurir on-demand (GoSend, GrabExpress, Lalamove, Borzo) selalu dianggap instan walau nama layanannya kosong.
+     * Urutan = prioritas pengecekan: Instan Prioritas (kata instan + prioritas), lalu Same Day,
+     * lalu Instant. Kurir on-demand (GoSend, GrabExpress, Lalamove, Borzo) dianggap instan walau nama layanannya kosong.
      */
     public const DELIVERY_SPEEDS = [
-        'same_day' => ['label' => 'Same Day', 'keywords' => ['same day', 'sameday', 'same-day']],
-        'instant' => ['label' => 'Instant', 'keywords' => ['instant', 'instan', 'gosend', 'go-send', 'go send', 'grabexpress', 'grab express', 'grab-express', 'lalamove', 'borzo']],
+        'instant_priority' => ['label' => 'Instan Prioritas'],
+        'same_day' => ['label' => 'Same Day'],
+        'instant' => ['label' => 'Instant'],
+    ];
+
+    /** Kata kunci pengenal kecepatan layanan, dicocokkan ke nama layanan + nama kurir (huruf kecil). */
+    public const SPEED_KEYWORDS = [
+        'same_day' => ['same day', 'sameday', 'same-day'],
+        'instant' => ['instant', 'instan', 'gosend', 'go-send', 'go send', 'grabexpress', 'grab express', 'grab-express', 'lalamove', 'borzo'],
+        'priority' => ['prioritas', 'priority'],
     ];
 
     /**
-     * Filter ekspedisi di daftar pesanan. Instan = Instant + Same Day (harus dikirim hari itu juga),
-     * Reguler = pesanan dikirim kurir dengan layanan biasa. Diambil pembeli tidak masuk keduanya.
+     * Chip filter ekspedisi di daftar pesanan, sesuai urutan tampil. Diambil pembeli tidak masuk mana pun.
      */
     public const EXPEDITION_FILTERS = [
-        'instant' => ['label' => 'Instan', 'hint' => 'Layanan Instant atau Same Day: GoSend, GrabExpress, SPX Instant, SPX Sameday, TikTok Instant / Same Day, dll. Harus dikemas dan diserahkan hari itu juga.'],
-        'regular' => ['label' => 'Reguler', 'hint' => 'Pesanan dikirim kurir dengan layanan biasa (bukan Instant / Same Day). Pesanan diambil pembeli tidak termasuk.'],
+        'same_day' => ['label' => 'Same Day', 'hint' => 'Layanan Same Day: GoSend Same Day, GrabExpress Same Day, SPX Sameday, TikTok Same Day, dll. Harus diserahkan hari itu juga.'],
+        'instant' => ['label' => 'Instan', 'hint' => 'Layanan Instant biasa: GoSend Instant, GrabExpress Instant, SPX Instant, TikTok Instant, dll. Paket dijemput dalam hitungan jam.'],
+        'instant_priority' => ['label' => 'Instan Prioritas', 'hint' => 'Layanan Instan Prioritas / Instant Priority: paling cepat, didahulukan dari instan biasa.'],
+        'regular' => ['label' => 'Reguler', 'hint' => 'Pesanan dikirim kurir dengan layanan biasa (bukan Instant / Same Day), termasuk yang kurirnya belum diatur. Pesanan diambil pembeli tidak termasuk.'],
     ];
 
     /** Cara barang sampai ke pembeli. Diambil pembeli tidak butuh kurir, resi maupun serah terima. */
@@ -899,36 +908,30 @@ class SalesOrder extends Model
     }
 
     /**
-     * Filter ekspedisi: 'instant' = Instant + Same Day, 'same_day' = Same Day saja,
-     * 'regular' = dikirim kurir tapi bukan Instant / Same Day (lihat DELIVERY_SPEEDS & EXPEDITION_FILTERS).
+     * Filter ekspedisi (lihat EXPEDITION_FILTERS): 'instant_priority', 'same_day', 'instant' saling lepas
+     * mengikuti urutan prioritas deliverySpeed(); 'regular' = dikirim kurir tapi bukan ketiganya.
      */
     public function scopeDeliverySpeed(Builder $query, string $speed): void
     {
-        $keywords = match ($speed) {
-            'instant', 'regular' => array_merge(...array_column(self::DELIVERY_SPEEDS, 'keywords')),
-            default => self::DELIVERY_SPEEDS[$speed]['keywords'] ?? [],
-        };
-
-        if ($keywords === []) {
-            return;
-        }
-
-        $matches = function (Builder $q) use ($keywords) {
-            foreach ($keywords as $keyword) {
+        $has = fn (string $group) => function (Builder $q) use ($group) {
+            foreach (self::SPEED_KEYWORDS[$group] as $keyword) {
                 // COALESCE: layanan kosong tetap terhitung "tidak cocok" (LIKE pada NULL menghasilkan NULL, bukan false).
                 $q->orWhereRaw("LOWER(COALESCE(courier_service, '')) LIKE ?", ['%'.$keyword.'%'])
                     ->orWhereHas('courier', fn (Builder $c) => $c->whereRaw('LOWER(name) LIKE ?', ['%'.$keyword.'%']));
             }
         };
+        $fast = fn (Builder $q) => $q->where($has('instant'))->orWhere($has('same_day'));
 
-        if ($speed === 'regular') {
-            $query->where('delivery_type', 'courier')->whereNot($matches);
-        } else {
-            $query->where($matches);
-        }
+        match ($speed) {
+            'instant_priority' => $query->where($fast)->where($has('priority')),
+            'same_day' => $query->where($has('same_day'))->whereNot($has('priority')),
+            'instant' => $query->where($has('instant'))->whereNot($has('same_day'))->whereNot($has('priority')),
+            'regular' => $query->where('delivery_type', 'courier')->whereNot($fast),
+            default => null,
+        };
     }
 
-    /** Pesanan dengan layanan Instant atau Same Day (lihat EXPEDITION_FILTERS). */
+    /** Pesanan dengan layanan Instant / Same Day / Instan Prioritas (bukan reguler). */
     public function isInstantDelivery(): bool
     {
         return $this->deliverySpeed() !== null;
@@ -938,16 +941,14 @@ class SalesOrder extends Model
     public function deliverySpeed(): ?string
     {
         $text = mb_strtolower(trim(($this->courier_service ?? '').' '.($this->courier?->name ?? '')));
+        $has = fn (string $group) => collect(self::SPEED_KEYWORDS[$group])->contains(fn (string $keyword) => str_contains($text, $keyword));
 
-        foreach (self::DELIVERY_SPEEDS as $key => $meta) {
-            foreach ($meta['keywords'] as $keyword) {
-                if (str_contains($text, $keyword)) {
-                    return $key;
-                }
-            }
-        }
-
-        return null;
+        return match (true) {
+            ! $has('instant') && ! $has('same_day') => null,
+            $has('priority') => 'instant_priority',
+            $has('same_day') => 'same_day',
+            default => 'instant',
+        };
     }
 
     /**
