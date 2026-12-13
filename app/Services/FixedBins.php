@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Stock;
 use App\Models\WarehouseVariantLocation;
+use App\Models\WarehouseVariantSetting;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -112,6 +113,64 @@ class FixedBins
                     'capacity' => $bin['capacity'],
                 ]);
             }
+        });
+    }
+
+    /**
+     * Jadikan satu bin lokasi tetap utama SKU: bin baru di depan, bin yang sudah
+     * jadi cadangan dipindah ke depan, selain itu bin utama lama diganti
+     * (cadangan tetap). Pengaturan default_location_id ikut diperbarui.
+     * Mengembalikan false bila bin itu sudah menjadi lokasi utama.
+     */
+    public function setPrimary(int $warehouseId, int $variantId, int $locationId, ?int $capacity = null): bool
+    {
+        $bins = ($this->for([$warehouseId], [$variantId])->first() ?? collect())
+            ->map(fn ($bin) => ['location_id' => $bin['location_id'], 'capacity' => $bin['capacity']])
+            ->values()->all();
+
+        if (($bins[0]['location_id'] ?? null) === $locationId) {
+            return false;
+        }
+
+        $index = collect($bins)->search(fn ($bin) => $bin['location_id'] === $locationId);
+        if ($index !== false) {
+            [$bin] = array_splice($bins, $index, 1);
+            $capacity ??= $bin['capacity'];
+        } elseif ($bins !== []) {
+            array_shift($bins);
+        }
+        array_unshift($bins, ['location_id' => $locationId, 'capacity' => $capacity]);
+        $this->assign($warehouseId, $variantId, $bins);
+
+        return true;
+    }
+
+    /**
+     * Simpan urutan bin lokasi tetap dan samakan bin utama dengan pengaturan SKU
+     * per gudang (default_location_id), seperti halaman SKU per Gudang di web.
+     *
+     * @param  list<array{location_id: int, capacity: ?int}>  $bins
+     */
+    public function assign(int $warehouseId, int $variantId, array $bins): void
+    {
+        DB::transaction(function () use ($warehouseId, $variantId, $bins) {
+            $this->sync($warehouseId, $variantId, $bins);
+
+            $match = ['warehouse_id' => $warehouseId, 'product_variant_id' => $variantId];
+            $primary = $bins[0]['location_id'] ?? null;
+            $setting = WarehouseVariantSetting::withoutGlobalScope('warehouse_access')->where($match)->first();
+
+            if ($primary === null) {
+                if ($setting && $setting->min_qty === null && $setting->max_qty === null) {
+                    $setting->delete();
+                } elseif ($setting) {
+                    $setting->update(['default_location_id' => null]);
+                }
+
+                return;
+            }
+
+            WarehouseVariantSetting::withoutGlobalScope('warehouse_access')->updateOrCreate($match, ['default_location_id' => $primary]);
         });
     }
 

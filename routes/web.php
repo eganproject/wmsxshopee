@@ -44,7 +44,7 @@ use App\Http\Controllers\Mobile\CatalogController as MobileCatalogController;
 use App\Http\Controllers\Mobile\HandoverController as MobileHandoverController;
 use App\Http\Controllers\Mobile\HomeController as MobileHomeController;
 use App\Http\Controllers\Mobile\OpnameController as MobileOpnameController;
-use App\Http\Controllers\Mobile\PlacementController as MobilePlacementController;
+use App\Http\Controllers\Mobile\TidyController as MobileTidyController;
 use App\Http\Controllers\Mobile\PrintController as MobilePrintController;
 use App\Http\Controllers\Mobile\QcController as MobileQcController;
 use App\Http\Controllers\Mobile\ReceiptController as MobileReceiptController;
@@ -512,10 +512,14 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('reports/{report}/data', [MobileReportController::class, 'data'])->middleware('can:reports.view')->name('reports.data');
         Route::get('reports/{report}', [MobileReportController::class, 'show'])->middleware('can:reports.view')->name('reports.show');
 
-        // Penataan fast/slow moving: checklist per SKU, centang bila barang sudah di area yang sesuai.
-        Route::get('placement', [MobilePlacementController::class, 'index'])->middleware('can:inventory.placement')->name('placement');
-        Route::get('placement/data', [MobilePlacementController::class, 'data'])->middleware('can:inventory.placement')->name('placement.data');
-        Route::post('placement/{variant}', [MobilePlacementController::class, 'store'])->middleware('can:inventory.placement')->name('placement.store');
+        // Rapikan Gudang: tugas pindah barang dari posisi stok nyata, pindah lokasi dengan scan
+        // (Transfer Lokasi), saran lokasi tetap, dan Cek Rak.
+        Route::get('tidy', [MobileTidyController::class, 'index'])->middleware('can:inventory.placement')->name('tidy');
+        Route::get('tidy/tasks', [MobileTidyController::class, 'tasks'])->middleware('can:inventory.placement')->name('tidy.tasks');
+        Route::get('tidy/suggestions', [MobileTidyController::class, 'suggestions'])->middleware('can:inventory.placement')->name('tidy.suggestions');
+        Route::get('tidy/find', [MobileTidyController::class, 'find'])->middleware('can:inventory.placement')->name('tidy.find');
+        Route::post('tidy/move', [MobileTidyController::class, 'move'])->middleware('can:inventory.placement')->name('tidy.move');
+        Route::post('tidy/fix', [MobileTidyController::class, 'fix'])->middleware('can:inventory.placement')->name('tidy.fix');
 
         // Set lokasi tetap SKU: scan SKU lalu scan rak; hanya mengubah penugasan bin, bukan stok.
         Route::get('sku-location', [MobileSkuLocationController::class, 'index'])->middleware('can:inventory.fixed_location')->name('sku-location');

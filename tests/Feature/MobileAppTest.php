@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Courier;
 use App\Models\GoodsReceipt;
-use App\Models\MovingPlacement;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SalesOrder;
@@ -13,6 +12,7 @@ use App\Models\ShipmentHandover;
 use App\Models\Stock;
 use App\Models\StockAdjustment;
 use App\Models\StockCount;
+use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\Unit;
 use App\Models\User;
@@ -25,6 +25,7 @@ use App\Services\StockCountService;
 use App\Services\StockService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -104,7 +105,7 @@ class MobileAppTest extends TestCase
     {
         $order = $this->order(['tracking_number' => 'RESI-1']);
 
-        foreach (['/m', '/m/qc', '/m/handover', '/m/receipts', '/m/receipts/create', '/m/opname', '/m/stock-check', '/m/returns', '/m/print', '/m/outbox', '/m/account', '/m/offline', '/m/placement', '/m/sku-location'] as $url) {
+        foreach (['/m', '/m/qc', '/m/handover', '/m/receipts', '/m/receipts/create', '/m/opname', '/m/stock-check', '/m/returns', '/m/print', '/m/outbox', '/m/account', '/m/offline', '/m/tidy', '/m/sku-location'] as $url) {
             $this->get($url)->assertOk()->assertSee('name="warehouse-id" content="'.$this->warehouse->id.'"', false);
         }
 
@@ -498,57 +499,96 @@ class MobileAppTest extends TestCase
         $this->getJson('/m/reports/balance/data')->assertForbidden();
     }
 
-    public function test_placement_checklist_tracks_fast_and_slow_moving_skus(): void
+    public function test_tidy_tasks_follow_real_stock_positions_and_moves_record_transfers(): void
     {
-        // KAOS-M terjual (fast), KAOS-L tidak bergerak (dead stock). Zona A ditandai area slow,
-        // jadi stok KAOS-M di A01-01-01 tercatat masih di area yang salah.
-        $order = $this->order(['tracking_number' => 'RESI-TATA']);
-        app(SalesOrderService::class)->pack($order);
-        app(SalesOrderService::class)->ship($order->fresh(), ['courier_id' => Courier::firstOrFail()->id, 'tracking_number' => 'RESI-TATA'], $this->admin->id);
+        // Zona A (A01-01-01) ditandai area slow; zona F bertanda fast dengan dua bin kosong.
+        $zoneA = $this->warehouse->zones()->first();
+        $zoneA->update(['moving_area' => 'slow']);
+        $rackA = $zoneA->racks()->first();
+        $binA2 = $rackA->locations()->create(['warehouse_id' => $this->warehouse->id, 'code' => 'A01-01-02', 'type' => 'bin', 'is_active' => true]);
+        $zoneF = $this->warehouse->zones()->create(['code' => 'F', 'name' => 'Fast', 'type' => 'storage', 'moving_area' => 'fast', 'is_active' => true]);
+        $rackF = $zoneF->racks()->create(['code' => 'F01', 'levels' => 1, 'is_active' => true]);
+        $binF1 = $rackF->locations()->create(['warehouse_id' => $this->warehouse->id, 'code' => 'F01-01-01', 'type' => 'bin', 'is_active' => true]);
+        $binF2 = $rackF->locations()->create(['warehouse_id' => $this->warehouse->id, 'code' => 'F01-01-02', 'type' => 'bin', 'is_active' => true]);
+        $binOff = $rackF->locations()->create(['warehouse_id' => $this->warehouse->id, 'code' => 'F01-01-03', 'type' => 'bin', 'is_active' => false]);
 
-        $this->get('/m')->assertOk()->assertSee('Penataan Fast/Slow');
-        $this->get('/m/placement')->assertOk()->assertSee('Zona belum ditandai');
+        // KAOS-M terjual 2 (fast moving), sisa 18 di A01-01-01; pesanan kedua masih picking 2 pcs dari bin itu.
+        $shipped = $this->order(['tracking_number' => 'RESI-RAPI']);
+        app(SalesOrderService::class)->pack($shipped);
+        app(SalesOrderService::class)->ship($shipped->fresh(), ['courier_id' => Courier::firstOrFail()->id, 'tracking_number' => 'RESI-RAPI'], $this->admin->id);
+        $picking = $this->order();
 
-        $this->warehouse->zones()->first()->update(['moving_area' => 'slow']);
-        $this->get('/m/placement')->assertOk()->assertDontSee('Zona belum ditandai');
+        $this->get('/m')->assertOk()->assertSee('Rapikan Gudang')->assertDontSee('Penataan Fast/Slow');
+        $this->get('/m/tidy')->assertOk()->assertDontSee('Zona belum ditandai');
 
-        $this->getJson('/m/placement/data')->assertOk()
-            ->assertJsonPath('progress.total', 2)->assertJsonPath('progress.done', 0)
-            ->assertJsonPath('progress.areas.fast.total', 1)->assertJsonPath('progress.areas.slow.total', 0)->assertJsonPath('progress.areas.dead.total', 1)
+        // Tugas: KAOS-M salah area (slow → fast) menuju bin kosong F01-01-01, hanya 16 yang bisa dipindah
+        // (2 dialokasikan picking); KAOS-L (tidak bergerak) belum masuk rak dan tidak ada zona dead → tanpa tujuan.
+        $this->getJson('/m/tidy/tasks')->assertOk()
+            ->assertJsonPath('summary.total', 2)->assertJsonPath('summary.skus', 2)
+            ->assertJsonPath('summary.reasons.area', 1)->assertJsonPath('summary.reasons.nobin', 1)->assertJsonPath('summary.reasons.fixed', 0)
+            ->assertJsonPath('summary.without_to', 1)->assertJsonPath('summary.unslotted', 2)->assertJsonPath('summary.tagged', true)->assertJsonPath('summary.moved_today', 0)
             ->assertJsonCount(2, 'rows')
-            ->assertJsonPath('rows.0.sku', 'KAOS-M')->assertJsonPath('rows.0.class', 'fast')->assertJsonPath('rows.0.target', 'fast')
-            ->assertJsonPath('rows.0.stock_area', 'slow')->assertJsonPath('rows.0.misplaced', true)
-            ->assertJsonPath('rows.0.bins.0.location', 'A01-01-01')->assertJsonPath('rows.0.bins.0.area', 'slow')
-            ->assertJsonPath('rows.1.sku', 'KAOS-L')->assertJsonPath('rows.1.class', 'dead')->assertJsonPath('rows.1.target', 'dead')
-            ->assertJsonPath('rows.1.stock_area', null)->assertJsonPath('rows.1.misplaced', false);
+            ->assertJsonPath('rows.0.variant.sku', 'KAOS-L')->assertJsonPath('rows.0.reason', 'nobin')->assertJsonPath('rows.0.from.code', 'Tanpa bin')->assertJsonPath('rows.0.to', null)->assertJsonPath('rows.0.qty', 20)
+            ->assertJsonPath('rows.1.variant.sku', 'KAOS-M')->assertJsonPath('rows.1.variant.class', 'fast')->assertJsonPath('rows.1.reason', 'area')
+            ->assertJsonPath('rows.1.from.code', 'A01-01-01')->assertJsonPath('rows.1.from.area', 'slow')->assertJsonPath('rows.1.from.qty', 18)->assertJsonPath('rows.1.from.movable', 16)
+            ->assertJsonPath('rows.1.to.code', 'F01-01-01')->assertJsonPath('rows.1.to.empty', true)->assertJsonPath('rows.1.qty', 16)->assertJsonPath('rows.1.set_fixed', true);
+        $this->getJson('/m/tidy/tasks?reason=area')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.variant.sku', 'KAOS-M');
+        $this->getJson('/m/tidy/tasks?search=F01')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.variant.sku', 'KAOS-M');
 
-        $this->getJson('/m/placement/data?area=dead')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.sku', 'KAOS-L');
-        $this->getJson('/m/placement/data?area=slow')->assertOk()->assertJsonCount(0, 'rows');
-        $this->getJson('/m/placement/data?search=A01-01')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.sku', 'KAOS-M');
+        // Saran lokasi tetap: KAOS-M → bin kosong di Area Fast; KAOS-L belum ada saran.
+        $this->getJson('/m/tidy/suggestions')->assertOk()->assertJsonCount(2, 'rows')
+            ->assertJsonPath('rows.0.variant.sku', 'KAOS-M')->assertJsonPath('rows.0.suggested.code', 'F01-01-01')->assertJsonPath('rows.0.suggested.reason', 'Bin kosong di Area Fast Moving')
+            ->assertJsonPath('rows.1.variant.sku', 'KAOS-L')->assertJsonPath('rows.1.suggested', null);
 
-        // Centang KAOS-M: tersimpan dengan kelas & area saat itu, hilang dari daftar "belum ditata".
-        $this->postJson("/m/placement/{$this->kaosM->id}", ['done' => true, 'note' => 'Pindah ke B01'])->assertOk()
-            ->assertJsonPath('row.done', true)->assertJsonPath('row.status', 'done')
-            ->assertJsonPath('row.placement.note', 'Pindah ke B01')->assertJsonPath('progress.done', 1)->assertJsonPath('progress.percent', 50);
-        $this->assertDatabaseHas('moving_placements', ['warehouse_id' => $this->warehouse->id, 'product_variant_id' => $this->kaosM->id, 'moving_class' => 'fast', 'area' => 'fast', 'placed_by' => $this->admin->id]);
+        // Scan SKU dan scan rak (Cek Rak).
+        $this->getJson('/m/tidy/find?code=8991001')->assertOk()
+            ->assertJsonPath('type', 'variant')->assertJsonPath('variant.sku', 'KAOS-M')->assertJsonPath('variant.on_hand', 18)
+            ->assertJsonPath('home.code', 'F01-01-01')->assertJsonPath('home.set_fixed', true)->assertJsonCount(1, 'tasks')->assertJsonPath('bins.0.code', 'A01-01-01')->assertJsonPath('bins.0.movable', 16);
+        $this->getJson('/m/tidy/find?code=A01-01-01')->assertOk()
+            ->assertJsonPath('type', 'location')->assertJsonPath('location.area', 'slow')->assertJsonPath('location.total_qty', 18)->assertJsonPath('issues', 1)
+            ->assertJsonPath('items.0.variant.sku', 'KAOS-M')->assertJsonPath('items.0.task.reason', 'area')->assertJsonPath('items.0.task.to.code', 'F01-01-01')->assertJsonPath('expected', []);
+        $this->getJson('/m/tidy/find?code=ENTAH')->assertNotFound();
 
-        $this->getJson('/m/placement/data')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.sku', 'KAOS-L');
-        $this->getJson('/m/placement/data?status=done')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.sku', 'KAOS-M');
+        // Pindah 16 KAOS-M ke F01-01-01 dan jadikan lokasi tetap: Transfer Lokasi tercatat, stok & lokasi tetap berubah, tugas hilang.
+        $this->postJson('/m/tidy/move', ['product_variant_id' => $this->kaosM->id, 'from_location_id' => $this->bin->id, 'to_location_id' => $binF1->id, 'qty' => 16, 'set_fixed' => true, 'reason' => 'area'])->assertOk()
+            ->assertJsonPath('message', '16 KAOS-M dipindah ke F01-01-01, jadi lokasi tetap.')->assertJsonPath('fixed_changed', true)
+            ->assertJsonPath('tasks', [])->assertJsonPath('home.code', 'F01-01-01')->assertJsonPath('home.set_fixed', false)
+            ->assertJsonPath('fixed.0.code', 'F01-01-01')->assertJsonPath('summary.total', 1)->assertJsonPath('summary.moved_today', 1)->assertJsonPath('summary.unslotted', 1);
+        $this->assertSame(16, (int) Stock::where('product_variant_id', $this->kaosM->id)->where('warehouse_location_id', $binF1->id)->value('qty'));
+        $this->assertSame(2, (int) Stock::where('product_variant_id', $this->kaosM->id)->where('warehouse_location_id', $this->bin->id)->value('qty'));
+        $movement = StockMovement::where('type', 'transfer')->where('reference', 'Rapikan Gudang')->firstOrFail();
+        $this->assertStringContainsString('Area tidak sesuai kelas', $movement->notes);
+        $this->assertDatabaseHas('warehouse_variant_locations', ['product_variant_id' => $this->kaosM->id, 'warehouse_location_id' => $binF1->id, 'priority' => 1]);
+        $this->assertDatabaseHas('warehouse_variant_settings', ['product_variant_id' => $this->kaosM->id, 'default_location_id' => $binF1->id]);
+        // Sisa 2 pcs di A01-01-01 sedang di-picking: bukan tugas (tidak bisa dipindah).
+        $this->getJson('/m/tidy/tasks')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.variant.sku', 'KAOS-L');
 
-        // Kelas berubah setelah dicentang (centang lama untuk area fast, kini targetnya slow) → status "Kelas berubah".
-        MovingPlacement::query()->update(['area' => 'slow', 'moving_class' => 'slow']);
-        $this->getJson('/m/placement/data?status=changed')->assertOk()->assertJsonCount(1, 'rows')
-            ->assertJsonPath('rows.0.sku', 'KAOS-M')->assertJsonPath('rows.0.status_label', 'Kelas berubah');
-        $this->getJson('/m/placement/data')->assertOk()->assertJsonCount(2, 'rows');
+        // Pindah "Tanpa bin" ke rak lewat kode rak: KAOS-L kini di area slow padahal dead → tugas area tanpa tujuan.
+        $this->postJson('/m/tidy/move', ['product_variant_id' => $this->kaosL->id, 'from_location_id' => null, 'to_code' => 'A01-01-02', 'qty' => 20, 'reason' => 'nobin'])->assertOk()
+            ->assertJsonPath('fixed_changed', false)->assertJsonPath('bins.0.code', 'A01-01-02')->assertJsonCount(1, 'tasks')->assertJsonPath('tasks.0.reason', 'area')->assertJsonPath('tasks.0.to', null);
+        $this->assertDatabaseMissing('stocks', ['product_variant_id' => $this->kaosL->id, 'warehouse_location_id' => null, 'qty' => 20]);
 
-        // Batalkan centang.
-        $this->postJson("/m/placement/{$this->kaosM->id}", ['done' => false])->assertOk()->assertJsonPath('row.done', false)->assertJsonPath('progress.done', 0);
-        $this->assertDatabaseCount('moving_placements', 0);
+        // Tetapkan lokasi tetap KAOS-L di F01-01-02 tanpa memindah: Cek Rak F01-01-02 menampilkan "seharusnya di sini".
+        $this->postJson('/m/tidy/fix', ['product_variant_id' => $this->kaosL->id, 'location_id' => $binF2->id])->assertOk()
+            ->assertJsonPath('message', 'Lokasi tetap KAOS-L: F01-01-02.')->assertJsonPath('fixed.0.code', 'F01-01-02')->assertJsonPath('summary.unslotted', 0);
+        $this->getJson('/m/tidy/find?code=F01-01-02')->assertOk()
+            ->assertJsonPath('items', [])->assertJsonPath('expected.0.variant.sku', 'KAOS-L')->assertJsonPath('expected.0.bins.0.code', 'A01-01-02')->assertJsonPath('expected.0.on_hand', 20);
+        // Lokasi tetap di area fast untuk SKU dead tidak cocok, jadi KAOS-L tetap tugas area; stoknya di luar lokasi tetap.
+        $this->getJson('/m/tidy/tasks')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.variant.sku', 'KAOS-L')->assertJsonPath('rows.0.reason', 'area');
 
-        // Butuh permission inventory.placement.
-        $this->actingAs($this->staff(['mobile.access', 'inventory.view']))->get('/m')->assertOk()->assertDontSee('Penataan Fast/Slow');
-        $this->get('/m/placement')->assertForbidden();
-        $this->postJson("/m/placement/{$this->kaosM->id}", ['done' => true])->assertForbidden();
+        // Penolakan: rak nonaktif, rak sama, stok tidak cukup / sedang di-picking.
+        $this->postJson('/m/tidy/move', ['product_variant_id' => $this->kaosL->id, 'from_location_id' => $binA2->id, 'to_location_id' => $binOff->id, 'qty' => 1])->assertStatus(422);
+        $this->postJson('/m/tidy/move', ['product_variant_id' => $this->kaosL->id, 'from_location_id' => $binA2->id, 'to_location_id' => $binA2->id, 'qty' => 1])->assertStatus(422);
+        $this->postJson('/m/tidy/move', ['product_variant_id' => $this->kaosM->id, 'from_location_id' => $this->bin->id, 'to_location_id' => $binF1->id, 'qty' => 2])->assertStatus(422);
+        $this->postJson('/m/tidy/move', ['product_variant_id' => $this->kaosL->id, 'from_location_id' => $binA2->id, 'to_code' => 'ENTAH', 'qty' => 1])->assertStatus(422);
+        $this->assertSame(2, StockMovement::where('type', 'transfer')->where('reference', 'Rapikan Gudang')->count());
+
+        // Tabel centang lama sudah tidak ada; butuh permission inventory.placement.
+        $this->assertFalse(Schema::hasTable('moving_placements'));
+        $this->actingAs($this->staff(['mobile.access', 'inventory.view']))->get('/m')->assertOk()->assertDontSee('Rapikan Gudang');
+        $this->get('/m/tidy')->assertForbidden();
+        $this->getJson('/m/tidy/tasks')->assertForbidden();
+        $this->postJson('/m/tidy/move', ['product_variant_id' => $this->kaosM->id, 'to_location_id' => $binF1->id, 'qty' => 1])->assertForbidden();
     }
 
     public function test_sku_location_sets_fixed_bins_by_scanning(): void
