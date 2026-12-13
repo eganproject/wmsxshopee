@@ -52,6 +52,7 @@ use App\Http\Controllers\Mobile\ReleaseController as MobileReleaseController;
 use App\Http\Controllers\Mobile\ReportController as MobileReportController;
 use App\Http\Controllers\Mobile\ReturnController as MobileReturnController;
 use App\Http\Controllers\Mobile\ScanController as MobileScanController;
+use App\Http\Controllers\Mobile\SkuLocationController as MobileSkuLocationController;
 use App\Http\Controllers\Mobile\StockCheckController as MobileStockCheckController;
 use App\Http\Controllers\Mobile\StockController as MobileStockController;
 use App\Http\Controllers\NotificationController;
@@ -514,6 +515,11 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('placement', [MobilePlacementController::class, 'index'])->middleware('can:inventory.placement')->name('placement');
         Route::get('placement/data', [MobilePlacementController::class, 'data'])->middleware('can:inventory.placement')->name('placement.data');
         Route::post('placement/{variant}', [MobilePlacementController::class, 'store'])->middleware('can:inventory.placement')->name('placement.store');
+
+        // Set lokasi tetap SKU: scan SKU lalu scan rak; hanya mengubah penugasan bin, bukan stok.
+        Route::get('sku-location', [MobileSkuLocationController::class, 'index'])->middleware('can:inventory.fixed_location')->name('sku-location');
+        Route::get('sku-location/find', [MobileSkuLocationController::class, 'find'])->middleware('can:inventory.fixed_location')->name('sku-location.find');
+        Route::post('sku-location/{variant}', [MobileSkuLocationController::class, 'update'])->middleware('can:inventory.fixed_location')->name('sku-location.update');
     });
 
     Route::prefix('admin')->name('admin.')->group(function () {

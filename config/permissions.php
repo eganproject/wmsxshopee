@@ -54,6 +54,7 @@ return [
                 'view' => 'Lihat stok serta tab Kartu Stok & Mutasi Stok',
                 'create' => 'Catat transfer lokasi & impor stok awal',
                 'placement' => 'Checklist penataan barang fast/slow moving (aplikasi Android)',
+                'fixed_location' => 'Set lokasi tetap SKU dengan scan (aplikasi Android)',
             ],
         ],
 

@@ -18,6 +18,8 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
+use App\Models\WarehouseVariantLocation;
+use App\Models\WarehouseVariantSetting;
 use App\Services\SalesOrderService;
 use App\Services\StockCountService;
 use App\Services\StockService;
@@ -102,7 +104,7 @@ class MobileAppTest extends TestCase
     {
         $order = $this->order(['tracking_number' => 'RESI-1']);
 
-        foreach (['/m', '/m/qc', '/m/handover', '/m/receipts', '/m/receipts/create', '/m/opname', '/m/stock-check', '/m/returns', '/m/print', '/m/outbox', '/m/account', '/m/offline', '/m/placement'] as $url) {
+        foreach (['/m', '/m/qc', '/m/handover', '/m/receipts', '/m/receipts/create', '/m/opname', '/m/stock-check', '/m/returns', '/m/print', '/m/outbox', '/m/account', '/m/offline', '/m/placement', '/m/sku-location'] as $url) {
             $this->get($url)->assertOk()->assertSee('name="warehouse-id" content="'.$this->warehouse->id.'"', false);
         }
 
@@ -547,5 +549,71 @@ class MobileAppTest extends TestCase
         $this->actingAs($this->staff(['mobile.access', 'inventory.view']))->get('/m')->assertOk()->assertDontSee('Penataan Fast/Slow');
         $this->get('/m/placement')->assertForbidden();
         $this->postJson("/m/placement/{$this->kaosM->id}", ['done' => true])->assertForbidden();
+    }
+
+    public function test_sku_location_sets_fixed_bins_by_scanning(): void
+    {
+        $rack = $this->warehouse->zones()->first()->racks()->first();
+        $binB = $rack->locations()->create(['warehouse_id' => $this->warehouse->id, 'code' => 'A01-01-02', 'type' => 'bin', 'is_active' => true]);
+        $binOff = $rack->locations()->create(['warehouse_id' => $this->warehouse->id, 'code' => 'A01-01-03', 'type' => 'bin', 'is_active' => false]);
+        $other = Warehouse::create(['code' => 'BDG01', 'name' => 'Gudang Bandung', 'is_active' => true]);
+        $otherBin = $other->zones()->create(['code' => 'Z', 'name' => 'Zona Z', 'type' => 'storage', 'is_active' => true])
+            ->racks()->create(['code' => 'Z01', 'levels' => 1, 'is_active' => true])
+            ->locations()->create(['warehouse_id' => $other->id, 'code' => 'Z01-01-01', 'type' => 'bin', 'is_active' => true]);
+
+        $this->post('/m/warehouse', ['warehouse_id' => $this->warehouse->id]);
+        $this->get('/m')->assertOk()->assertSee('Set Lokasi SKU');
+
+        // Scan SKU (lewat barcode): rincian barang, belum ada lokasi tetap, stok di A01-01-01.
+        $this->getJson('/m/sku-location/find?code=8991001')->assertOk()
+            ->assertJsonPath('type', 'variant')->assertJsonPath('variant.sku', 'KAOS-M')->assertJsonPath('variant.on_hand', 20)
+            ->assertJsonPath('fixed', [])->assertJsonPath('stock.0.code', 'A01-01-01')->assertJsonPath('stock.0.fixed', false);
+        // Scan rak: dikenali sebagai rak gudang aktif; rak gudang lain dan kode asing tidak.
+        $this->getJson('/m/sku-location/find?code=A01-01-02')->assertOk()->assertJsonPath('type', 'location')->assertJsonPath('location.id', $binB->id);
+        $this->getJson('/m/sku-location/find?code=Z01-01-01')->assertNotFound();
+        $this->getJson('/m/sku-location/find?code=ENTAH')->assertNotFound();
+
+        // Rak pertama jadi bin utama + default_location_id di pengaturan SKU per gudang.
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'add', 'code' => 'A01-01-01'])->assertOk()
+            ->assertJsonPath('message', 'Lokasi tetap KAOS-M: A01-01-01.')
+            ->assertJsonPath('fixed.0.code', 'A01-01-01')->assertJsonPath('fixed.0.qty', 20)->assertJsonPath('stock.0.fixed', true);
+        $this->assertDatabaseHas('warehouse_variant_settings', ['warehouse_id' => $this->warehouse->id, 'product_variant_id' => $this->kaosM->id, 'default_location_id' => $this->bin->id]);
+
+        // Rak kedua sebagai cadangan; rak yang sama dua kali, rak nonaktif, rak gudang lain ditolak.
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'add', 'location_id' => $binB->id])->assertOk()
+            ->assertJsonCount(2, 'fixed')->assertJsonPath('fixed.1.code', 'A01-01-02')->assertJsonPath('fixed.1.priority', 2);
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'add', 'location_id' => $binB->id])->assertStatus(422);
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'add', 'location_id' => $binOff->id])->assertStatus(422);
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'add', 'location_id' => $otherBin->id])->assertStatus(422);
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'add', 'code' => 'ENTAH'])->assertStatus(422);
+
+        // Jadikan cadangan sebagai utama, lalu kapasitas, lalu ganti utama dengan rak baru (cadangan tetap).
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'primary', 'location_id' => $binB->id])->assertOk()
+            ->assertJsonPath('fixed.0.code', 'A01-01-02')->assertJsonPath('fixed.1.code', 'A01-01-01');
+        $this->assertDatabaseHas('warehouse_variant_settings', ['product_variant_id' => $this->kaosM->id, 'default_location_id' => $binB->id]);
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'capacity', 'location_id' => $binB->id, 'capacity' => 50])->assertOk()
+            ->assertJsonPath('fixed.0.capacity', 50);
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'remove', 'location_id' => $this->bin->id])->assertOk()->assertJsonCount(1, 'fixed');
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'replace', 'code' => 'A01-01-01'])->assertOk()
+            ->assertJsonPath('message', 'Lokasi tetap KAOS-M diganti ke A01-01-01.')
+            ->assertJsonCount(1, 'fixed')->assertJsonPath('fixed.0.code', 'A01-01-01')->assertJsonPath('previous', ['A01-01-02']);
+        $this->assertSame([$this->bin->id], WarehouseVariantLocation::where('product_variant_id', $this->kaosM->id)->pluck('warehouse_location_id')->all());
+
+        // Hapus semua: baris pengaturan ikut hilang (tidak ada min/maks), tapi min_qty yang ada tetap dipertahankan.
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'clear'])->assertOk()->assertJsonPath('fixed', []);
+        $this->assertDatabaseMissing('warehouse_variant_settings', ['product_variant_id' => $this->kaosM->id]);
+        WarehouseVariantSetting::create(['warehouse_id' => $this->warehouse->id, 'product_variant_id' => $this->kaosL->id, 'min_qty' => 5]);
+        $this->postJson("/m/sku-location/{$this->kaosL->id}", ['action' => 'add', 'code' => 'A01-01-02'])->assertOk();
+        $this->postJson("/m/sku-location/{$this->kaosL->id}", ['action' => 'clear'])->assertOk();
+        $this->assertDatabaseHas('warehouse_variant_settings', ['product_variant_id' => $this->kaosL->id, 'min_qty' => 5, 'default_location_id' => null]);
+
+        // Stok tidak berubah sama sekali: hanya penugasan bin.
+        $this->assertSame(20, (int) Stock::where('product_variant_id', $this->kaosM->id)->where('warehouse_location_id', $this->bin->id)->value('qty'));
+
+        // Butuh permission inventory.fixed_location.
+        $this->actingAs($this->staff(['mobile.access', 'inventory.view']))->get('/m')->assertOk()->assertDontSee('Set Lokasi SKU');
+        $this->get('/m/sku-location')->assertForbidden();
+        $this->getJson('/m/sku-location/find?code=KAOS-M')->assertForbidden();
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'add', 'code' => 'A01-01-01'])->assertForbidden();
     }
 }
