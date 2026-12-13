@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Courier;
 use App\Models\GoodsReceipt;
+use App\Models\MovingPlacement;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SalesOrder;
@@ -101,7 +102,7 @@ class MobileAppTest extends TestCase
     {
         $order = $this->order(['tracking_number' => 'RESI-1']);
 
-        foreach (['/m', '/m/qc', '/m/handover', '/m/receipts', '/m/receipts/create', '/m/opname', '/m/stock-check', '/m/returns', '/m/print', '/m/outbox', '/m/account', '/m/offline'] as $url) {
+        foreach (['/m', '/m/qc', '/m/handover', '/m/receipts', '/m/receipts/create', '/m/opname', '/m/stock-check', '/m/returns', '/m/print', '/m/outbox', '/m/account', '/m/offline', '/m/placement'] as $url) {
             $this->get($url)->assertOk()->assertSee('name="warehouse-id" content="'.$this->warehouse->id.'"', false);
         }
 
@@ -493,5 +494,58 @@ class MobileAppTest extends TestCase
         $this->getJson('/m/stock/search')->assertForbidden();
         $this->get('/m/reports')->assertForbidden();
         $this->getJson('/m/reports/balance/data')->assertForbidden();
+    }
+
+    public function test_placement_checklist_tracks_fast_and_slow_moving_skus(): void
+    {
+        // KAOS-M terjual (fast), KAOS-L tidak bergerak (dead stock). Zona A ditandai area slow,
+        // jadi stok KAOS-M di A01-01-01 tercatat masih di area yang salah.
+        $order = $this->order(['tracking_number' => 'RESI-TATA']);
+        app(SalesOrderService::class)->pack($order);
+        app(SalesOrderService::class)->ship($order->fresh(), ['courier_id' => Courier::firstOrFail()->id, 'tracking_number' => 'RESI-TATA'], $this->admin->id);
+
+        $this->get('/m')->assertOk()->assertSee('Penataan Fast/Slow');
+        $this->get('/m/placement')->assertOk()->assertSee('Zona belum ditandai');
+
+        $this->warehouse->zones()->first()->update(['moving_area' => 'slow']);
+        $this->get('/m/placement')->assertOk()->assertDontSee('Zona belum ditandai');
+
+        $this->getJson('/m/placement/data')->assertOk()
+            ->assertJsonPath('progress.total', 2)->assertJsonPath('progress.done', 0)
+            ->assertJsonPath('progress.areas.fast.total', 1)->assertJsonPath('progress.areas.slow.total', 0)->assertJsonPath('progress.areas.dead.total', 1)
+            ->assertJsonCount(2, 'rows')
+            ->assertJsonPath('rows.0.sku', 'KAOS-M')->assertJsonPath('rows.0.class', 'fast')->assertJsonPath('rows.0.target', 'fast')
+            ->assertJsonPath('rows.0.stock_area', 'slow')->assertJsonPath('rows.0.misplaced', true)
+            ->assertJsonPath('rows.0.bins.0.location', 'A01-01-01')->assertJsonPath('rows.0.bins.0.area', 'slow')
+            ->assertJsonPath('rows.1.sku', 'KAOS-L')->assertJsonPath('rows.1.class', 'dead')->assertJsonPath('rows.1.target', 'dead')
+            ->assertJsonPath('rows.1.stock_area', null)->assertJsonPath('rows.1.misplaced', false);
+
+        $this->getJson('/m/placement/data?area=dead')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.sku', 'KAOS-L');
+        $this->getJson('/m/placement/data?area=slow')->assertOk()->assertJsonCount(0, 'rows');
+        $this->getJson('/m/placement/data?search=A01-01')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.sku', 'KAOS-M');
+
+        // Centang KAOS-M: tersimpan dengan kelas & area saat itu, hilang dari daftar "belum ditata".
+        $this->postJson("/m/placement/{$this->kaosM->id}", ['done' => true, 'note' => 'Pindah ke B01'])->assertOk()
+            ->assertJsonPath('row.done', true)->assertJsonPath('row.status', 'done')
+            ->assertJsonPath('row.placement.note', 'Pindah ke B01')->assertJsonPath('progress.done', 1)->assertJsonPath('progress.percent', 50);
+        $this->assertDatabaseHas('moving_placements', ['warehouse_id' => $this->warehouse->id, 'product_variant_id' => $this->kaosM->id, 'moving_class' => 'fast', 'area' => 'fast', 'placed_by' => $this->admin->id]);
+
+        $this->getJson('/m/placement/data')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.sku', 'KAOS-L');
+        $this->getJson('/m/placement/data?status=done')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.sku', 'KAOS-M');
+
+        // Kelas berubah setelah dicentang (centang lama untuk area fast, kini targetnya slow) → status "Kelas berubah".
+        MovingPlacement::query()->update(['area' => 'slow', 'moving_class' => 'slow']);
+        $this->getJson('/m/placement/data?status=changed')->assertOk()->assertJsonCount(1, 'rows')
+            ->assertJsonPath('rows.0.sku', 'KAOS-M')->assertJsonPath('rows.0.status_label', 'Kelas berubah');
+        $this->getJson('/m/placement/data')->assertOk()->assertJsonCount(2, 'rows');
+
+        // Batalkan centang.
+        $this->postJson("/m/placement/{$this->kaosM->id}", ['done' => false])->assertOk()->assertJsonPath('row.done', false)->assertJsonPath('progress.done', 0);
+        $this->assertDatabaseCount('moving_placements', 0);
+
+        // Butuh permission inventory.placement.
+        $this->actingAs($this->staff(['mobile.access', 'inventory.view']))->get('/m')->assertOk()->assertDontSee('Penataan Fast/Slow');
+        $this->get('/m/placement')->assertForbidden();
+        $this->postJson("/m/placement/{$this->kaosM->id}", ['done' => true])->assertForbidden();
     }
 }

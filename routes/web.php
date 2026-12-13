@@ -44,6 +44,7 @@ use App\Http\Controllers\Mobile\CatalogController as MobileCatalogController;
 use App\Http\Controllers\Mobile\HandoverController as MobileHandoverController;
 use App\Http\Controllers\Mobile\HomeController as MobileHomeController;
 use App\Http\Controllers\Mobile\OpnameController as MobileOpnameController;
+use App\Http\Controllers\Mobile\PlacementController as MobilePlacementController;
 use App\Http\Controllers\Mobile\PrintController as MobilePrintController;
 use App\Http\Controllers\Mobile\QcController as MobileQcController;
 use App\Http\Controllers\Mobile\ReceiptController as MobileReceiptController;
@@ -51,8 +52,8 @@ use App\Http\Controllers\Mobile\ReleaseController as MobileReleaseController;
 use App\Http\Controllers\Mobile\ReportController as MobileReportController;
 use App\Http\Controllers\Mobile\ReturnController as MobileReturnController;
 use App\Http\Controllers\Mobile\ScanController as MobileScanController;
-use App\Http\Controllers\Mobile\StockController as MobileStockController;
 use App\Http\Controllers\Mobile\StockCheckController as MobileStockCheckController;
+use App\Http\Controllers\Mobile\StockController as MobileStockController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -508,6 +509,11 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('reports', [MobileReportController::class, 'index'])->middleware('can:reports.view')->name('reports');
         Route::get('reports/{report}/data', [MobileReportController::class, 'data'])->middleware('can:reports.view')->name('reports.data');
         Route::get('reports/{report}', [MobileReportController::class, 'show'])->middleware('can:reports.view')->name('reports.show');
+
+        // Penataan fast/slow moving: checklist per SKU, centang bila barang sudah di area yang sesuai.
+        Route::get('placement', [MobilePlacementController::class, 'index'])->middleware('can:inventory.placement')->name('placement');
+        Route::get('placement/data', [MobilePlacementController::class, 'data'])->middleware('can:inventory.placement')->name('placement.data');
+        Route::post('placement/{variant}', [MobilePlacementController::class, 'store'])->middleware('can:inventory.placement')->name('placement.store');
     });
 
     Route::prefix('admin')->name('admin.')->group(function () {

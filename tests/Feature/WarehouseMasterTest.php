@@ -94,10 +94,12 @@ class WarehouseMasterTest extends TestCase
         $this->post('/master/zones', ['warehouse_id' => $warehouse->id, 'code' => 'A', 'name' => 'Dobel', 'type' => 'storage'])
             ->assertSessionHasErrors('code');
 
-        $this->post('/master/zones', ['warehouse_id' => $other->id, 'code' => 'a', 'name' => 'Zona A Bandung', 'type' => 'picking'])
+        $this->post('/master/zones', ['warehouse_id' => $other->id, 'code' => 'a', 'name' => 'Zona A Bandung', 'type' => 'picking', 'moving_area' => 'fast'])
             ->assertSessionHasNoErrors();
 
-        $this->assertDatabaseHas('warehouse_zones', ['warehouse_id' => $other->id, 'code' => 'A', 'type' => 'picking']);
+        $this->assertDatabaseHas('warehouse_zones', ['warehouse_id' => $other->id, 'code' => 'A', 'type' => 'picking', 'moving_area' => 'fast']);
+        $this->post('/master/zones', ['warehouse_id' => $other->id, 'code' => 'B', 'name' => 'Zona B', 'type' => 'storage', 'moving_area' => 'medium'])
+            ->assertSessionHasErrors('moving_area');
     }
 
     public function test_creating_rack_can_generate_bin_locations(): void

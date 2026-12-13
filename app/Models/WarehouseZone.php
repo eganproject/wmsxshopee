@@ -23,11 +23,19 @@ class WarehouseZone extends Model
         'return' => 'Retur',
     ];
 
+    /** Area penataan fast/slow moving; zona tanpa tanda tidak ikut checklist penataan. */
+    public const MOVING_AREAS = [
+        'fast' => 'Area Fast Moving',
+        'slow' => 'Area Slow Moving',
+        'dead' => 'Area Dead Stock',
+    ];
+
     protected $fillable = [
         'warehouse_id',
         'code',
         'name',
         'type',
+        'moving_area',
         'is_active',
         'description',
     ];
@@ -52,6 +60,11 @@ class WarehouseZone extends Model
     public function typeLabel(): string
     {
         return self::TYPES[$this->type] ?? $this->type;
+    }
+
+    public function movingAreaLabel(): ?string
+    {
+        return $this->moving_area ? (self::MOVING_AREAS[$this->moving_area] ?? $this->moving_area) : null;
     }
 
     public function activityModule(): string

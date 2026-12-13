@@ -68,6 +68,9 @@
                             <td class="cell-wrap px-4 py-2.5 text-slate-600">{{ $zone->warehouse->code }} · {{ $zone->warehouse->name }}</td>
                             <td class="px-4 py-2.5">
                                 <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">{{ $zone->typeLabel() }}</span>
+                                @if ($zone->moving_area)
+                                    <span class="ml-1 rounded-full px-2.5 py-0.5 text-xs font-medium {{ match ($zone->moving_area) { 'fast' => 'bg-emerald-50 text-emerald-700', 'slow' => 'bg-amber-50 text-amber-700', default => 'bg-slate-100 text-slate-600' } }}">{{ $zone->movingAreaLabel() }}</span>
+                                @endif
                             </td>
                             <td class="px-4 py-2.5 text-center">
                                 <a href="{{ route('master.racks.index', ['zone' => $zone->id]) }}" class="font-medium text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900">{{ $zone->racks_count }}</a>

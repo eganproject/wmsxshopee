@@ -451,6 +451,128 @@ Alpine.data('reportApp', (config) => ({
     },
 }));
 
+/* ---------- Penataan fast/slow moving: checklist per SKU ---------- */
+
+Alpine.data('placementApp', (config) => ({
+    areas: config.areas || {},
+    params: { search: '', area: '', status: 'open', from: config.defaults.from, to: config.defaults.to },
+    rows: [],
+    progress: null,
+    note: null,
+    page: 1,
+    hasMore: false,
+    loading: false,
+    loaded: false,
+    showPeriod: false,
+    seq: 0,
+    today: new Date().toISOString().slice(0, 10),
+    fmt: fmtNum,
+
+    init() {
+        useScan(async (code) => {
+            const hit = await resolveCode(code).catch(() => null);
+            if (hit?.type === 'location') {
+                // Scan rak: tampilkan SKU yang stoknya di bin itu.
+                this.params.search = hit.item.code;
+            } else {
+                this.params.search = hit?.type === 'variant' ? hit.item.sku : String(code).trim();
+            }
+            this.params.status = '';
+            bridge.feedback(hit ? 'ok' : 'warn');
+            this.reload();
+        }, { hint: 'Scan SKU atau kode rak' });
+        this.reload();
+    },
+
+    set(key, value) {
+        this.params[key] = value;
+        this.reload();
+    },
+
+    areaShort(area) {
+        return this.areas[area]?.short || area;
+    },
+
+    /** Ringkasan bin satu baris: "A01-01-01 (Fast) 20 · B02-01-01 (Slow) 5". */
+    binLine(row) {
+        if (!row.bins.length) return 'Tidak ada stok fisik';
+        const parts = row.bins.slice(0, 3).map((b) => `${b.location}${b.area ? ` (${this.areaShort(b.area)})` : ''} ${fmtNum(b.qty)}`);
+        if (row.bins.length > 3) parts.push(`+${row.bins.length - 3} bin`);
+        return parts.join(' · ');
+    },
+
+    url(page) {
+        const p = new URLSearchParams({ page });
+        Object.entries(this.params).forEach(([k, v]) => {
+            if (v !== '' && v !== null && v !== undefined) p.set(k, v);
+        });
+        return `${config.url}?${p}`;
+    },
+
+    decorate(r) {
+        return { ...r, open: false, busy: false, note: '' };
+    },
+
+    async reload() {
+        const seq = ++this.seq;
+        this.loading = true;
+        try {
+            const data = await getJson(this.url(1));
+            if (seq !== this.seq) return;
+            this.rows = data.rows.map((r) => this.decorate(r));
+            this.progress = data.progress;
+            this.note = data.note;
+            this.page = 1;
+            this.hasMore = data.has_more;
+            this.loaded = true;
+        } catch (e) {
+            if (seq === this.seq) toast(e.message, 'bad');
+        } finally {
+            if (seq === this.seq) this.loading = false;
+        }
+    },
+
+    async more() {
+        if (this.loading) return;
+        this.loading = true;
+        try {
+            const data = await getJson(this.url(this.page + 1));
+            this.rows.push(...data.rows.map((r) => this.decorate(r)));
+            this.page += 1;
+            this.hasMore = data.has_more;
+        } catch (e) {
+            toast(e.message, 'bad');
+        } finally {
+            this.loading = false;
+        }
+    },
+
+    /** Centang / batalkan. Baris yang tidak lagi cocok dengan filter status dihilangkan dari daftar. */
+    async toggle(row) {
+        if (row.busy) return;
+        row.busy = true;
+        const done = !row.done;
+        try {
+            const data = await postJson(`${config.store}/${row.id}`, { done, note: row.note || null, from: this.params.from, to: this.params.to });
+            bridge.feedback('ok');
+            this.progress = data.progress;
+            const status = this.params.status;
+            const keep = status === '' || (status === 'open' ? !data.row.done : data.row.status === status);
+            const i = this.rows.indexOf(row);
+            if (data.row && keep) {
+                this.rows.splice(i, 1, { ...this.decorate(data.row), open: row.open });
+            } else {
+                this.rows.splice(i, 1);
+                toast(done ? `${row.sku} ditandai sudah ditata.` : `Centang ${row.sku} dibatalkan.`, 'ok', 2200);
+            }
+        } catch (e) {
+            row.busy = false;
+            bridge.feedback('error');
+            toast(e.message, 'bad');
+        }
+    },
+}));
+
 /* ---------- QC Kemas: resi dulu, lalu SKU ---------- */
 
 Alpine.data('qcApp', () => ({
