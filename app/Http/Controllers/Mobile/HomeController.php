@@ -110,6 +110,7 @@ class HomeController extends Controller
             $user->can('returns.create') ? ['route' => 'mobile.returns', 'label' => 'Retur', 'icon' => 'undo', 'tone' => 'bad', 'stat' => 'returns_draft', 'hint' => ':n draft'] : null,
             $user->can('inventory.fixed_location') ? ['route' => 'mobile.sku-location', 'label' => 'Set Lokasi SKU', 'icon' => 'pin', 'tone' => 'ok', 'stat' => null, 'hint' => 'Scan SKU, scan rak'] : null,
             $user->can('inventory.placement') ? ['route' => 'mobile.tidy', 'label' => 'Rapikan Gudang', 'icon' => 'broom', 'tone' => 'vio', 'stat' => null, 'hint' => 'Tugas pindah & cek rak'] : null,
+            $user->can('warehouses.view') ? ['route' => 'mobile.locations.index', 'label' => 'Kelola Lokasi', 'icon' => 'grid', 'tone' => 'amber', 'stat' => null, 'hint' => 'Zona, rak & bin'] : null,
             $user->can('inventory.view') ? ['route' => 'mobile.stock', 'label' => 'Cek Stok', 'icon' => 'package', 'tone' => 'info', 'stat' => null, 'hint' => 'Cari / scan SKU'] : null,
             $user->can('reports.view') ? ['route' => 'mobile.reports', 'label' => 'Laporan', 'icon' => 'file', 'tone' => 'plain', 'stat' => null, 'hint' => 'Stok, pergerakan, perencanaan'] : null,
             $user->canAny(['products.view', 'warehouses.view', 'sales.fulfill']) ? ['route' => 'mobile.print', 'label' => 'Cetak Label', 'icon' => 'printer', 'tone' => 'brand', 'stat' => null, 'hint' => 'Printer Bluetooth'] : null,

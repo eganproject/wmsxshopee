@@ -52,6 +52,7 @@ use App\Http\Controllers\Mobile\ReleaseController as MobileReleaseController;
 use App\Http\Controllers\Mobile\ReportController as MobileReportController;
 use App\Http\Controllers\Mobile\ReturnController as MobileReturnController;
 use App\Http\Controllers\Mobile\ScanController as MobileScanController;
+use App\Http\Controllers\Mobile\LocationController as MobileLocationController;
 use App\Http\Controllers\Mobile\SkuLocationController as MobileSkuLocationController;
 use App\Http\Controllers\Mobile\StockCheckController as MobileStockCheckController;
 use App\Http\Controllers\Mobile\StockController as MobileStockController;
@@ -520,6 +521,33 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('tidy/find', [MobileTidyController::class, 'find'])->middleware('can:inventory.placement')->name('tidy.find');
         Route::post('tidy/move', [MobileTidyController::class, 'move'])->middleware('can:inventory.placement')->name('tidy.move');
         Route::post('tidy/fix', [MobileTidyController::class, 'fix'])->middleware('can:inventory.placement')->name('tidy.fix');
+
+        // Kelola Lokasi: zona, rak & bin gudang aktif, permission sama dengan Master Gudang web.
+        Route::prefix('locations')->name('locations.')->group(function () {
+            Route::middleware('can:warehouses.view')->group(function () {
+                Route::get('/', [MobileLocationController::class, 'index'])->name('index');
+                Route::get('zones', [MobileLocationController::class, 'zones'])->name('zones');
+                Route::get('racks', [MobileLocationController::class, 'racks'])->name('racks');
+                Route::get('bins', [MobileLocationController::class, 'bins'])->name('bins');
+                Route::get('find', [MobileLocationController::class, 'find'])->name('find');
+            });
+            Route::middleware('can:warehouses.create')->group(function () {
+                Route::post('zones', [MobileLocationController::class, 'storeZone'])->name('zones.store');
+                Route::post('racks', [MobileLocationController::class, 'storeRack'])->name('racks.store');
+                Route::post('racks/{rack}/generate', [MobileLocationController::class, 'generateBins'])->name('racks.generate');
+                Route::post('bins', [MobileLocationController::class, 'storeBin'])->name('bins.store');
+            });
+            Route::middleware('can:warehouses.edit')->group(function () {
+                Route::post('zones/{zone}', [MobileLocationController::class, 'updateZone'])->name('zones.update');
+                Route::post('racks/{rack}', [MobileLocationController::class, 'updateRack'])->name('racks.update');
+                Route::post('bins/{bin}', [MobileLocationController::class, 'updateBin'])->name('bins.update');
+            });
+            Route::middleware('can:warehouses.delete')->group(function () {
+                Route::post('zones/{zone}/delete', [MobileLocationController::class, 'destroyZone'])->name('zones.destroy');
+                Route::post('racks/{rack}/delete', [MobileLocationController::class, 'destroyRack'])->name('racks.destroy');
+                Route::post('bins/{bin}/delete', [MobileLocationController::class, 'destroyBin'])->name('bins.destroy');
+            });
+        });
 
         // Set lokasi tetap SKU: scan SKU lalu scan rak; hanya mengubah penugasan bin, bukan stok.
         Route::get('sku-location', [MobileSkuLocationController::class, 'index'])->middleware('can:inventory.fixed_location')->name('sku-location');

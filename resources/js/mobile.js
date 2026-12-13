@@ -876,6 +876,10 @@ Alpine.data('skuLocationApp', (config) => ({
         useScan((code) => this.scan(code), { hint: 'Scan SKU barang' });
     },
 
+    areaTone(area) {
+        return { fast: 'ok', slow: 'warn', dead: '' }[area] ?? '';
+    },
+
     /** Stok ada di bin yang bukan lokasi tetap (hanya info, stok tidak dipindah dari sini). */
     get misplaced() {
         return !!this.detail && this.detail.fixed.length > 0 && this.detail.stock.some((s) => !s.fixed);
@@ -976,6 +980,279 @@ Alpine.data('skuLocationApp', (config) => ({
         this.choice = null;
         this.capacityBin = null;
         this.code = '';
+    },
+}));
+
+/* ---------- Kelola Lokasi: zona -> rak -> bin gudang aktif ---------- */
+
+Alpine.data('locationsApp', (config) => ({
+    zoneTypes: config.zoneTypes,
+    areas: config.areas,
+    binTypes: config.binTypes,
+    can: config.can,
+    level: 'zones',
+    zones: [],
+    racks: [],
+    bins: [],
+    zone: null,
+    rack: null,
+    search: '',
+    sheet: null,
+    form: {},
+    loading: false,
+    loaded: false,
+    busy: false,
+    fmt: fmtNum,
+
+    init() {
+        useScan((code) => this.scan(code), { hint: 'Scan label rak / bin' });
+        this.goZones();
+    },
+
+    get searchHint() {
+        return { zones: 'Cari zona, atau scan / ketik kode bin', racks: 'Cari rak di zona ini', bins: 'Cari bin di rak ini' }[this.level];
+    },
+
+    match(text) {
+        const q = this.search.trim().toLowerCase();
+        return !q || String(text || '').toLowerCase().includes(q);
+    },
+
+    get filteredZones() {
+        return this.zones.filter((z) => this.match(`${z.code} ${z.name} ${z.type_label} ${z.area_label || ''}`));
+    },
+
+    get filteredRacks() {
+        return this.racks.filter((r) => this.match(`${r.code} ${r.name || ''}`));
+    },
+
+    get filteredBins() {
+        return this.bins.filter((b) => this.match(b.code));
+    },
+
+    /** Bin dikelompokkan per level supaya rak bertingkat mudah dibaca. */
+    levelsOf(bins) {
+        const groups = new Map();
+        for (const b of bins) {
+            const key = b.level ?? 0;
+            if (!groups.has(key)) groups.set(key, { key, label: b.level ? `Level ${b.level}` : 'Tanpa level', bins: [] });
+            groups.get(key).bins.push(b);
+        }
+        return [...groups.values()];
+    },
+
+    areaTone(area) {
+        return { fast: 'ok', slow: 'warn', dead: '' }[area] ?? '';
+    },
+
+    /** Pratinjau kode bin yang akan dibuat: RAK-LEVEL-POSISI. */
+    get generatePreview() {
+        const code = String(this.form.code || this.rack?.code || 'RAK').toUpperCase();
+        const levels = Math.max(1, parseInt(this.form.levels ?? this.rack?.levels, 10) || 1);
+        const positions = Math.max(1, parseInt(this.form.positions, 10) || 1);
+        const pad = (n) => String(n).padStart(2, '0');
+        const first = `${code}-${pad(1)}-${pad(1)}`;
+        const last = `${code}-${pad(levels)}-${pad(positions)}`;
+        return `${levels * positions} bin: <span class="mono">${first}</span> … <span class="mono">${last}</span>`;
+    },
+
+    /* ----- navigasi ----- */
+
+    async load(url, apply) {
+        this.loading = true;
+        this.loaded = false;
+        try {
+            apply(await getJson(url));
+            this.loaded = true;
+        } catch (e) {
+            toast(e.message, 'bad');
+        } finally {
+            this.loading = false;
+        }
+    },
+
+    goZones() {
+        this.level = 'zones';
+        this.zone = null;
+        this.rack = null;
+        this.search = '';
+        return this.load(config.urls.zones, (d) => (this.zones = d.zones));
+    },
+
+    goRacks(zone, keepSearch = false) {
+        this.level = 'racks';
+        this.zone = zone;
+        this.rack = null;
+        if (!keepSearch) this.search = '';
+        return this.load(`${config.urls.racks}?zone=${zone.id}`, (d) => {
+            this.zone = d.zone;
+            this.racks = d.racks;
+        });
+    },
+
+    goBins(rack, keepSearch = false) {
+        this.level = 'bins';
+        this.rack = rack;
+        if (!keepSearch) this.search = '';
+        return this.load(`${config.urls.bins}?rack=${rack.id}`, (d) => {
+            this.zone = d.zone;
+            this.rack = d.rack;
+            this.bins = d.bins;
+        });
+    },
+
+    /** Scan / ketik kode: lompat ke rak dan sorot bin-nya. Kalau bukan kode lokasi, jadi kata kunci cari. */
+    async scan(raw) {
+        const code = String(raw || this.search).trim();
+        if (!code) return;
+        try {
+            const d = await getJson(`${config.urls.find}?code=${encodeURIComponent(code)}`);
+            bridge.feedback('ok');
+            if (d.type === 'zone') return this.goRacks({ id: d.zone_id, code });
+            if (d.type === 'rack') return this.goBins({ id: d.rack_id, code });
+            this.search = code.toUpperCase();
+            await this.goBins({ id: d.rack_id, code: '' }, true);
+            const bin = this.bins.find((b) => b.id === d.bin_id);
+            if (bin && this.can.edit) this.editBin(bin);
+        } catch (e) {
+            if (e.status !== 404) return toast(e.message, 'bad');
+            if (raw) {
+                bridge.feedback('warn');
+                toast(e.message, 'warn');
+            }
+        }
+    },
+
+    /* ----- form ----- */
+
+    add() {
+        if (this.level === 'zones') return this.newZone();
+        if (this.level === 'racks') return this.newRack();
+        return this.newBin();
+    },
+
+    close() {
+        this.sheet = null;
+        this.form = {};
+    },
+
+    newZone() {
+        this.form = { id: null, code: '', name: '', type: 'storage', moving_area: '', is_active: true, description: '' };
+        this.sheet = 'zone';
+    },
+
+    editZone(z) {
+        this.form = { id: z.id, code: z.code, name: z.name, type: z.type, moving_area: z.moving_area || '', is_active: z.is_active, description: z.description || '' };
+        this.sheet = 'zone';
+    },
+
+    newRack() {
+        const n = this.racks.length + 1;
+        const suggested = `${this.zone?.code || ''}${String(n).padStart(2, '0')}`;
+        this.form = { id: null, code: suggested, name: '', levels: 4, is_active: true, description: '', generate: true, positions: 4 };
+        this.sheet = 'rack';
+    },
+
+    editRack(r) {
+        this.form = { id: r.id, code: r.code, name: r.name || '', levels: r.levels, is_active: r.is_active, description: r.description || '' };
+        this.sheet = 'rack';
+    },
+
+    openGenerate() {
+        this.form = { positions: 4 };
+        this.sheet = 'generate';
+    },
+
+    newBin() {
+        const last = this.bins[this.bins.length - 1];
+        const level = last?.level || 1;
+        const position = (last?.level ? this.bins.filter((b) => b.level === level).length : 0) + 1;
+        this.form = { id: null, level, position, code: '', type: 'bin', max_qty: '', max_weight_kg: '', is_active: true, codeTouched: false };
+        this.suggestBinCode();
+        this.sheet = 'bin';
+    },
+
+    editBin(b) {
+        this.form = { id: b.id, level: b.level ?? '', position: b.position ?? '', code: b.code, type: b.type, max_qty: b.max_qty ?? '', max_weight_kg: b.max_weight_kg ?? '', is_active: b.is_active, qty: b.qty, skus: b.skus, codeTouched: true };
+        this.sheet = 'bin';
+    },
+
+    suggestBinCode() {
+        if (this.form.codeTouched || !this.rack) return;
+        const pad = (n) => String(n).padStart(2, '0');
+        const level = parseInt(this.form.level, 10);
+        const position = parseInt(this.form.position, 10);
+        this.form.code = level && position ? `${this.rack.code}-${pad(level)}-${pad(position)}` : '';
+    },
+
+    /* ----- simpan ----- */
+
+    async send(url, body, after) {
+        if (this.busy) return;
+        this.busy = true;
+        try {
+            const d = await postJson(url, body);
+            bridge.feedback('ok');
+            toast(d.message, 'ok', 2600);
+            this.close();
+            await after(d);
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad', 4500);
+        } finally {
+            this.busy = false;
+        }
+    },
+
+    numOrNull(v) {
+        return v === '' || v === null || v === undefined ? null : Number(v);
+    },
+
+    saveZone() {
+        const f = this.form;
+        const body = { code: f.code, name: f.name, type: f.type, moving_area: f.moving_area || null, is_active: !!f.is_active, description: f.description || null };
+        const url = f.id ? `${config.urls.base}/zones/${f.id}` : `${config.urls.base}/zones`;
+        return this.send(url, body, () => (this.level === 'zones' ? this.goZones() : this.goRacks(this.zone)));
+    },
+
+    removeZone() {
+        const f = this.form;
+        if (!window.confirm(`Hapus zona ${f.code} · ${f.name}?`)) return;
+        return this.send(`${config.urls.base}/zones/${f.id}/delete`, {}, () => this.goZones());
+    },
+
+    saveRack() {
+        const f = this.form;
+        const body = { zone_id: this.zone.id, code: f.code, name: f.name || null, levels: Number(f.levels), is_active: !!f.is_active, description: f.description || null };
+        if (!f.id && f.generate) body.positions = Number(f.positions) || 1;
+        const url = f.id ? `${config.urls.base}/racks/${f.id}` : `${config.urls.base}/racks`;
+        return this.send(url, body, (d) => (this.level === 'bins' ? this.goBins(d.rack) : this.goRacks(this.zone)));
+    },
+
+    removeRack() {
+        const f = this.form;
+        if (!window.confirm(`Hapus rak ${f.code}?`)) return;
+        return this.send(`${config.urls.base}/racks/${f.id}/delete`, {}, () => this.goRacks(this.zone));
+    },
+
+    generate() {
+        return this.send(`${config.urls.base}/racks/${this.rack.id}/generate`, { positions: Number(this.form.positions) || 1 }, () => this.goBins(this.rack));
+    },
+
+    saveBin() {
+        const f = this.form;
+        const body = {
+            rack_id: this.rack.id, code: f.code, level: this.numOrNull(f.level), position: this.numOrNull(f.position), type: f.type,
+            max_qty: this.numOrNull(f.max_qty), max_weight_kg: this.numOrNull(f.max_weight_kg), is_active: !!f.is_active,
+        };
+        const url = f.id ? `${config.urls.base}/bins/${f.id}` : `${config.urls.base}/bins`;
+        return this.send(url, body, () => this.goBins(this.rack, true));
+    },
+
+    removeBin() {
+        const f = this.form;
+        if (!window.confirm(`Hapus bin ${f.code}?`)) return;
+        return this.send(`${config.urls.base}/bins/${f.id}/delete`, {}, () => this.goBins(this.rack, true));
     },
 }));
 

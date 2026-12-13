@@ -18,6 +18,8 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
+use App\Models\WarehouseRack;
+use App\Models\WarehouseZone;
 use App\Models\WarehouseVariantLocation;
 use App\Models\WarehouseVariantSetting;
 use App\Services\SalesOrderService;
@@ -105,7 +107,7 @@ class MobileAppTest extends TestCase
     {
         $order = $this->order(['tracking_number' => 'RESI-1']);
 
-        foreach (['/m', '/m/qc', '/m/handover', '/m/receipts', '/m/receipts/create', '/m/opname', '/m/stock-check', '/m/returns', '/m/print', '/m/outbox', '/m/account', '/m/offline', '/m/tidy', '/m/sku-location'] as $url) {
+        foreach (['/m', '/m/qc', '/m/handover', '/m/receipts', '/m/receipts/create', '/m/opname', '/m/stock-check', '/m/returns', '/m/print', '/m/outbox', '/m/account', '/m/offline', '/m/tidy', '/m/sku-location', '/m/locations'] as $url) {
             $this->get($url)->assertOk()->assertSee('name="warehouse-id" content="'.$this->warehouse->id.'"', false);
         }
 
@@ -655,5 +657,112 @@ class MobileAppTest extends TestCase
         $this->get('/m/sku-location')->assertForbidden();
         $this->getJson('/m/sku-location/find?code=KAOS-M')->assertForbidden();
         $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'add', 'code' => 'A01-01-01'])->assertForbidden();
+    }
+
+    public function test_sku_location_shows_zone_and_area_of_each_bin(): void
+    {
+        $this->warehouse->zones()->first()->update(['moving_area' => 'fast']);
+        $this->post('/m/warehouse', ['warehouse_id' => $this->warehouse->id]);
+
+        $this->getJson('/m/sku-location/find?code=A01-01-01')->assertOk()
+            ->assertJsonPath('location.zone', 'A · Penyimpanan A')->assertJsonPath('location.area', 'fast')->assertJsonPath('location.area_label', 'Fast');
+        $this->postJson("/m/sku-location/{$this->kaosM->id}", ['action' => 'add', 'code' => 'A01-01-01'])->assertOk()
+            ->assertJsonPath('fixed.0.zone', 'A · Penyimpanan A')->assertJsonPath('fixed.0.area_label', 'Fast')
+            ->assertJsonPath('stock.0.zone', 'A')->assertJsonPath('stock.0.area_label', 'Fast');
+    }
+
+    public function test_locations_menu_manages_zones_racks_and_bins_of_the_active_warehouse(): void
+    {
+        $other = Warehouse::create(['code' => 'BDG01', 'name' => 'Gudang Bandung', 'is_active' => true]);
+        $otherZone = $other->zones()->create(['code' => 'Z', 'name' => 'Zona Z', 'type' => 'storage', 'is_active' => true]);
+        $otherRack = $otherZone->racks()->create(['code' => 'Z01', 'levels' => 1, 'is_active' => true]);
+
+        $this->post('/m/warehouse', ['warehouse_id' => $this->warehouse->id]);
+        $this->get('/m')->assertOk()->assertSee('Kelola Lokasi');
+        $this->get('/m/locations')->assertOk()->assertSee('Tambah zona');
+
+        // Daftar zona hanya gudang aktif, dengan jumlah rak & bin.
+        $this->getJson('/m/locations/zones')->assertOk()->assertJsonCount(1, 'zones')
+            ->assertJsonPath('zones.0.code', 'A')->assertJsonPath('zones.0.racks', 1)->assertJsonPath('zones.0.bins', 1)->assertJsonPath('zones.0.area_label', null);
+
+        // Zona baru dengan area Slow; kode dinormalkan huruf besar; kode ganda & area asing ditolak.
+        $this->postJson('/m/locations/zones', ['code' => 'b', 'name' => 'Slow B', 'type' => 'storage', 'moving_area' => 'slow'])->assertOk()
+            ->assertJsonPath('zone.code', 'B')->assertJsonPath('zone.area_label', 'Slow')->assertJsonPath('zone.is_active', true);
+        $this->postJson('/m/locations/zones', ['code' => 'A', 'name' => 'Dobel', 'type' => 'storage'])->assertStatus(422);
+        $this->postJson('/m/locations/zones', ['code' => 'C', 'name' => 'C', 'type' => 'storage', 'moving_area' => 'medium'])->assertStatus(422);
+        $zoneB = WarehouseZone::where('code', 'B')->firstOrFail();
+        $this->assertSame($this->warehouse->id, $zoneB->warehouse_id);
+
+        // Ubah zona: tandai area Fast dari Android (sebelumnya hanya di web), lalu lepas tandanya.
+        $zoneA = $this->warehouse->zones()->where('code', 'A')->firstOrFail();
+        $this->postJson("/m/locations/zones/{$zoneA->id}", ['code' => 'A', 'name' => 'Penyimpanan A', 'type' => 'storage', 'moving_area' => 'fast', 'is_active' => true])->assertOk()
+            ->assertJsonPath('zone.moving_area', 'fast');
+        $this->assertSame('fast', $zoneA->fresh()->moving_area);
+        $this->postJson("/m/locations/zones/{$zoneA->id}", ['code' => 'A', 'name' => 'Penyimpanan A', 'type' => 'storage', 'moving_area' => null, 'is_active' => true])->assertOk();
+        $this->assertNull($zoneA->fresh()->moving_area);
+
+        // Zona gudang lain tidak bisa disentuh dari gudang aktif.
+        $this->postJson("/m/locations/zones/{$otherZone->id}", ['code' => 'Z', 'name' => 'Z', 'type' => 'storage'])->assertNotFound();
+        $this->getJson("/m/locations/racks?zone={$otherZone->id}")->assertNotFound();
+        $this->postJson('/m/locations/racks', ['zone_id' => $otherZone->id, 'code' => 'Z02', 'levels' => 1])->assertNotFound();
+
+        // Rak baru di zona B sekaligus 2 level × 3 bin otomatis; kode rak unik se-gudang (A01 sudah ada di zona A).
+        $this->postJson('/m/locations/racks', ['zone_id' => $zoneB->id, 'code' => 'b01', 'levels' => 2, 'positions' => 3])->assertOk()
+            ->assertJsonPath('rack.code', 'B01')->assertJsonPath('rack.bins', 6)->assertJsonPath('message', 'Rak B01 ditambahkan beserta 6 bin.');
+        $this->postJson('/m/locations/racks', ['zone_id' => $zoneB->id, 'code' => 'A01', 'levels' => 1])->assertStatus(422);
+        $this->postJson('/m/locations/racks', ['zone_id' => $zoneB->id, 'code' => 'B02', 'levels' => 0])->assertStatus(422);
+        $rackB = WarehouseRack::where('code', 'B01')->firstOrFail();
+        $this->assertDatabaseHas('warehouse_locations', ['warehouse_id' => $this->warehouse->id, 'code' => 'B01-02-03', 'level' => 2, 'position' => 3]);
+
+        $this->getJson("/m/locations/racks?zone={$zoneB->id}")->assertOk()
+            ->assertJsonPath('zone.racks', 1)->assertJsonPath('zone.bins', 6)->assertJsonCount(1, 'racks')->assertJsonPath('racks.0.bins', 6);
+
+        // Tambah level lalu buat bin otomatis lagi: hanya level baru yang dibuat, yang sudah ada dilewati.
+        $this->postJson("/m/locations/racks/{$rackB->id}", ['code' => 'B01', 'name' => 'Rak kabel', 'levels' => 3, 'is_active' => true])->assertOk()->assertJsonPath('rack.levels', 3);
+        $this->postJson("/m/locations/racks/{$rackB->id}/generate", ['positions' => 3])->assertOk()->assertJsonPath('created', 3)->assertJsonPath('rack.bins', 9);
+        $this->postJson("/m/locations/racks/{$rackB->id}/generate", ['positions' => 3])->assertOk()->assertJsonPath('created', 0);
+
+        // Bin manual: kode unik se-gudang, level tidak boleh melebihi level rak; stok per bin ikut tampil.
+        $this->postJson('/m/locations/bins', ['rack_id' => $rackB->id, 'code' => 'B01-LANTAI', 'type' => 'floor'])->assertOk()->assertJsonPath('bin.type_label', 'Lantai');
+        $this->postJson('/m/locations/bins', ['rack_id' => $rackB->id, 'code' => 'A01-01-01', 'type' => 'bin'])->assertStatus(422);
+        $this->postJson('/m/locations/bins', ['rack_id' => $rackB->id, 'code' => 'B01-09-01', 'level' => 9, 'position' => 1, 'type' => 'bin'])->assertStatus(422);
+        $this->postJson('/m/locations/bins', ['rack_id' => $otherRack->id, 'code' => 'Z01-01-01', 'type' => 'bin'])->assertNotFound();
+        $rackA = $this->bin->rack;
+        $this->getJson("/m/locations/bins?rack={$rackA->id}")->assertOk()
+            ->assertJsonPath('zone.code', 'A')->assertJsonPath('bins.0.code', 'A01-01-01')->assertJsonPath('bins.0.qty', 20)->assertJsonPath('bins.0.skus', 1);
+
+        // Ubah bin: kapasitas & nonaktif. Bin berstok tidak bisa dihapus, bin kosong bisa.
+        $this->postJson("/m/locations/bins/{$this->bin->id}", ['code' => 'A01-01-01', 'level' => 1, 'position' => 1, 'type' => 'bin', 'max_qty' => 100, 'is_active' => false])->assertOk()
+            ->assertJsonPath('bin.max_qty', 100)->assertJsonPath('bin.is_active', false);
+        $this->postJson("/m/locations/bins/{$this->bin->id}/delete")->assertStatus(422);
+        $empty = WarehouseLocation::where('code', 'B01-LANTAI')->firstOrFail();
+        $this->postJson("/m/locations/bins/{$empty->id}/delete")->assertOk();
+        $this->assertDatabaseMissing('warehouse_locations', ['id' => $empty->id]);
+
+        // Rak/zona yang masih berisi tidak bisa dihapus; setelah kosong bisa.
+        $this->postJson("/m/locations/racks/{$rackB->id}/delete")->assertStatus(422);
+        $this->postJson("/m/locations/zones/{$zoneB->id}/delete")->assertStatus(422);
+        $rackB->locations()->delete();
+        $this->postJson("/m/locations/racks/{$rackB->id}/delete")->assertOk();
+        $this->postJson("/m/locations/zones/{$zoneB->id}/delete")->assertOk();
+        $this->assertDatabaseMissing('warehouse_zones', ['id' => $zoneB->id]);
+
+        // Scan: kode bin/rak/zona gudang aktif dikenali, gudang lain tidak.
+        $this->getJson('/m/locations/find?code=a01-01-01')->assertOk()->assertJsonPath('type', 'bin')->assertJsonPath('rack_id', $rackA->id)->assertJsonPath('bin_id', $this->bin->id);
+        $this->getJson('/m/locations/find?code=A01')->assertOk()->assertJsonPath('type', 'rack');
+        $this->getJson('/m/locations/find?code=A')->assertOk()->assertJsonPath('type', 'zone')->assertJsonPath('zone_id', $zoneA->id);
+        $this->getJson('/m/locations/find?code=Z01-01-01')->assertNotFound();
+
+        // Permission mengikuti Master Gudang web: lihat saja tidak bisa menambah/mengubah/menghapus.
+        $this->actingAs($this->staff(['mobile.access', 'warehouses.view']));
+        $this->post('/m/warehouse', ['warehouse_id' => $this->warehouse->id]);
+        $this->get('/m')->assertOk()->assertSee('Kelola Lokasi');
+        $this->get('/m/locations')->assertOk()->assertDontSee('Tambah zona');
+        $this->getJson('/m/locations/zones')->assertOk();
+        $this->postJson('/m/locations/zones', ['code' => 'D', 'name' => 'D', 'type' => 'storage'])->assertForbidden();
+        $this->postJson("/m/locations/zones/{$zoneA->id}", ['code' => 'A', 'name' => 'A', 'type' => 'storage'])->assertForbidden();
+        $this->postJson("/m/locations/bins/{$this->bin->id}/delete")->assertForbidden();
+        $this->actingAs($this->staff(['mobile.access', 'inventory.view']))->get('/m')->assertOk()->assertDontSee('Kelola Lokasi');
+        $this->get('/m/locations')->assertForbidden();
     }
 }

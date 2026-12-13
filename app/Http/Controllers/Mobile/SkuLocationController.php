@@ -8,6 +8,7 @@ use App\Models\Stock;
 use App\Models\WarehouseLocation;
 use App\Services\FixedBins;
 use App\Support\Barcodes;
+use App\Support\WarehouseTidy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -161,16 +162,16 @@ class SkuLocationController extends Controller
     {
         $code = trim($code);
 
-        return $code === '' ? null : WarehouseLocation::query()->where('warehouse_id', $warehouseId)->where('code', $code)->first();
+        return $code === '' ? null : WarehouseLocation::query()->with('rack.zone')->where('warehouse_id', $warehouseId)->where('code', $code)->first();
     }
 
     /** @return array<string, mixed> */
     private function detail(int $warehouseId, ProductVariant $variant, FixedBins $fixed): array
     {
         $bins = $fixed->for([$warehouseId], [$variant->id])->first() ?? collect();
-        $locations = WarehouseLocation::query()->whereIn('id', $bins->pluck('location_id'))->get()->keyBy('id');
+        $locations = WarehouseLocation::query()->with('rack.zone')->whereIn('id', $bins->pluck('location_id'))->get()->keyBy('id');
         $stocks = Stock::query()
-            ->with('location:id,code')
+            ->with('location.rack.zone')
             ->where('warehouse_id', $warehouseId)
             ->where('product_variant_id', $variant->id)
             ->where('qty', '!=', 0)
@@ -197,15 +198,27 @@ class SkuLocationController extends Controller
             'stock' => $stocks->sortBy(fn (Stock $s) => $s->location?->code ?? '')->map(fn (Stock $s) => [
                 'location_id' => $s->warehouse_location_id,
                 'code' => $s->location?->code ?? 'Tanpa bin',
+                'zone' => $s->location?->rack?->zone?->code,
+                'area_label' => ($area = $s->location?->rack?->zone?->moving_area) ? (WarehouseTidy::AREAS[$area]['short'] ?? $area) : null,
                 'qty' => (int) $s->qty,
                 'fixed' => in_array($s->warehouse_location_id, $fixedIds, true),
             ])->values()->all(),
         ];
     }
 
-    /** @return array{id: ?int, code: ?string, active: bool} */
+    /** @return array{id: ?int, code: ?string, active: bool, zone: ?string, area: ?string, area_label: ?string} */
     private function locationRow(?WarehouseLocation $location): array
     {
-        return ['id' => $location?->id, 'code' => $location?->code, 'active' => (bool) $location?->is_active];
+        $zone = $location?->rack?->zone;
+
+        return [
+            'id' => $location?->id,
+            'code' => $location?->code,
+            'active' => (bool) $location?->is_active,
+            // Zona & area (fast/slow/dead) bin ini: zona tidak discan, ikut dari rak tempat bin berada.
+            'zone' => $zone ? $zone->code.' · '.$zone->name : null,
+            'area' => $zone?->moving_area,
+            'area_label' => $zone?->moving_area ? (WarehouseTidy::AREAS[$zone->moving_area]['short'] ?? $zone->moving_area) : null,
+        ];
     }
 }
