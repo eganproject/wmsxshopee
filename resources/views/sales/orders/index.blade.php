@@ -294,10 +294,12 @@
                         <a href="{{ route('sales.orders.index', [...request()->except(['speed', 'page']), 'speed' => $value]) }}"
                            data-hint-title="{{ $expedition['label'] }}" data-hint="{{ $expedition['hint'] }}"
                            @class([$pill, $pillOn => $speedFilter === $value, $pillOff => $speedFilter !== $value])>
-                            @if ($value === 'instant')
-                                <x-heroicon-o-bolt class="size-3.5 text-rose-500" />
-                            @else
+                            @if ($value === 'regular')
                                 <x-heroicon-o-truck class="size-3.5" />
+                            @elseif ($value === 'instant_priority')
+                                <x-heroicon-s-bolt class="size-3.5 text-rose-600" />
+                            @else
+                                <x-heroicon-o-bolt class="size-3.5 text-rose-500" />
                             @endif
                             <span>{{ $expedition['label'] }}</span>
                             <span class="opacity-60" data-count="{{ $value }}">{{ $expedition['count'] }}</span>
