@@ -149,6 +149,7 @@ class SalesOrderController extends Controller
             'warehouses' => Warehouse::orderBy('code')->get(),
             'shops' => $this->shopChips($request),
             'couriers' => $this->courierChips($request),
+            'expeditions' => $this->expeditionChips($request),
             'savedFilters' => SavedFilter::where('user_id', $request->user()->id)->where('page', OrderSavedFilterController::PAGE)->orderBy('name')->get(),
             'searchTerms' => count($this->searchTerms($request)),
         ]);
@@ -744,7 +745,8 @@ class SalesOrderController extends Controller
         $add('Kurir', $courier === 'none' ? 'Tanpa kurir' : (ctype_digit($courier) ? Courier::find((int) $courier)?->name : null));
         $shipment = (string) $request->input('shipment');
         $add('Pengiriman', $shipment === 'unarranged' ? 'Belum diatur' : (SalesOrder::SHIPPING_METHODS[$shipment]['label'] ?? null));
-        $add('Kecepatan', SalesOrder::DELIVERY_SPEEDS[(string) $request->input('speed')]['label'] ?? null);
+        $speed = (string) $request->input('speed');
+        $add('Ekspedisi', SalesOrder::EXPEDITION_FILTERS[$speed]['label'] ?? SalesOrder::DELIVERY_SPEEDS[$speed]['label'] ?? null);
         $add('Cetak resi', ['printed' => 'Sudah cetak resi', 'unprinted' => 'Belum cetak resi'][(string) $request->input('label')] ?? null);
         $add('QC', ['skipped' => 'Terlewat QC', 'unchecked' => 'Terlewat QC, belum dicek', 'checked' => 'Terlewat QC, sudah dicek'][(string) $request->input('qc')] ?? null);
         if ($request->filled('from') || $request->filled('to')) {
@@ -788,7 +790,7 @@ class SalesOrderController extends Controller
                 ->whereNull('shipment_arranged_at')
                 ->where(fn ($q) => $q->whereNull('shopee_shop_id')->orWhere('shopee_order_status', 'READY_TO_SHIP'))
                 ->where(fn ($q) => $q->whereNull('tiktok_shop_id')->orWhere('tiktok_order_status', 'AWAITING_SHIPMENT')))
-            ->when(isset(SalesOrder::DELIVERY_SPEEDS[(string) $request->input('speed')]), fn ($query) => $query->deliverySpeed((string) $request->input('speed')))
+            ->when(in_array($request->input('speed'), [...array_keys(SalesOrder::EXPEDITION_FILTERS), ...array_keys(SalesOrder::DELIVERY_SPEEDS)], true), fn ($query) => $query->deliverySpeed((string) $request->input('speed')))
             ->when($request->filled('shopee'), fn ($query) => $query->shopeeFilter((string) $request->input('shopee')))
             ->when(in_array($request->input('qc'), ['skipped', 'unchecked', 'checked'], true), fn ($query) => $query->qcSkipped($request->input('qc') === 'skipped' ? 'all' : (string) $request->input('qc')))
             ->when(in_array($request->input('label'), ['printed', 'unprinted'], true), fn ($query) => $query->labelPrintFilter((string) $request->input('label')))
@@ -910,9 +912,28 @@ class SalesOrderController extends Controller
     }
 
     /**
-     * Chip toko di atas daftar: nama saluran beserta platformnya, mengikuti filter platform.
+     * Chip Instan / Reguler di atas daftar, supaya pesanan instan yang masih pending langsung terlihat.
+     * Jumlahnya mengikuti semua filter lain (termasuk tab status), kecuali filter ekspedisi itu sendiri.
      *
-     * @return Collection<int, array{name: string, platform: ?string}>
+     * @return Collection<string, array{label: string, hint: string, count: int}>
+     */
+    private function expeditionChips(Request $request): Collection
+    {
+        $others = $request->duplicate(collect($request->query())->except(['speed', 'page'])->all());
+
+        return collect(SalesOrder::EXPEDITION_FILTERS)->map(fn (array $meta, string $key) => [
+            ...$meta,
+            'count' => $this->filtered($others)
+                ->when($request->filled('status'), fn ($query) => $query->inListTab((string) $request->input('status')))
+                ->deliverySpeed($key)
+                ->count(),
+        ]);
+    }
+
+    /**
+     * Chip kurir di atas daftar: kurir yang dipakai pesanan sesuai filter, beserta jumlahnya.
+     *
+     * @return Collection<int, array{value: string, name: string, count: int}>
      */
     private function courierChips(Request $request): Collection
     {

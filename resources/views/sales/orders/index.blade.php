@@ -135,7 +135,7 @@
                         @endif
                     </div>
                 </div>
-                @if (request('mp') !== 'cancel_requested' || request()->hasAny(['status', 'platform', 'channel', 'courier', 'warehouse', 'search']))
+                @if (request('mp') !== 'cancel_requested' || request()->hasAny(['status', 'platform', 'channel', 'courier', 'speed', 'warehouse', 'search']))
                     <a href="{{ route('sales.orders.index', ['mp' => 'cancel_requested', 'dates' => 'all']) }}" class="btn-secondary shrink-0 border-rose-300 text-rose-700 dark:border-rose-800 dark:text-rose-300">
                         Lihat semua
                     </a>
@@ -283,6 +283,28 @@
                     </div>
                 </div>
             @endif
+            {{-- Ekspedisi: Instan (Instant + Same Day) vs Reguler, dikenali dari nama layanan / kurir. --}}
+            @php($speedFilter = (string) request('speed'))
+            <div class="flex flex-col gap-1.5 sm:flex-row sm:items-start">
+                <span class="w-20 shrink-0 pt-1 text-xs text-slate-500">Ekspedisi</span>
+                <div class="flex flex-wrap gap-1.5" data-testid="expedition-chips">
+                    <a href="{{ route('sales.orders.index', request()->except(['speed', 'page'])) }}"
+                       @class([$pill, $pillOn => $speedFilter === '', $pillOff => $speedFilter !== ''])>Semua</a>
+                    @foreach ($expeditions as $value => $expedition)
+                        <a href="{{ route('sales.orders.index', [...request()->except(['speed', 'page']), 'speed' => $value]) }}"
+                           data-hint-title="{{ $expedition['label'] }}" data-hint="{{ $expedition['hint'] }}"
+                           @class([$pill, $pillOn => $speedFilter === $value, $pillOff => $speedFilter !== $value])>
+                            @if ($value === 'instant')
+                                <x-heroicon-o-bolt class="size-3.5 text-rose-500" />
+                            @else
+                                <x-heroicon-o-truck class="size-3.5" />
+                            @endif
+                            <span>{{ $expedition['label'] }}</span>
+                            <span class="opacity-60" data-count="{{ $value }}">{{ $expedition['count'] }}</span>
+                        </a>
+                    @endforeach
+                </div>
+            </div>
             {{-- Pencarian tersimpan milik user ini: kombinasi filter yang dipakai ulang sekali klik. --}}
             {{-- Rentang 30 hari bawaan tidak ikut disimpan, supaya pencarian tersimpan tetap mengikuti hari ini. --}}
             @php($currentQuery = collect(request()->query())->only(\App\Http\Controllers\Sales\OrderSavedFilterController::KEYS)->except($defaultDates ? ['from', 'to'] : [])->filter(fn ($v) => is_string($v) && $v !== '')->all())
@@ -330,7 +352,7 @@
         @php($quickDates = ['Hari Ini' => [$today, $today], '7 Hari' => [now()->subDays(6)->toDateString(), $today], '30 Hari' => [now()->subDays(29)->toDateString(), $today]])
         <form method="GET" class="space-y-3 border-b border-slate-100 p-4"
               x-data="{ multi: @js($searchTerms > 1 && str_contains((string) request('search'), "\n")) }">
-            @foreach (['kind', 'purpose', 'status', 'mp', 'shopee', 'platform', 'channel', 'courier', 'dates'] as $keep)
+            @foreach (['kind', 'purpose', 'status', 'mp', 'shopee', 'platform', 'channel', 'courier', 'speed', 'dates'] as $keep)
                 @if (request()->filled($keep))
                     <input type="hidden" name="{{ $keep }}" value="{{ request($keep) }}">
                 @endif
@@ -369,13 +391,6 @@
                     <option value="unarranged" @selected(request('shipment') === 'unarranged')>Belum diatur</option>
                     @foreach (\App\Models\SalesOrder::SHIPPING_METHODS as $value => $meta)
                         <option value="{{ $value }}" @selected(request('shipment') === $value)>{{ $meta['label'] }}</option>
-                    @endforeach
-                </select>
-                <select name="speed" class="form-input lg:w-40" onchange="this.form.submit()" aria-label="Layanan kirim"
-                        data-hint-title="Layanan kirim" data-hint="Saring pesanan Instant atau Same Day (GoSend, GrabExpress, SPX Instant, dll) supaya bisa didahulukan.">
-                    <option value="">Semua layanan</option>
-                    @foreach (\App\Models\SalesOrder::DELIVERY_SPEEDS as $value => $meta)
-                        <option value="{{ $value }}" @selected(request('speed') === $value)>{{ $meta['label'] }}</option>
                     @endforeach
                 </select>
                 <select name="label" class="form-input lg:w-44" onchange="this.form.submit()" aria-label="Cetak resi"
@@ -420,8 +435,8 @@
                     </select>
                     <button type="submit" class="btn-primary"><x-heroicon-o-funnel class="size-5" /> Cari</button>
                     {{-- Reset mengembalikan ke bawaan: 30 hari terakhir. --}}
-                    @if (request()->hasAny(['search', 'search_by', 'warehouse', 'shipment', 'speed', 'label', 'date_by', 'dates', 'sort']) || ! $defaultDates)
-                        <a href="{{ route('sales.orders.index', request()->only(['kind', 'status', 'mp', 'shopee', 'platform', 'channel', 'courier', 'per_page'])) }}" class="btn-icon" title="Reset filter"><x-heroicon-o-x-mark class="size-5" /></a>
+                    @if (request()->hasAny(['search', 'search_by', 'warehouse', 'shipment', 'label', 'date_by', 'dates', 'sort']) || ! $defaultDates)
+                        <a href="{{ route('sales.orders.index', request()->only(['kind', 'status', 'mp', 'shopee', 'platform', 'channel', 'courier', 'speed', 'per_page'])) }}" class="btn-icon" title="Reset filter"><x-heroicon-o-x-mark class="size-5" /></a>
                     @endif
                 </div>
             </div>
