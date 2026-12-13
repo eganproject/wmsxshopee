@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Courier;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SalesOrder;
@@ -108,5 +109,69 @@ class DashboardTest extends TestCase
         $this->assertNull($response->viewData('chart'));
         $this->assertNull($response->viewData('receipts'));
         $this->assertNull($response->viewData('activities'));
+    }
+
+    public function test_daily_shipment_recap_counts_shipped_couriers_per_day(): void
+    {
+        $jne = Courier::create(['code' => 'TJNE', 'name' => 'JNE Uji', 'is_active' => true]);
+        $spx = Courier::create(['code' => 'TSPX', 'name' => 'SPX Uji', 'is_active' => true]);
+        $make = fn (string $number, array $attrs) => SalesOrder::create(array_merge([
+            'number' => $number, 'status' => 'shipped', 'warehouse_id' => $this->jakarta->id, 'order_date' => today(),
+            'customer_name' => 'Pembeli', 'delivery_type' => 'courier', 'shipped_at' => now(),
+        ], $attrs));
+
+        $make('SO-R1', ['courier_id' => $jne->id]);
+        $make('SO-R2', ['courier_id' => $jne->id, 'shipped_at' => now()->subDay()]);
+        $make('SO-R3', ['courier_id' => $spx->id, 'warehouse_id' => $this->bandung->id]);
+        // Belum diatur kurir tetap dihitung di baris sendiri.
+        $make('SO-R4', ['courier_id' => null]);
+        // Tidak ikut: diambil pembeli, belum dikirim, dan di luar rentang.
+        $make('SO-R5', ['courier_id' => $jne->id, 'delivery_type' => 'self_pickup']);
+        $make('SO-R6', ['courier_id' => $jne->id, 'status' => 'packed', 'shipped_at' => null]);
+        $make('SO-R7', ['courier_id' => $spx->id, 'shipped_at' => now()->subDays(10)]);
+
+        $this->actingAs(User::where('username', 'superadmin')->first());
+
+        $response = $this->get('/dashboard')->assertOk()->assertSee('Rekap Resi Harian per Ekspedisi')->assertSee('JNE Uji');
+        $resi = $response->viewData('resi');
+        $this->assertCount(7, $resi['days']);
+        $this->assertTrue($resi['days']->last()->isToday());
+        // SO-T3 dari setUp (tanpa kurir, hari ini) ikut baris "Kurir belum diatur".
+        $this->assertSame(5, $resi['total']);
+        $rows = $resi['rows']->keyBy('name');
+        $this->assertSame(2, $rows['JNE Uji']['total']);
+        $this->assertSame(1, $rows['JNE Uji']['days']->last());
+        $this->assertSame(1, $rows['JNE Uji']['days'][5]);
+        $this->assertSame(1, $rows['SPX Uji']['total']);
+        $this->assertSame(2, $rows['Kurir belum diatur']['total']);
+        $this->assertSame(4, $resi['day_totals']->last());
+
+        // Filter gudang & rentang tanggal.
+        $resi = $this->get('/dashboard?warehouse='.$this->bandung->id)->assertOk()->viewData('resi');
+        $this->assertSame(['SPX Uji' => 1], $resi['rows']->pluck('total', 'name')->all());
+
+        $resi = $this->get('/dashboard?resi_from='.today()->subDays(13)->toDateString().'&resi_to='.today()->toDateString())->assertOk()->viewData('resi');
+        $this->assertCount(14, $resi['days']);
+        $this->assertSame(2, $resi['rows']->keyBy('name')['SPX Uji']['total']);
+
+        // Rentang terbalik dibalik, lebih dari 31 hari dipotong, tanggal rusak diabaikan.
+        $resi = $this->get('/dashboard?resi_from='.today()->toDateString().'&resi_to='.today()->subDays(2)->toDateString())->assertOk()->viewData('resi');
+        $this->assertCount(3, $resi['days']);
+        $resi = $this->get('/dashboard?resi_from='.today()->subDays(90)->toDateString())->assertOk()->viewData('resi');
+        $this->assertCount(31, $resi['days']);
+        $this->get('/dashboard?resi_from=bukan-tanggal')->assertOk();
+    }
+
+    public function test_daily_shipment_recap_links_to_filtered_order_list(): void
+    {
+        $jne = Courier::create(['code' => 'TJNE', 'name' => 'JNE Uji', 'is_active' => true]);
+        SalesOrder::create(['number' => 'SO-R1', 'status' => 'shipped', 'warehouse_id' => $this->jakarta->id, 'order_date' => today(),
+            'customer_name' => 'Pembeli', 'delivery_type' => 'courier', 'shipped_at' => now(), 'courier_id' => $jne->id, 'tracking_number' => 'JNE123']);
+
+        $this->actingAs(User::where('username', 'superadmin')->first());
+
+        $url = route('sales.orders.index', ['date_by' => 'shipped', 'courier' => $jne->id, 'from' => today()->toDateString(), 'to' => today()->toDateString()]);
+        $this->get('/dashboard')->assertOk()->assertSee(e($url), false);
+        $this->get($url)->assertOk()->assertSee('SO-R1')->assertDontSee('SO-T3');
     }
 }
