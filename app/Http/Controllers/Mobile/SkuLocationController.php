@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\ProductVariant;
 use App\Models\Stock;
 use App\Models\WarehouseLocation;
-use App\Models\WarehouseVariantSetting;
 use App\Services\FixedBins;
 use App\Support\Barcodes;
 use Illuminate\Http\JsonResponse;
@@ -149,8 +148,7 @@ class SkuLocationController extends Controller
                 $message = "Semua lokasi tetap {$variant->sku} dihapus.";
         }
 
-        $fixed->sync($warehouseId, $variant->id, $bins);
-        $this->syncSetting($warehouseId, $variant->id, $bins[0]['location_id'] ?? null);
+        $fixed->assign($warehouseId, $variant->id, $bins);
 
         return response()->json([
             'message' => $message,
@@ -164,25 +162,6 @@ class SkuLocationController extends Controller
         $code = trim($code);
 
         return $code === '' ? null : WarehouseLocation::query()->where('warehouse_id', $warehouseId)->where('code', $code)->first();
-    }
-
-    /** Bin utama disimpan juga di pengaturan SKU per gudang (default_location_id), seperti halaman web. */
-    private function syncSetting(int $warehouseId, int $variantId, ?int $primaryLocationId): void
-    {
-        $match = ['warehouse_id' => $warehouseId, 'product_variant_id' => $variantId];
-        $setting = WarehouseVariantSetting::withoutGlobalScope('warehouse_access')->where($match)->first();
-
-        if ($primaryLocationId === null) {
-            if ($setting && $setting->min_qty === null && $setting->max_qty === null) {
-                $setting->delete();
-            } elseif ($setting) {
-                $setting->update(['default_location_id' => null]);
-            }
-
-            return;
-        }
-
-        WarehouseVariantSetting::withoutGlobalScope('warehouse_access')->updateOrCreate($match, ['default_location_id' => $primaryLocationId]);
     }
 
     /** @return array<string, mixed> */

@@ -23,7 +23,7 @@
                     <option value="{{ $value }}" @selected(old('type', $zone->type) === $value)>{{ $label }}</option>
                 @endforeach
             </x-select>
-            <x-select name="moving_area" label="Area Pergerakan Barang" tip="Tandai zona ini sebagai area barang fast moving, slow moving, atau dead stock (tidak bergerak). Dipakai checklist Penataan Fast/Slow di aplikasi Android untuk mengecek apakah stok SKU sudah berada di area yang sesuai kelasnya." class="sm:col-span-2"
+            <x-select name="moving_area" label="Area Pergerakan Barang" tip="Tandai zona ini sebagai area barang fast moving, slow moving, atau dead stock (tidak bergerak). Dipakai menu Rapikan Gudang di aplikasi Android: stok SKU yang berada di area yang tidak sesuai kelasnya jadi tugas pindah, dan bin kosong di area ini disarankan sebagai tujuan." class="sm:col-span-2"
                       hint="Kosongkan bila zona ini tidak ikut penataan fast/slow moving.">
                 <option value="" @selected(old('moving_area', $zone->moving_area) === null || old('moving_area', $zone->moving_area) === '')>Tidak ditandai</option>
                 @foreach ($movingAreas as $value => $label)

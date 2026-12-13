@@ -451,37 +451,74 @@ Alpine.data('reportApp', (config) => ({
     },
 }));
 
-/* ---------- Penataan fast/slow moving: checklist per SKU ---------- */
+/* ---------- Rapikan Gudang: tugas pindah dari posisi stok nyata, pindah lokasi scan, saran lokasi tetap, Cek Rak ---------- */
 
-Alpine.data('placementApp', (config) => ({
+Alpine.data('tidyApp', (config) => ({
+    reasons: config.reasons || {},
     areas: config.areas || {},
-    params: { search: '', area: '', status: 'open', from: config.defaults.from, to: config.defaults.to },
+    tab: 'tasks',
+    params: { search: '', reason: '', from: config.defaults.from, to: config.defaults.to },
     rows: [],
-    progress: null,
-    note: null,
+    summary: null,
     page: 1,
     hasMore: false,
     loading: false,
     loaded: false,
     showPeriod: false,
     seq: 0,
+    slots: [],
+    slotSearch: '',
+    slotsPage: 1,
+    slotsMore: false,
+    slotsLoading: false,
+    slotsLoaded: false,
+    code: '',
+    view: null,
+    finding: false,
+    recent: [],
+    move: null,
+    busy: false,
+    pendingSlot: null,
     today: new Date().toISOString().slice(0, 10),
     fmt: fmtNum,
 
     init() {
-        useScan(async (code) => {
-            const hit = await resolveCode(code).catch(() => null);
-            if (hit?.type === 'location') {
-                // Scan rak: tampilkan SKU yang stoknya di bin itu.
-                this.params.search = hit.item.code;
-            } else {
-                this.params.search = hit?.type === 'variant' ? hit.item.sku : String(code).trim();
-            }
-            this.params.status = '';
-            bridge.feedback(hit ? 'ok' : 'warn');
-            this.reload();
-        }, { hint: 'Scan SKU atau kode rak' });
+        useScan((code) => this.onScan(code), { hint: 'Scan SKU atau kode rak' });
+        catalog().catch(() => null);
         this.reload();
+    },
+
+    get period() {
+        const d = (v) => (v ? v.split('-').reverse().join('/') : '');
+        return `${d(this.params.from)} – ${d(this.params.to)}`;
+    },
+
+    /** Kemajuan hari ini: pindahan yang sudah tercatat dibanding semua yang masih harus dipindah. */
+    get percent() {
+        if (!this.summary) return 0;
+        const done = this.summary.moved_today;
+        const total = done + this.summary.total;
+        return total ? Math.round((done / total) * 100) : 100;
+    },
+
+    toneOf(tone) {
+        return { ok: 'ok', warn: 'warn', bad: 'bad', info: 'info', plain: 'plain', vio: 'vio' }[tone] || 'plain';
+    },
+
+    areaTone(area) {
+        return this.areas[area]?.tone || 'plain';
+    },
+
+    toNote(to) {
+        const parts = [];
+        if (to.area_label) parts.push(to.area_label);
+        if (to.empty) parts.push('kosong');
+        return parts.length ? ` (${parts.join(', ')})` : '';
+    },
+
+    go(tab) {
+        this.tab = tab;
+        if (tab === 'slots' && !this.slotsLoaded) this.reloadSlots();
     },
 
     set(key, value) {
@@ -489,28 +526,14 @@ Alpine.data('placementApp', (config) => ({
         this.reload();
     },
 
-    areaShort(area) {
-        return this.areas[area]?.short || area;
-    },
-
-    /** Ringkasan bin satu baris: "A01-01-01 (Fast) 20 · B02-01-01 (Slow) 5". */
-    binLine(row) {
-        if (!row.bins.length) return 'Tidak ada stok fisik';
-        const parts = row.bins.slice(0, 3).map((b) => `${b.location}${b.area ? ` (${this.areaShort(b.area)})` : ''} ${fmtNum(b.qty)}`);
-        if (row.bins.length > 3) parts.push(`+${row.bins.length - 3} bin`);
-        return parts.join(' · ');
-    },
+    /* ---- Tugas ---- */
 
     url(page) {
         const p = new URLSearchParams({ page });
         Object.entries(this.params).forEach(([k, v]) => {
             if (v !== '' && v !== null && v !== undefined) p.set(k, v);
         });
-        return `${config.url}?${p}`;
-    },
-
-    decorate(r) {
-        return { ...r, open: false, busy: false, note: '' };
+        return `${config.tasks}?${p}`;
     },
 
     async reload() {
@@ -519,9 +542,8 @@ Alpine.data('placementApp', (config) => ({
         try {
             const data = await getJson(this.url(1));
             if (seq !== this.seq) return;
-            this.rows = data.rows.map((r) => this.decorate(r));
-            this.progress = data.progress;
-            this.note = data.note;
+            this.rows = data.rows;
+            this.summary = data.summary;
             this.page = 1;
             this.hasMore = data.has_more;
             this.loaded = true;
@@ -537,7 +559,7 @@ Alpine.data('placementApp', (config) => ({
         this.loading = true;
         try {
             const data = await getJson(this.url(this.page + 1));
-            this.rows.push(...data.rows.map((r) => this.decorate(r)));
+            this.rows.push(...data.rows);
             this.page += 1;
             this.hasMore = data.has_more;
         } catch (e) {
@@ -547,28 +569,291 @@ Alpine.data('placementApp', (config) => ({
         }
     },
 
-    /** Centang / batalkan. Baris yang tidak lagi cocok dengan filter status dihilangkan dari daftar. */
-    async toggle(row) {
-        if (row.busy) return;
-        row.busy = true;
-        const done = !row.done;
+    openTask(t) {
+        this.openMove(t.variant, t.from, t.to, t);
+    },
+
+    /* ---- Saran lokasi tetap ---- */
+
+    slotsUrl(page) {
+        const p = new URLSearchParams({ page, from: this.params.from, to: this.params.to });
+        if (this.slotSearch) p.set('search', this.slotSearch);
+        return `${config.suggestions}?${p}`;
+    },
+
+    async reloadSlots() {
+        this.slotsLoading = true;
         try {
-            const data = await postJson(`${config.store}/${row.id}`, { done, note: row.note || null, from: this.params.from, to: this.params.to });
-            bridge.feedback('ok');
-            this.progress = data.progress;
-            const status = this.params.status;
-            const keep = status === '' || (status === 'open' ? !data.row.done : data.row.status === status);
-            const i = this.rows.indexOf(row);
-            if (data.row && keep) {
-                this.rows.splice(i, 1, { ...this.decorate(data.row), open: row.open });
-            } else {
-                this.rows.splice(i, 1);
-                toast(done ? `${row.sku} ditandai sudah ditata.` : `Centang ${row.sku} dibatalkan.`, 'ok', 2200);
-            }
+            const data = await getJson(this.slotsUrl(1));
+            this.slots = data.rows.map((r) => ({ ...r, busy: false }));
+            this.slotsPage = 1;
+            this.slotsMore = data.has_more;
+            this.slotsLoaded = true;
         } catch (e) {
-            row.busy = false;
-            bridge.feedback('error');
             toast(e.message, 'bad');
+        } finally {
+            this.slotsLoading = false;
+        }
+    },
+
+    async moreSlots() {
+        if (this.slotsLoading) return;
+        this.slotsLoading = true;
+        try {
+            const data = await getJson(this.slotsUrl(this.slotsPage + 1));
+            this.slots.push(...data.rows.map((r) => ({ ...r, busy: false })));
+            this.slotsPage += 1;
+            this.slotsMore = data.has_more;
+        } catch (e) {
+            toast(e.message, 'bad');
+        } finally {
+            this.slotsLoading = false;
+        }
+    },
+
+    /** Tetapkan bin jadi lokasi tetap utama SKU (stok tidak dipindah). */
+    async fixSlot(s, bin) {
+        if (s.busy || !bin) return;
+        s.busy = true;
+        try {
+            const data = await postJson(config.fix, { product_variant_id: s.variant.id, location_id: bin.id });
+            bridge.feedback('ok');
+            toast(data.message, 'ok', 2600);
+            this.slots = this.slots.filter((x) => x.variant.id !== s.variant.id);
+            if (data.summary) this.summary = data.summary;
+        } catch (e) {
+            s.busy = false;
+            bridge.feedback('error');
+            toast(e.message, 'bad', 4500);
+        }
+    },
+
+    /** Scan rak lain untuk SKU di daftar saran: scan berikutnya yang berupa rak jadi lokasi tetapnya. */
+    pickSlotBin(s) {
+        this.pendingSlot = s;
+        toast(`Scan rak untuk lokasi tetap ${s.variant.sku}.`, 'info', 2600);
+        openScanner({ hint: `Scan rak untuk ${s.variant.sku}` });
+    },
+
+    /** Dari Cek Rak: rak ini jadi lokasi tetap SKU yang ada di dalamnya. */
+    async fixHere(it) {
+        if (it.busy || !this.view || this.view.type !== 'location') return;
+        it.busy = true;
+        try {
+            const data = await postJson(config.fix, { product_variant_id: it.variant.id, location_id: this.view.location.id });
+            bridge.feedback('ok');
+            toast(data.message, 'ok', 2600);
+            if (data.summary) this.summary = data.summary;
+            await this.openCode(this.view.location.code, { silent: true });
+        } catch (e) {
+            it.busy = false;
+            bridge.feedback('error');
+            toast(e.message, 'bad', 4500);
+        }
+    },
+
+    /* ---- Scan ---- */
+
+    async onScan(code) {
+        code = String(code || '').trim();
+        if (!code) return;
+        // Sheet pindah terbuka: scan berikutnya adalah rak tujuan.
+        if (this.move) return this.setTo(code);
+        if (this.pendingSlot) {
+            const s = this.pendingSlot;
+            this.pendingSlot = null;
+            const hit = await this.lookupBin(code);
+            if (!hit) return;
+            return this.fixSlot(s, hit);
+        }
+        return this.openCode(code);
+    },
+
+    /** Rak gudang aktif dari kode (server, atau data di HP saat offline). */
+    async lookupBin(code) {
+        try {
+            const data = await getJson(`${config.find}?code=${encodeURIComponent(code)}`);
+            if (data.type !== 'location') {
+                bridge.feedback('warn');
+                toast(`${code} adalah SKU, bukan rak.`, 'warn');
+                return null;
+            }
+            return data.location;
+        } catch (e) {
+            if (e instanceof ApiError) {
+                bridge.feedback('error');
+                toast(e.message, 'bad');
+                return null;
+            }
+            const local = await resolveCode(code).catch(() => null);
+            if (local?.type === 'location') return { id: local.item.id, code: local.item.code, area: null, area_label: null, active: true, empty: null, room: null };
+            bridge.feedback('error');
+            toast(`Rak "${code}" tidak dikenal (offline).`, 'bad');
+            return null;
+        }
+    },
+
+    async openCode(raw, { silent = false } = {}) {
+        const code = String(raw || '').trim();
+        this.code = '';
+        if (!code) return;
+        this.finding = true;
+        try {
+            const data = await getJson(`${config.find}?code=${encodeURIComponent(code)}`);
+            this.show(data, code);
+            if (!silent) bridge.feedback('ok');
+        } catch (e) {
+            if (e instanceof ApiError) {
+                bridge.feedback('error');
+                toast(e.message, 'bad');
+            } else {
+                await this.openOffline(code);
+            }
+        } finally {
+            this.finding = false;
+        }
+    },
+
+    /** Offline: tampilkan posisi stok dari data yang tersimpan di HP (tanpa kelas & saran). */
+    async openOffline(code) {
+        const hit = await resolveCode(code).catch(() => null);
+        if (!hit || hit.type === 'bundle') {
+            bridge.feedback('error');
+            return toast(`Kode "${code}" tidak dikenal (offline).`, 'bad');
+        }
+        const data = await catalog();
+        const bin = (id) => {
+            const l = id === null ? null : data.locationById.get(id);
+            return { id, code: l ? l.code : 'Tanpa bin', zone: null, area: null, area_label: null, active: true };
+        };
+        if (hit.type === 'variant') {
+            const v = hit.item;
+            const bins = data.stock.filter(([vid]) => vid === v.id).map(([, loc, qty]) => ({ ...bin(loc), qty, movable: qty, fixed: (v.bins || []).includes(loc) }));
+            const fixed = (v.bins || []).map((id, i) => ({ ...bin(id), priority: i + 1, capacity: null, room: null }));
+            this.show({
+                type: 'variant',
+                variant: { id: v.id, sku: v.sku, name: variantLabel(v), unit: v.unit, class: null, class_label: null, class_tone: 'plain', target: null, target_label: null, on_hand: bins.reduce((a, b) => a + b.qty, 0) },
+                bins, fixed,
+                home: fixed.length ? { ...fixed[0], set_fixed: false } : null,
+                tasks: [],
+            }, code);
+        } else {
+            const l = hit.item;
+            const items = data.stock.filter(([, loc]) => loc === l.id).map(([vid, , qty]) => {
+                const v = data.variants.get(vid);
+                return { variant: { id: vid, sku: v?.sku || `#${vid}`, name: v ? variantLabel(v) : '', unit: v?.unit, class_label: null, class_tone: 'plain' }, qty, movable: qty, fixed: (v?.bins || []).includes(l.id), has_fixed: (v?.bins || []).length > 0, task: null };
+            });
+            this.show({ type: 'location', location: { ...bin(l.id), total_qty: items.reduce((a, b) => a + b.qty, 0), skus: items.length, max_qty: null }, items, expected: [], issues: 0 }, code);
+        }
+        toast('Offline: posisi stok dari data tersimpan di HP, tanpa kelas & saran.', 'warn', 3600);
+        bridge.feedback('ok');
+    },
+
+    show(data, code) {
+        this.view = data;
+        this.tab = 'scan';
+        const entry = data.type === 'location'
+            ? { code: data.location.code, type: 'location', name: `${data.location.skus} SKU · ${fmtNum(data.location.total_qty)} pcs` }
+            : { code: data.variant.sku, type: 'variant', name: data.variant.name };
+        this.recent = [entry, ...this.recent.filter((r) => r.code !== entry.code)].slice(0, 12);
+    },
+
+    taskFor(bin) {
+        return this.view?.tasks?.find((t) => (t.from.id ?? null) === (bin.id ?? null)) || null;
+    },
+
+    /* ---- Pindah ---- */
+
+    /**
+     * Buka sheet pindah. from/to: baris bin {id, code, ...}; to boleh null (scan rak tujuan).
+     * fromOptions: bin asal lain yang bisa dipilih (dipakai "Tarik ke sini").
+     */
+    openMove(variant, from, to, task = null, fromOptions = []) {
+        const movable = Number(from.movable ?? from.qty ?? 0);
+        if (movable <= 0) return toast('Stok di bin ini sedang dialokasikan untuk pesanan, tidak bisa dipindah.', 'warn');
+        const qty = task?.qty && task.qty <= movable ? task.qty : movable;
+        this.move = {
+            variant,
+            from: { ...from, movable },
+            fromOptions,
+            to: to ? { ...to } : null,
+            toHint: task?.to_hint || null,
+            toCode: '',
+            qty,
+            setFixed: to ? !!(task?.set_fixed ?? (!to.fixed && !!to.area)) : false,
+            reason: task?.reason || null,
+            task,
+            note: '',
+        };
+    },
+
+    pickFrom(o) {
+        this.move.from = { ...o, movable: Number(o.movable ?? o.qty ?? 0) };
+        this.move.qty = Math.min(this.move.qty, this.move.from.movable) || this.move.from.movable;
+    },
+
+    /** Cek Rak: tarik stok SKU yang seharusnya di rak ini dari bin lain. */
+    pullHere(e) {
+        const options = e.bins.filter((b) => b.movable > 0).sort((a, b) => b.movable - a.movable);
+        if (!options.length || !this.view) return;
+        const to = { ...this.view.location, fixed: true };
+        this.openMove(e.variant, options[0], to, null, options);
+        this.move.setFixed = false;
+    },
+
+    async setTo(raw) {
+        const code = String(raw || '').trim();
+        if (!this.move || !code) return;
+        this.move.toCode = '';
+        const bin = await this.lookupBin(code);
+        if (!bin) return;
+        if ((bin.id ?? null) === (this.move.from.id ?? null)) {
+            bridge.feedback('warn');
+            return toast('Rak tujuan sama dengan rak asal.', 'warn');
+        }
+        this.move.to = bin;
+        if (!bin.fixed && this.move.setFixed === false && !this.move.task) this.move.setFixed = !!bin.area;
+        bridge.feedback('ok');
+    },
+
+    async submitMove() {
+        const m = this.move;
+        if (!m || !m.to || this.busy) return;
+        this.busy = true;
+        const body = {
+            product_variant_id: m.variant.id,
+            from_location_id: m.from.id ?? null,
+            to_location_id: m.to.id,
+            qty: m.qty,
+            set_fixed: !!m.setFixed,
+            reason: m.reason,
+            note: m.note || null,
+            from: this.params.from,
+            to: this.params.to,
+        };
+        try {
+            const result = await outbox.send({ url: config.move, body, label: `Pindah ${m.qty} ${m.variant.sku} → ${m.to.code}`, kind: 'tidy' });
+            bridge.feedback('ok');
+            this.move = null;
+            this.rows = this.rows.filter((t) => !(t.variant.id === m.variant.id && (t.from.id ?? null) === (m.from.id ?? null)));
+            if (result.queued) {
+                toast('Disimpan di HP, dipindahkan di sistem saat online.', 'warn', 4000);
+                if (this.view) this.view = null;
+                return;
+            }
+            toast(result.data.message, 'ok', 3200);
+            if (result.data.summary) this.summary = result.data.summary;
+            if (this.view?.type === 'variant' && this.view.variant.id === m.variant.id) {
+                this.view = { type: 'variant', variant: result.data.variant, bins: result.data.bins, fixed: result.data.fixed, home: result.data.home, tasks: result.data.tasks };
+            } else if (this.view?.type === 'location') {
+                await this.openCode(this.view.location.code, { silent: true });
+            }
+            this.slots = this.slots.filter((s) => s.variant.id !== m.variant.id);
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad', 6000);
+        } finally {
+            this.busy = false;
         }
     },
 }));
