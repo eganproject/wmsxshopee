@@ -449,6 +449,21 @@
             @endif
         </form>
 
+        @if (request('status') === 'confirmed')
+            {{-- Tab Dikonfirmasi: lihat semua catatan pembeli (pesan dari Shopee / TikTok) sekali buka, hanya pesanan yang punya catatan. --}}
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2 text-sm" data-testid="buyer-notes-bar">
+                <p class="flex items-center gap-1 text-xs text-slate-500">
+                    <x-heroicon-o-information-circle class="size-4 shrink-0" />
+                    {{ $buyerNotesCount ? number_format($buyerNotesCount, 0, ',', '.').' pesanan di tab ini punya catatan pembeli.' : 'Tidak ada pesanan dengan catatan pembeli di tab ini.' }}
+                </p>
+                <button type="button" class="btn-secondary" @disabled(! $buyerNotesCount) data-testid="buyer-notes-button"
+                        data-hint-title="Catatan Pembeli" data-hint="Menampilkan nomor resi dan catatan / pesan pembeli untuk pesanan Dikonfirmasi yang punya catatan saja, mengikuti filter yang sedang dipakai (toko, kurir, ekspedisi, tanggal). Pesanan tanpa catatan tidak ikut."
+                        @click="$dispatch('buyer-notes', { url: @js(route('sales.orders.buyer-notes', request()->except(['page', 'per_page']))) })">
+                    <x-heroicon-o-chat-bubble-left-ellipsis class="size-5" /> Catatan Pembeli <span class="text-slate-500">({{ number_format($buyerNotesCount, 0, ',', '.') }})</span>
+                </button>
+            </div>
+        @endif
+
         @can('sales.fulfill')
             {{-- Bar aksi massal mengambang di bawah layar selama ada pesanan yang dicentang. --}}
             <div x-show="selected.length" x-cloak
@@ -699,6 +714,36 @@
                 @endif
             </div>
         @endif
+    </div>
+
+    {{-- Modal "Catatan Pembeli": nomor resi + catatan pesanan di tab Dikonfirmasi, hanya yang punya catatan. --}}
+    <div x-data="{ open: false, loading: false, html: '' }" x-cloak
+         @buyer-notes.window="open = true; loading = true; html = '';
+             fetch($event.detail.url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                 .then((r) => r.ok ? r.text() : Promise.reject())
+                 .then((t) => html = t)
+                 .catch(() => html = '<p class=&quot;text-sm text-rose-600&quot;>Catatan gagal dimuat. Coba lagi.</p>')
+                 .finally(() => loading = false)"
+         @keydown.escape.window="open = false">
+        <div x-show="open" x-transition.opacity class="fixed inset-0 z-[70] bg-black/40" aria-hidden="true"></div>
+        <div x-show="open" class="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto p-4 sm:items-center">
+            <div x-show="open" x-transition @click.outside="open = false" role="dialog" aria-modal="true" aria-labelledby="buyer-notes-title"
+                 class="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-xl border border-slate-200 bg-white shadow-xl">
+                <div class="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+                    <div>
+                        <h3 id="buyer-notes-title" class="flex items-center gap-2 text-base font-semibold text-slate-900">
+                            <x-heroicon-o-chat-bubble-left-ellipsis class="size-5 text-slate-500" /> Catatan Pembeli
+                        </h3>
+                        <p class="mt-0.5 text-sm text-slate-500">Pesanan Dikonfirmasi yang punya catatan / pesan pembeli, sesuai filter yang sedang dipakai.</p>
+                    </div>
+                    <button type="button" class="btn-icon" title="Tutup (Esc)" @click="open = false"><x-heroicon-o-x-mark class="size-5" /></button>
+                </div>
+                <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                    <p x-show="loading" class="flex items-center gap-2 text-sm text-slate-500"><x-heroicon-o-arrow-path class="size-4 animate-spin" /> Memuat catatan...</p>
+                    <div x-show="! loading" x-html="html"></div>
+                </div>
+            </div>
+        </div>
     </div>
 
     {{-- Panel samping "Riwayat Operasi": log satu pesanan tanpa membuka halaman detail. --}}

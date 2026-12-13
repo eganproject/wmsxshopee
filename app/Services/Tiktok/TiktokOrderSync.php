@@ -298,7 +298,7 @@ class TiktokOrderSync
             'courier_id' => $this->courierFor($detail),
             'courier_service' => isset($detail['delivery_option_name']) ? mb_substr($detail['delivery_option_name'], 0, 50) : null,
             'shipping_fee' => (float) ($detail['payment']['shipping_fee'] ?? 0),
-            'notes' => filled($detail['buyer_message'] ?? null) ? 'Pesan pembeli: '.$detail['buyer_message'] : null,
+            'notes' => filled($detail['buyer_message'] ?? null) ? SalesOrder::BUYER_NOTE_PREFIX.$detail['buyer_message'] : null,
         ]));
 
         $this->fillAndConfirm($order, $shop, $detail);

@@ -440,6 +440,36 @@ class SalesOrderTest extends TestCase
             ->assertOk()->assertSee('SO-C')->assertDontSee('>SO-A<', false);
     }
 
+    public function test_confirmed_tab_lists_buyer_notes_for_orders_with_notes_only(): void
+    {
+        $shop = ShopeeShop::create(['environment' => 'test', 'shop_id' => 779, 'shop_name' => 'Toko Catatan', 'warehouse_id' => $this->warehouse->id, 'status' => 'connected']);
+        $this->listOrder('SO-NOTE-1', ['shopee_shop_id' => $shop->id, 'channel_name' => 'Toko Catatan', 'tracking_number' => 'RESI-NOTE-1', 'notes' => SalesOrder::BUYER_NOTE_PREFIX.'Tolong bubble wrap tebal']);
+        $this->listOrder('SO-NOTE-2', ['notes' => 'Kirim siang saja']);
+        $this->listOrder('SO-PLAIN', ['tracking_number' => 'RESI-PLAIN']);
+        $this->listOrder('SO-EMPTY-NOTE', ['notes' => SalesOrder::BUYER_NOTE_PREFIX]);
+        $this->listOrder('SO-PICKING-NOTE', ['status' => 'picking', 'notes' => 'Catatan tab lain']);
+
+        // Tombol hanya di tab Dikonfirmasi, dengan jumlah pesanan yang punya catatan di tab itu.
+        $this->get(route('sales.orders.index', ['status' => 'confirmed']))->assertOk()
+            ->assertSee('data-testid="buyer-notes-button"', false)->assertSee('2 pesanan di tab ini punya catatan pembeli');
+        $this->get(route('sales.orders.index'))->assertOk()->assertDontSee('data-testid="buyer-notes-button"', false);
+
+        // Isi modal: resi + catatan, tanpa awalan "Pesan pembeli:", hanya pesanan yang punya catatan.
+        $this->get(route('sales.orders.buyer-notes', ['status' => 'confirmed']))->assertOk()
+            ->assertSee('RESI-NOTE-1')->assertSee('Tolong bubble wrap tebal')->assertDontSee(SalesOrder::BUYER_NOTE_PREFIX)
+            ->assertSee('SO-NOTE-2')->assertSee('Kirim siang saja')->assertSee('Belum ada resi')
+            ->assertDontSee('SO-PLAIN')->assertDontSee('RESI-PLAIN')->assertDontSee('SO-EMPTY-NOTE')->assertDontSee('SO-PICKING-NOTE')
+            ->assertSee('2 pesanan punya catatan');
+
+        // Mengikuti filter daftar (toko / platform).
+        $this->get(route('sales.orders.buyer-notes', ['status' => 'confirmed', 'platform' => 'manual']))->assertOk()
+            ->assertSee('SO-NOTE-2')->assertDontSee('SO-NOTE-1');
+
+        // Tidak ada catatan: pesan kosong.
+        $this->get(route('sales.orders.buyer-notes', ['status' => 'confirmed', 'search' => 'SO-PLAIN']))->assertOk()
+            ->assertSee('Tidak ada pesanan dengan catatan pembeli');
+    }
+
     public function test_order_list_sorts_by_deadline_and_filters_by_deadline_date(): void
     {
         $this->listOrder('SO-LATER', ['shopee_ship_by' => now()->addDays(2)]);

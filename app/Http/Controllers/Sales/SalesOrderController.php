@@ -152,6 +152,31 @@ class SalesOrderController extends Controller
             'expeditions' => $this->expeditionChips($request),
             'savedFilters' => SavedFilter::where('user_id', $request->user()->id)->where('page', OrderSavedFilterController::PAGE)->orderBy('name')->get(),
             'searchTerms' => count($this->searchTerms($request)),
+            // Tombol "Catatan Pembeli" di tab Dikonfirmasi: jumlah pesanan yang punya catatan, ikut filter yang dipakai.
+            'buyerNotesCount' => $request->input('status') === 'confirmed' ? $this->filtered($request)->inListTab('confirmed')->withBuyerNote()->count() : 0,
+        ]);
+    }
+
+    /**
+     * Isi modal "Catatan Pembeli": nomor resi + catatan pesanan yang punya catatan saja,
+     * mengikuti tab dan filter daftar yang sedang dibuka (dimuat lewat fetch).
+     */
+    public function buyerNotes(Request $request): View
+    {
+        if (! $request->hasAny(['from', 'to', 'dates', 'search', 'shopee', 'qc'])) {
+            $request->merge(self::defaultDates());
+        }
+
+        $query = $this->filtered($request)
+            ->when($request->filled('status'), fn ($query) => $query->inListTab((string) $request->input('status')))
+            ->withBuyerNote()
+            ->with(['courier:id,name']);
+        $total = $query->count();
+        $this->sorted($query, (string) $request->input('sort'));
+
+        return view('sales.orders._buyer-notes', [
+            'orders' => $query->limit(500)->get(),
+            'total' => $total,
         ]);
     }
 
