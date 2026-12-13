@@ -355,4 +355,86 @@ class MobileAppTest extends TestCase
         $this->assertSame('received', $return->status);
         $this->assertNotNull($return->items()->value('photo_path'));
     }
+
+    public function test_stock_check_page_lists_variants_with_levels_and_detail(): void
+    {
+        $this->order();
+
+        $this->get('/m/stock')->assertOk()->assertSee('Cek Stok');
+        $this->get('/m')->assertOk()->assertSee('Cek Stok')->assertSee('Laporan');
+
+        $this->getJson('/m/stock/search?q=KAOS-M')
+            ->assertOk()
+            ->assertJsonPath('rows.0.sku', 'KAOS-M')
+            ->assertJsonPath('rows.0.on_hand', 20)
+            ->assertJsonPath('rows.0.reserved', 2)
+            ->assertJsonPath('rows.0.available', 18)
+            ->assertJsonPath('rows.0.status', 'ok')
+            ->assertJsonPath('totals.skus', 1)
+            ->assertJsonPath('has_more', false);
+
+        // Barcode dicari persis; filter status "Ada pesanan" hanya menampilkan SKU yang dipesan.
+        $this->getJson('/m/stock/search?q=8991001')->assertOk()->assertJsonPath('rows.0.sku', 'KAOS-M');
+        $this->getJson('/m/stock/search?status=ordered')->assertOk()->assertJsonCount(1, 'rows');
+        $this->getJson('/m/stock/search')->assertOk()->assertJsonCount(2, 'rows');
+
+        $this->getJson("/m/stock/{$this->kaosM->id}")
+            ->assertOk()
+            ->assertJsonPath('variant.available', 18)
+            ->assertJsonPath('bins.0.location', 'A01-01-01')
+            ->assertJsonPath('bins.0.qty', 20)
+            ->assertJsonPath('recent.0.in', 20)
+            ->assertJsonPath('others', []);
+    }
+
+    public function test_stock_and_reports_only_show_the_active_warehouse(): void
+    {
+        $other = Warehouse::create(['code' => 'SBY01', 'name' => 'Gudang Surabaya', 'is_active' => true]);
+        app(StockService::class)->record(['type' => 'in', 'warehouse_id' => $other->id, 'movement_date' => now()->toDateString()], [
+            ['product_variant_id' => $this->kaosL->id, 'to_location_id' => null, 'qty' => 7],
+        ]);
+
+        $this->getJson("/m/stock/{$this->kaosL->id}")->assertOk()->assertJsonPath('variant.on_hand', 20)->assertJsonPath('others.0.code', 'SBY01')->assertJsonPath('others.0.qty', 7);
+
+        // User yang hanya punya akses Surabaya: gudang aktifnya Surabaya dan Jakarta tidak terlihat.
+        $viewer = $this->staff(['mobile.access', 'inventory.view', 'reports.view']);
+        $viewer->update(['all_warehouses' => false]);
+        $viewer->warehouses()->attach($other);
+
+        $this->actingAs($viewer)->getJson('/m/stock/search')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.on_hand', 7);
+        $this->getJson("/m/stock/{$this->kaosL->id}")->assertOk()->assertJsonPath('variant.on_hand', 7)->assertJsonPath('others', []);
+        $this->getJson('/m/reports/stock-locations/data')->assertOk()->assertJsonPath('summary.0.value', '7')->assertJsonCount(1, 'rows');
+    }
+
+    public function test_reports_mirror_the_web_reports_for_the_active_warehouse(): void
+    {
+        $order = $this->order(['tracking_number' => 'RESI-LAP']);
+        app(\App\Services\SalesOrderService::class)->pack($order);
+        app(\App\Services\SalesOrderService::class)->ship($order->fresh(), ['courier_id' => Courier::firstOrFail()->id, 'tracking_number' => 'RESI-LAP'], $this->admin->id);
+        $this->kaosM->update(['min_stock' => 50]);
+
+        $this->get('/m/reports')->assertOk()->assertSee('Stok per Lokasi')->assertSee('Fast / Slow Moving')->assertSee('Barang Hilang');
+        $this->get('/m/reports/balance')->assertOk()->assertSee('Saldo per Tanggal');
+        $this->get('/m/reports/tidak-ada')->assertNotFound();
+
+        $this->getJson('/m/reports/stock-locations/data')->assertOk()->assertJsonPath('summary.0.value', '38')->assertJsonCount(2, 'rows');
+        $this->getJson('/m/reports/stock-locations/data?zone=none')->assertOk()->assertJsonPath('rows.0.title', 'KAOS-L')->assertJsonPath('rows.0.badge', 'Tanpa bin');
+        $this->getJson('/m/reports/balance/data')->assertOk()->assertJsonPath('summary.0.value', '38');
+        $this->getJson('/m/reports/balance/data?date='.now()->subDay()->toDateString())->assertOk()->assertJsonPath('summary.0.value', '0');
+        $this->getJson('/m/reports/movements/data?search=KAOS-M')->assertOk()->assertJsonPath('rows.0.value', '18')->assertJsonPath('summary.1.value', '20')->assertJsonPath('summary.2.value', '2');
+        $this->getJson('/m/reports/moving/data')->assertOk()->assertJsonPath('rows.0.title', 'KAOS-M')->assertJsonPath('rows.0.badge', 'Fast Moving');
+        $this->getJson('/m/reports/moving/data?class=dead')->assertOk()->assertJsonPath('rows.0.title', 'KAOS-L');
+        $this->getJson('/m/reports/min-stock/data')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.value', '18')->assertJsonPath('rows.0.badge', 'Kurang 32');
+        $this->getJson('/m/reports/reorder/data')->assertOk()->assertJsonPath('rows.0.title', 'KAOS-M');
+        $this->getJson('/m/reports/runout/data')->assertOk()->assertJsonPath('rows.0.title', 'KAOS-M')->assertJsonPath('rows.0.value_label', 'hari lagi');
+        $this->getJson('/m/reports/lost-items/data')->assertOk()->assertJsonPath('summary.1.value', '0')->assertJsonCount(0, 'rows');
+
+        // Tanpa reports.view / inventory.view menu dan endpoint tertutup.
+        $packer = $this->staff(['mobile.access', 'sales.fulfill']);
+        $this->actingAs($packer)->get('/m')->assertOk()->assertDontSee('Cek Stok')->assertDontSee('>Laporan<', false);
+        $this->get('/m/stock')->assertForbidden();
+        $this->getJson('/m/stock/search')->assertForbidden();
+        $this->get('/m/reports')->assertForbidden();
+        $this->getJson('/m/reports/balance/data')->assertForbidden();
+    }
 }

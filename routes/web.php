@@ -48,8 +48,10 @@ use App\Http\Controllers\Mobile\PrintController as MobilePrintController;
 use App\Http\Controllers\Mobile\QcController as MobileQcController;
 use App\Http\Controllers\Mobile\ReceiptController as MobileReceiptController;
 use App\Http\Controllers\Mobile\ReleaseController as MobileReleaseController;
+use App\Http\Controllers\Mobile\ReportController as MobileReportController;
 use App\Http\Controllers\Mobile\ReturnController as MobileReturnController;
 use App\Http\Controllers\Mobile\ScanController as MobileScanController;
+use App\Http\Controllers\Mobile\StockController as MobileStockController;
 use App\Http\Controllers\Mobile\StockCheckController as MobileStockCheckController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
@@ -498,6 +500,14 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
 
         Route::get('returns', [MobileReturnController::class, 'mobileIndex'])->middleware('can:returns.create')->name('returns');
         Route::post('returns', [MobileReturnController::class, 'mobileStore'])->middleware('can:returns.create')->name('returns.store');
+
+        // Hanya membaca: cek stok per SKU dan laporan yang sama dengan menu Laporan web.
+        Route::get('stock', [MobileStockController::class, 'index'])->middleware('can:inventory.view')->name('stock');
+        Route::get('stock/search', [MobileStockController::class, 'search'])->middleware('can:inventory.view')->name('stock.search');
+        Route::get('stock/{variant}', [MobileStockController::class, 'show'])->middleware('can:inventory.view')->name('stock.show');
+        Route::get('reports', [MobileReportController::class, 'index'])->middleware('can:reports.view')->name('reports');
+        Route::get('reports/{report}/data', [MobileReportController::class, 'data'])->middleware('can:reports.view')->name('reports.data');
+        Route::get('reports/{report}', [MobileReportController::class, 'show'])->middleware('can:reports.view')->name('reports.show');
     });
 
     Route::prefix('admin')->name('admin.')->group(function () {

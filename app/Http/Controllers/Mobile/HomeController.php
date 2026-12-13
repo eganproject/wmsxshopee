@@ -108,6 +108,8 @@ class HomeController extends Controller
             $user->can('opname.create') ? ['route' => 'mobile.opname', 'label' => 'Stock Opname', 'icon' => 'clip', 'tone' => 'warn', 'stat' => 'counts_draft', 'hint' => ':n lembar aktif'] : null,
             $user->can('adjustments.create') ? ['route' => 'mobile.stock-check', 'label' => 'Cek Stok Rak', 'icon' => 'layers', 'tone' => 'amber', 'stat' => null, 'hint' => 'Hitung ulang 1 rak'] : null,
             $user->can('returns.create') ? ['route' => 'mobile.returns', 'label' => 'Retur', 'icon' => 'undo', 'tone' => 'bad', 'stat' => 'returns_draft', 'hint' => ':n draft'] : null,
+            $user->can('inventory.view') ? ['route' => 'mobile.stock', 'label' => 'Cek Stok', 'icon' => 'package', 'tone' => 'info', 'stat' => null, 'hint' => 'Cari / scan SKU'] : null,
+            $user->can('reports.view') ? ['route' => 'mobile.reports', 'label' => 'Laporan', 'icon' => 'file', 'tone' => 'plain', 'stat' => null, 'hint' => 'Stok, pergerakan, perencanaan'] : null,
             $user->canAny(['products.view', 'warehouses.view', 'sales.fulfill']) ? ['route' => 'mobile.print', 'label' => 'Cetak Label', 'icon' => 'printer', 'tone' => 'brand', 'stat' => null, 'hint' => 'Printer Bluetooth'] : null,
         ]));
     }

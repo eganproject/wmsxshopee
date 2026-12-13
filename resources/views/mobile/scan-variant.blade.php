@@ -6,6 +6,9 @@
                 <div class="muted mono" style="font-size:12px;margin-top:2px">{{ $variant->barcode }}</div>
             @endif
             <div class="big-title" style="margin-top:10px">{{ (int) $stocks->sum('qty') }} <span class="muted" style="font-size:14px;font-weight:600">pcs di gudang ini</span></div>
+            @can('inventory.view')
+                <a href="{{ route('mobile.stock', ['variant' => $variant->id]) }}" class="btn s" style="margin-top:12px;width:100%;height:44px"><x-m-icon name="package" size="s" />Lihat stok lengkap</a>
+            @endcan
         </div>
         <div class="h2">Lokasi</div>
         @if ($stocks->isEmpty())

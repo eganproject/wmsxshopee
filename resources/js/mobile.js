@@ -268,6 +268,189 @@ Alpine.data('mobileHome', () => ({
     },
 }));
 
+/* ---------- Cek Stok: cari / scan SKU, lihat angka & rincian ---------- */
+
+const fmtNum = (n) => (n === null || n === undefined ? '–' : Number(n).toLocaleString('id-ID'));
+
+Alpine.data('stockApp', (config) => ({
+    filters: config.filters || {},
+    q: '',
+    status: '',
+    rows: [],
+    totals: null,
+    page: 1,
+    hasMore: false,
+    loading: false,
+    loaded: false,
+    detail: null,
+    seq: 0,
+    fmt: fmtNum,
+
+    init() {
+        useScan((code) => this.scanned(code), { hint: 'Scan SKU / barcode' });
+        if (config.open) {
+            this.q = config.open.sku;
+            this.open(config.open);
+        }
+        this.search();
+    },
+
+    async scanned(raw) {
+        const code = String(raw || '').trim();
+        if (!code) return;
+        // Kode yang dikenal langsung dibuka rinciannya; selain itu dipakai sebagai kata kunci.
+        const hit = await resolveCode(code).catch(() => null);
+        if (hit?.type === 'variant') {
+            bridge.feedback('ok');
+            this.q = hit.item.sku;
+            await this.search();
+            return this.open({ id: hit.item.id, sku: hit.item.sku });
+        }
+        if (hit?.type === 'location') {
+            bridge.feedback('warn');
+            return toast('Ini kode rak. Pakai menu Cek Stok Rak untuk melihat isi rak.', 'warn');
+        }
+        this.q = code;
+        this.search();
+    },
+
+    setStatus(key) {
+        this.status = key;
+        this.search();
+    },
+
+    url(page) {
+        const p = new URLSearchParams({ page });
+        if (this.q.trim()) p.set('q', this.q.trim());
+        if (this.status) p.set('status', this.status);
+        return `/m/stock/search?${p}`;
+    },
+
+    async search() {
+        const seq = ++this.seq;
+        this.loading = true;
+        try {
+            const data = await getJson(this.url(1));
+            if (seq !== this.seq) return;
+            this.rows = data.rows;
+            this.totals = data.totals;
+            this.page = 1;
+            this.hasMore = data.has_more;
+            this.loaded = true;
+        } catch (e) {
+            if (seq === this.seq) toast(e.message, 'bad');
+        } finally {
+            if (seq === this.seq) this.loading = false;
+        }
+    },
+
+    async more() {
+        if (this.loading) return;
+        this.loading = true;
+        try {
+            const data = await getJson(this.url(this.page + 1));
+            this.rows.push(...data.rows);
+            this.page += 1;
+            this.hasMore = data.has_more;
+        } catch (e) {
+            toast(e.message, 'bad');
+        } finally {
+            this.loading = false;
+        }
+    },
+
+    async open(row) {
+        this.detail = { loading: true, variant: row };
+        try {
+            const data = await getJson(`/m/stock/${row.id}`);
+            if (this.detail) this.detail = { loading: false, ...data };
+        } catch (e) {
+            this.detail = null;
+            toast(e.message, 'bad');
+        }
+    },
+}));
+
+/* ---------- Laporan: filter + daftar kartu per halaman ---------- */
+
+Alpine.data('reportApp', (config) => ({
+    filters: config.filters || [],
+    params: {},
+    rows: [],
+    summary: null,
+    note: null,
+    page: 1,
+    hasMore: false,
+    loading: false,
+    loaded: false,
+    seq: 0,
+    today: new Date().toISOString().slice(0, 10),
+
+    init() {
+        this.filters.forEach((f) => {
+            if (f.type === 'range') {
+                this.params[f.from] = f.default_from;
+                this.params[f.to] = f.default_to;
+            } else if (f.default !== undefined) {
+                this.params[f.name] = f.default;
+            } else {
+                this.params[f.name] = '';
+            }
+        });
+        const search = this.filters.find((f) => f.type === 'search');
+        if (search) {
+            useScan(async (code) => {
+                const hit = await resolveCode(code).catch(() => null);
+                this.params[search.name] = hit?.type === 'variant' ? hit.item.sku : String(code).trim();
+                this.reload();
+            }, { hint: 'Scan SKU untuk mencari' });
+        }
+        this.reload();
+    },
+
+    url(page) {
+        const p = new URLSearchParams({ page });
+        Object.entries(this.params).forEach(([k, v]) => {
+            if (v !== '' && v !== null && v !== undefined) p.set(k, v);
+        });
+        return `${config.url}?${p}`;
+    },
+
+    async reload() {
+        const seq = ++this.seq;
+        this.loading = true;
+        try {
+            const data = await getJson(this.url(1));
+            if (seq !== this.seq) return;
+            this.rows = data.rows.map((r) => ({ ...r, open: false }));
+            this.summary = data.summary;
+            this.note = data.note;
+            this.page = 1;
+            this.hasMore = data.has_more;
+            this.loaded = true;
+        } catch (e) {
+            if (seq === this.seq) toast(e.message, 'bad');
+        } finally {
+            if (seq === this.seq) this.loading = false;
+        }
+    },
+
+    async more() {
+        if (this.loading) return;
+        this.loading = true;
+        try {
+            const data = await getJson(this.url(this.page + 1));
+            this.rows.push(...data.rows.map((r) => ({ ...r, open: false })));
+            this.page += 1;
+            this.hasMore = data.has_more;
+        } catch (e) {
+            toast(e.message, 'bad');
+        } finally {
+            this.loading = false;
+        }
+    },
+}));
+
 /* ---------- QC Kemas: resi dulu, lalu SKU ---------- */
 
 Alpine.data('qcApp', () => ({
