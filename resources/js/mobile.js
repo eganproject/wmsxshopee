@@ -1065,6 +1065,7 @@ Alpine.data('putawayApp', (rows) => ({
 
 Alpine.data('opnameApp', (config) => ({
     lines: [],
+    scope: null,
     bin: null,
     blind: true,
     touched: {},
@@ -1079,30 +1080,43 @@ Alpine.data('opnameApp', (config) => ({
         useScan((code) => this.scan(code), { hint: 'Scan rak lalu barangnya' });
         bridge.on('scanner', ({ open }) => (this.camera = open));
         window.addEventListener('pagehide', () => this.closeCamera());
-        const key = `opname-${config.id}`;
-        const stored = await kvGet(key).catch(() => null);
-        if (stored) this.lines = stored.lines;
-        if (navigator.onLine) {
-            try {
-                const data = await getJson(config.linesUrl);
-                // Pertahankan hitungan yang belum terkirim.
-                const pending = Object.fromEntries((stored?.lines || []).filter((l) => l.dirty).map((l) => [l.key, l]));
-                this.lines = data.lines.map((l) => {
-                    const row = { ...l, key: `${l.variant_id}:${l.location_id ?? 'none'}` };
-                    return pending[row.key] ? { ...row, counted_qty: pending[row.key].counted_qty, dirty: true } : row;
-                });
-                Object.values(pending).filter((p) => !this.lines.some((l) => l.key === p.key)).forEach((p) => this.lines.push(p));
-                this.persist();
-            } catch (e) {
-                toast(e.message, 'bad');
-            }
+        const stored = await kvGet(`opname-${config.id}`).catch(() => null);
+        if (stored) {
+            this.lines = stored.lines;
+            this.scope = stored.scope || null;
         }
+        if (navigator.onLine) await this.load();
         this.loaded = true;
         catalog().catch(() => null);
     },
 
+    // Muat lembar dari server; hitungan di HP yang belum terkirim tetap dipertahankan.
+    async load() {
+        try {
+            const data = await getJson(config.linesUrl);
+            const pending = Object.fromEntries(this.lines.filter((l) => l.dirty).map((l) => [l.key, l]));
+            this.lines = data.lines.map((l) => {
+                const row = { ...l, key: `${l.variant_id}:${l.location_id ?? 'none'}` };
+                return pending[row.key] ? { ...row, counted_qty: pending[row.key].counted_qty, dirty: true } : row;
+            });
+            // Baris yang sudah tidak ada di server dikirim sebagai barang baru (tanpa id lama).
+            Object.values(pending).filter((p) => !this.lines.some((l) => l.key === p.key)).forEach((p) => this.lines.push({ ...p, id: null, found: true }));
+            this.scope = { scope: data.scope, label: data.scope_label, unbinned: data.allow_unbinned, bins: data.allowed_location_ids };
+            this.persist();
+        } catch (e) {
+            toast(e.message, 'bad');
+        }
+    },
+
     persist() {
-        kvSet(`opname-${config.id}`, { lines: JSON.parse(JSON.stringify(this.lines)) }).catch(() => null);
+        kvSet(`opname-${config.id}`, JSON.parse(JSON.stringify({ lines: this.lines, scope: this.scope }))).catch(() => null);
+    },
+
+    // Rak di luar cakupan lembar (zona lain / tanpa bin) ditolak saat discan, bukan saat dikirim.
+    coversBin(id) {
+        if (!this.scope) return true;
+        if (id === null || id === undefined) return this.scope.unbinned !== false;
+        return !Array.isArray(this.scope.bins) || this.scope.bins.includes(id);
     },
 
     get bins() {
@@ -1195,6 +1209,10 @@ Alpine.data('opnameApp', (config) => ({
     },
 
     enterBin(loc) {
+        if (!this.coversBin(loc.id ?? null)) {
+            bridge.feedback('error');
+            return toast(`Rak ${loc.code} di luar cakupan opname ini (${this.scope.label}).`, 'bad', 4000);
+        }
         this.bin = { id: loc.id ?? null, code: loc.code };
         this.last = null;
         this.showAll = false;
@@ -1224,7 +1242,9 @@ Alpine.data('opnameApp', (config) => ({
     },
 
     set(row, value) {
-        row.counted_qty = Math.max(0, Number.isFinite(+value) ? +value : 0);
+        // Kolom dikosongkan = belum dihitung (bukan 0); 0 berarti rak benar-benar kosong.
+        const empty = value === '' || value === null || value === undefined;
+        row.counted_qty = empty ? null : Math.max(0, Number.isFinite(+value) ? +value : 0);
         row.dirty = true;
         this.persist();
     },
@@ -1235,7 +1255,10 @@ Alpine.data('opnameApp', (config) => ({
 
     async save(action = 'save') {
         const dirty = this.lines.filter((l) => l.dirty);
-        if (!dirty.length && action !== 'post') return toast('Belum ada hitungan baru.', 'warn');
+        const post = action === 'post';
+        if (!dirty.length && !post) return toast('Belum ada hitungan baru.', 'warn');
+        // Posting mengubah stok dari saldo saat ini, jadi harus online; tidak boleh menunggu di antrean.
+        if (post && !navigator.onLine) return toast('Posting butuh koneksi internet. Kirim hitungan dulu, posting nanti saat online.', 'warn', 4000);
         this.busy = true;
         const body = {
             action,
@@ -1246,8 +1269,10 @@ Alpine.data('opnameApp', (config) => ({
             dirty.forEach((l) => (l.dirty = false));
             this.persist();
             toast(result.queued ? 'Hitungan disimpan di HP, dikirim saat online.' : result.data.message, result.queued ? 'warn' : 'ok', 3500);
-            if (!result.queued && result.data.posted) window.location.href = '/m/opname';
+            if (!result.queued && result.data.posted) return (window.location.href = '/m/opname');
             this.leaveBin();
+            // Ambil saldo sistem baris baru & hitungan petugas lain yang sudah masuk.
+            if (!result.queued) await this.load();
         } catch (e) {
             toast(e.message, 'bad', 6000);
         } finally {

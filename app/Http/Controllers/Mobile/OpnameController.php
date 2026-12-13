@@ -35,20 +35,35 @@ class OpnameController extends Controller
         return view('mobile.opname', ['counts' => $counts, 'warehouse' => $this->mobileWarehouse($request)]);
     }
 
-    public function show(StockCount $count): View
+    public function show(Request $request, StockCount $count): View
     {
-        abort_unless($count->isDraft(), 404);
+        // Lembar gudang lain tidak dibuka di sini: data rak/barang di HP milik gudang aktif.
+        abort_unless($count->isDraft() && $count->warehouse_id === $this->mobileWarehouseId($request), 404);
 
         return view('mobile.opname-count', ['count' => $count->load('zone')]);
     }
 
     public function lines(StockCount $count): JsonResponse
     {
-        $count->load(['items.variant.product', 'items.location']);
+        $count->load(['items.variant.product', 'items.location', 'zone']);
+
+        // Cakupan lembar dikirim ke HP supaya rak di luar zona langsung ditolak saat discan,
+        // bukan baru gagal saat hitungan dikirim.
+        $zoneBins = $count->scope === 'zone'
+            ? WarehouseLocation::query()
+                ->join('warehouse_racks', 'warehouse_racks.id', '=', 'warehouse_locations.warehouse_rack_id')
+                ->where('warehouse_racks.warehouse_zone_id', $count->warehouse_zone_id)
+                ->pluck('warehouse_locations.id')->map(fn ($id) => (int) $id)->values()
+            : null;
 
         return response()->json([
             'number' => $count->number,
             'draft' => $count->isDraft(),
+            'scope' => $count->scope,
+            'scope_label' => $count->scopeLabel(),
+            'allow_unbinned' => $count->coversLocation(null),
+            // null = semua rak gudang ini boleh dihitung.
+            'allowed_location_ids' => $zoneBins,
             'lines' => $count->items->map(fn ($item) => [
                 'id' => $item->id,
                 'variant_id' => $item->product_variant_id,
@@ -69,14 +84,18 @@ class OpnameController extends Controller
         abort_if($post && ! $request->user()->can('opname.post'), 403);
 
         $location = fn () => Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $count->warehouse_id);
+        // Posting boleh tanpa baris baru (semua hitungan sudah dikirim lebih dulu).
         $lines = Validator::make($request->all(), [
-            'lines' => ['required', 'array', 'max:2000'],
+            'lines' => [$post ? 'present' : 'required', 'array', 'max:2000'],
             'lines.*.id' => ['nullable', 'integer'],
             'lines.*.product_variant_id' => ['required_without:lines.*.id', 'nullable', 'integer', Rule::exists('product_variants', 'id')],
             'lines.*.warehouse_location_id' => ['nullable', 'integer', $location()],
             'lines.*.counted_qty' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'lines.*.notes' => ['nullable', 'string', 'max:255'],
-        ], [], [
+        ], [
+            'lines.required' => 'Belum ada hitungan yang dikirim.',
+            'lines.present' => 'Data hitungan tidak terbaca, muat ulang halaman.',
+        ], [
             'lines.*.product_variant_id' => 'barang',
             'lines.*.warehouse_location_id' => 'lokasi',
             'lines.*.counted_qty' => 'hasil hitung',
