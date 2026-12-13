@@ -1080,24 +1080,47 @@ Alpine.data('opnameApp', (config) => ({
         useScan((code) => this.scan(code), { hint: 'Scan rak lalu barangnya' });
         bridge.on('scanner', ({ open }) => (this.camera = open));
         window.addEventListener('pagehide', () => this.closeCamera());
+        bridge.on('outbox-sent', ({ item }) => item.url === config.saveUrl && this.sent(item));
+        bridge.on('outbox', () => this.syncQueued());
         const stored = await kvGet(`opname-${config.id}`).catch(() => null);
         if (stored) {
             this.lines = stored.lines;
             this.scope = stored.scope || null;
+            this.touched = stored.touched || {};
         }
+        await this.syncQueued();
         if (navigator.onLine) await this.load();
         this.loaded = true;
         catalog().catch(() => null);
+    },
+
+    // Kiriman dari antrean offline sudah sampai: baris itu tidak lagi "di antrean".
+    async sent(item) {
+        const keys = new Set((item.json?.lines || []).map((l) => `${l.product_variant_id}:${l.warehouse_location_id ?? 'none'}`));
+        this.lines.forEach((l) => keys.has(l.key) && (l.queued = false));
+        this.persist();
+        if (navigator.onLine) await this.load();
+    },
+
+    // Tanda "di antrean" hanya berlaku selama kirimannya masih menunggu di antrean HP.
+    async syncQueued() {
+        const items = await outbox.items().catch(() => []);
+        const waiting = new Set();
+        items.filter((i) => i.url === config.saveUrl && i.status !== 'failed')
+            .forEach((i) => (i.json?.lines || []).forEach((l) => waiting.add(`${l.product_variant_id}:${l.warehouse_location_id ?? 'none'}`)));
+        this.lines.forEach((l) => (l.queued = waiting.has(l.key)));
+        this.persist();
     },
 
     // Muat lembar dari server; hitungan di HP yang belum terkirim tetap dipertahankan.
     async load() {
         try {
             const data = await getJson(config.linesUrl);
-            const pending = Object.fromEntries(this.lines.filter((l) => l.dirty).map((l) => [l.key, l]));
+            const pending = Object.fromEntries(this.lines.filter((l) => l.dirty || l.queued).map((l) => [l.key, l]));
             this.lines = data.lines.map((l) => {
                 const row = { ...l, key: `${l.variant_id}:${l.location_id ?? 'none'}` };
-                return pending[row.key] ? { ...row, counted_qty: pending[row.key].counted_qty, dirty: true } : row;
+                const mine = pending[row.key];
+                return mine ? { ...row, counted_qty: mine.counted_qty, dirty: !!mine.dirty, queued: !!mine.queued } : row;
             });
             // Baris yang sudah tidak ada di server dikirim sebagai barang baru (tanpa id lama).
             Object.values(pending).filter((p) => !this.lines.some((l) => l.key === p.key)).forEach((p) => this.lines.push({ ...p, id: null, found: true }));
@@ -1109,7 +1132,7 @@ Alpine.data('opnameApp', (config) => ({
     },
 
     persist() {
-        kvSet(`opname-${config.id}`, JSON.parse(JSON.stringify({ lines: this.lines, scope: this.scope }))).catch(() => null);
+        kvSet(`opname-${config.id}`, JSON.parse(JSON.stringify({ lines: this.lines, scope: this.scope, touched: this.touched }))).catch(() => null);
     },
 
     // Rak di luar cakupan lembar (zona lain / tanpa bin) ditolak saat discan, bukan saat dikirim.
@@ -1138,6 +1161,14 @@ Alpine.data('opnameApp', (config) => ({
 
     get dirtyCount() {
         return this.lines.filter((l) => l.dirty).length;
+    },
+
+    get queuedCount() {
+        return this.lines.filter((l) => l.queued && !l.dirty).length;
+    },
+
+    get online() {
+        return navigator.onLine;
     },
 
     openBin(entry) {
@@ -1223,7 +1254,15 @@ Alpine.data('opnameApp', (config) => ({
     count(row) {
         // Qty yang sedang diketik disimpan dulu ke barang sebelumnya, baru pindah ke barang baru.
         if (document.activeElement?.closest?.('.step')) document.activeElement.blur();
-        this.set(row, (row.counted_qty ?? 0) + 1);
+        // Barang ini sudah dihitung orang lain (ada hasil dari server, belum pernah disentuh di HP ini):
+        // tanya dulu supaya scan pertama tidak diam-diam menambah hitungan mereka.
+        let base = row.counted_qty ?? 0;
+        if (base > 0 && !row.dirty && !this.touched[row.key]) {
+            const restart = confirm(`${row.sku} sudah dihitung ${base} oleh petugas lain.\n\nOK = hitung ulang dari awal (mulai 1)\nBatal = tambahkan ke hitungan yang ada (${base + 1})`);
+            if (restart) base = 0;
+        }
+        this.touched[row.key] = true;
+        this.set(row, base + 1);
         this.last = row.key;
         this.showAll = false;
         bridge.feedback('scan');
@@ -1266,7 +1305,10 @@ Alpine.data('opnameApp', (config) => ({
         };
         try {
             const result = await outbox.send({ url: config.saveUrl, body, label: `Opname ${config.number} (${dirty.length} barang)`, kind: 'opname' });
-            dirty.forEach((l) => (l.dirty = false));
+            dirty.forEach((l) => {
+                l.dirty = false;
+                l.queued = result.queued;
+            });
             this.persist();
             toast(result.queued ? 'Hitungan disimpan di HP, dikirim saat online.' : result.data.message, result.queued ? 'warn' : 'ok', 3500);
             if (!result.queued && result.data.posted) return (window.location.href = '/m/opname');

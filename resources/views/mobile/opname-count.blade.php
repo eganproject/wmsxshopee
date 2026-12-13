@@ -17,9 +17,18 @@
                     <div class="hero-stats">
                         <div><b x-text="bins.length"></b><span>Rak</span></div>
                         <div><b x-text="bins.filter(b => b.counted === b.total).length"></b><span>Rak selesai</span></div>
-                        <div><b x-text="dirtyCount"></b><span>Belum terkirim</span></div>
+                        <div><b x-text="dirtyCount + queuedCount"></b><span>Belum terkirim</span></div>
                     </div>
                 </div>
+
+                {{-- Kiriman yang tertahan di antrean offline tetap dihitung "belum terkirim" sampai benar-benar sampai ke server. --}}
+                <template x-if="queuedCount">
+                    <a href="{{ route('mobile.outbox') }}" class="banner plain" style="display:flex;text-decoration:none">
+                        <x-m-icon name="cloud" size="s" />
+                        <div class="grow"><span x-text="`${queuedCount} hitungan menunggu di antrean offline`"></span>, dikirim otomatis saat online. Ketuk untuk melihat antrean.</div>
+                        <x-m-icon name="right" size="s" class="muted" />
+                    </a>
+                </template>
 
                 <form class="scanfield" @submit.prevent="scan()">
                     <input x-model="code" class="input" placeholder="Scan / ketik kode rak" autocomplete="off" autocapitalize="off" enterkeyhint="go">
@@ -27,6 +36,13 @@
                 </form>
 
                 <div class="card empty" x-show="!loaded"><b>Memuat lembar…</b></div>
+                <template x-if="loaded && !bins.length">
+                    <div class="card empty">
+                        <div class="thumb tone-warn"><x-m-icon name="cloud" size="l" /></div>
+                        <template x-if="!online"><div><b>Lembar belum tersimpan di HP</b>Sambungkan internet sekali lalu buka lembar ini lagi; setelah itu bisa dihitung tanpa sinyal.</div></template>
+                        <template x-if="online"><div><b>Lembar ini kosong</b>Belum ada stok di cakupan opname ini. Scan rak lalu barangnya untuk menambah baris.</div></template>
+                    </div>
+                </template>
                 <div class="card list" x-show="loaded && bins.length">
                     <template x-for="b in bins" :key="b.code">
                         <button type="button" class="it" @click="openBin(b)">
@@ -128,10 +144,10 @@
 
         <div class="bar">
             <button type="button" class="btn p" :class="busy && 'is-busy'" @click="save('save')">
-                <x-m-icon name="cloud" x-show="!busy" /><span x-text="dirtyCount ? `Kirim ${dirtyCount} hitungan` : 'Semua terkirim'"></span>
+                <x-m-icon name="cloud" x-show="!busy" /><span x-text="dirtyCount ? `Kirim ${dirtyCount} hitungan` : (queuedCount ? `${queuedCount} di antrean` : 'Semua terkirim')"></span>
             </button>
             @can('opname.post')
-                <button type="button" class="btn s sq" @click="confirm('Posting opname? Selisih langsung mengubah stok sistem.') && save('post')" aria-label="Posting"><x-m-icon name="shield" /></button>
+                <button type="button" class="btn s" style="flex:none" @click="confirm('Posting opname {{ $count->number }}? Selisih langsung mengubah stok sistem dan tidak bisa dibatalkan.') && save('post')"><x-m-icon name="shield" /> Posting</button>
             @endcan
         </div>
     </div>
