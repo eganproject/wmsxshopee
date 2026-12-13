@@ -1,6 +1,7 @@
 @php
     $fmt = fn ($value) => number_format((int) $value, 0, ',', '.');
     $signed = fn ($value) => ((int) $value > 0 ? '+' : '').number_format((int) $value, 0, ',', '.');
+    $money = fn ($value) => 'Rp '.number_format(round((float) $value), 0, ',', '.');
 @endphp
 
 <x-layouts.app title="Pergerakan Barang">
@@ -18,7 +19,7 @@
 
     <x-reports.tabs />
 
-    <div class="mb-6 grid gap-4 sm:grid-cols-5">
+    <div @class(['mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3', 'lg:grid-cols-7' => $income, 'lg:grid-cols-6' => ! $income])>
         @foreach (['opening' => 'Saldo Awal', 'qty_in' => 'Masuk', 'qty_out' => 'Keluar', 'adjusted' => 'Penyesuaian', 'closing' => 'Saldo Akhir'] as $key => $label)
             <div class="card p-4">
                 <p class="text-xs text-slate-500">{{ $label }}</p>
@@ -31,6 +32,19 @@
                 ])>{{ $key === 'adjusted' ? $signed($totals->adjusted) : $fmt($totals->{$key}) }}</p>
             </div>
         @endforeach
+        <div class="card p-4">
+            <p class="text-xs text-slate-500">Omset</p>
+            <p class="mt-1 text-xl font-semibold tabular-nums text-slate-900">{{ $money($totals->revenue) }}</p>
+        </div>
+        @if ($income)
+            <div class="card p-4">
+                <p class="text-xs text-slate-500">Dana Diterima <span class="text-slate-400">(Shopee)</span></p>
+                <p class="mt-1 text-xl font-semibold tabular-nums text-emerald-600">{{ $money($totals->received) }}</p>
+                @if ((float) $totals->unsettled > 0)
+                    <p class="mt-1 text-[11px] text-slate-400">Omset {{ $money($totals->unsettled) }} belum ada data dana diterima.</p>
+                @endif
+            </div>
+        @endif
     </div>
 
     <div class="card">
@@ -69,6 +83,10 @@
                         <th class="h-8 px-4 py-0 text-right font-normal"><span class="whitespace-nowrap">Keluar <x-hint text="Pesanan dikirim, barang pindah ke rusak, dan bahan yang dipakai untuk rakitan." /></span></th>
                         <th class="h-8 px-4 py-0 text-right font-normal"><span class="whitespace-nowrap">Penyesuaian <x-hint text="Koreksi stok dari penyesuaian manual dan hasil stock opname (bisa plus atau minus)." /></span></th>
                         <th class="h-8 px-4 py-0 text-right font-normal">Saldo <span class="whitespace-nowrap">Akhir <x-hint text="Stok di akhir rentang tanggal. Selain kolom di kiri, ikut menghitung transfer antar gudang yang masuk / keluar." /></span></th>
+                        <th class="h-8 px-4 py-0 text-right font-normal"><span class="whitespace-nowrap">Omset <x-hint text="Harga jual × jumlah dari pesanan yang dikirim pada periode ini (Shopee: harga setelah diskon produk, TikTok: harga jual, manual: harga di pesanan). Belum dipotong ongkir, voucher dan biaya marketplace. Barang Keluar Manual tidak dihitung. Harga paket dibagi ke isi paket sebanding jumlah unitnya." /></span></th>
+                        @if ($income)
+                            <th class="h-8 px-4 py-0 text-right font-normal"><span class="whitespace-nowrap">Dana Diterima <x-hint text="Dana diterima penjual (escrow) dari Shopee, dibagi ke tiap SKU sebanding porsi omsetnya di pesanan. Pesanan TikTok dan manual belum punya angka ini, jadi tidak ikut dihitung." /></span></th>
+                        @endif
                         <th class="h-8 px-4 py-0 text-right font-normal">Aksi</th>
                     </tr>
                 </thead>
@@ -87,6 +105,10 @@
                             <td class="px-4 py-2.5 text-right tabular-nums {{ $row->qty_out ? 'text-rose-600' : 'text-slate-400' }}">{{ $fmt($row->qty_out) }}</td>
                             <td class="px-4 py-2.5 text-right tabular-nums {{ $row->adjusted ? 'text-amber-600' : 'text-slate-400' }}">{{ $signed($row->adjusted) }}</td>
                             <td class="px-4 py-2.5 text-right font-semibold tabular-nums text-slate-900">{{ $fmt($row->closing) }} <span class="text-xs font-normal text-slate-500">{{ $row->unit_code }}</span></td>
+                            <td class="px-4 py-2.5 text-right tabular-nums {{ (float) $row->revenue > 0 ? 'text-slate-900' : 'text-slate-400' }}">{{ $money($row->revenue) }}</td>
+                            @if ($income)
+                                <td class="px-4 py-2.5 text-right tabular-nums {{ (float) $row->received > 0 ? 'text-emerald-600' : 'text-slate-400' }}">{{ $money($row->received) }}</td>
+                            @endif
                             <td class="px-4 py-2.5">
                                 <div class="flex justify-end">
                                     @can('inventory.view')
@@ -98,7 +120,7 @@
                             </td>
                         </tr>
                     @empty
-                        <x-empty-state colspan="8" icon="heroicon-o-presentation-chart-line" title="Tidak ada pergerakan" description="Tidak ada mutasi stok pada rentang tanggal ini." />
+                        <x-empty-state :colspan="$income ? 10 : 9" icon="heroicon-o-presentation-chart-line" title="Tidak ada pergerakan" description="Tidak ada mutasi stok pada rentang tanggal ini." />
                     @endforelse
                 </tbody>
             </table>
@@ -111,5 +133,6 @@
 
     <p class="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
         <x-heroicon-o-information-circle class="size-4" /> Transfer antar lokasi di gudang yang sama tidak mengubah saldo, jadi tidak dihitung sebagai masuk atau keluar.
+        Omset dihitung dari pesanan penjualan yang stoknya keluar pada periode ini; retur tidak dikurangkan.
     </p>
 </x-layouts.app>

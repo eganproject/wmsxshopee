@@ -8,6 +8,7 @@ use App\Models\StockLedger;
 use App\Models\Warehouse;
 use App\Models\WarehouseZone;
 use App\Support\ReorderSuggestions;
+use App\Support\SalesRevenue;
 use App\Support\StockAnalytics;
 use App\Support\StockLevels;
 use App\Support\XlsxExport;
@@ -183,13 +184,18 @@ class ReportController extends Controller
         $start = $from->toDateString();
         $end = $to->copy()->addDay()->toDateString();
         $inRange = "stock_ledgers.movement_date >= '{$start}'";
+        $warehouseId = $request->filled('warehouse') ? $request->integer('warehouse') : null;
+        // Dana diterima penjual (escrow Shopee) hanya untuk user yang boleh melihat pendapatan.
+        $income = $request->user()->can('sales.income');
 
         $query = StockLedger::query()
             ->join('product_variants', 'product_variants.id', '=', 'stock_ledgers.product_variant_id')
             ->join('products', 'products.id', '=', 'product_variants.product_id')
             ->leftJoin('units', 'units.id', '=', 'products.unit_id')
+            // Omset per varian dari pesanan yang keluar pada periode ini (satu baris per varian, jadi MAX aman).
+            ->leftJoinSub(SalesRevenue::perVariant($start, $end, $warehouseId), 'rev', 'rev.product_variant_id', '=', 'stock_ledgers.product_variant_id')
             ->where('stock_ledgers.movement_date', '<', $end)
-            ->when($request->filled('warehouse'), fn ($q) => $q->where('stock_ledgers.warehouse_id', $request->integer('warehouse')))
+            ->when($warehouseId, fn ($q) => $q->where('stock_ledgers.warehouse_id', $warehouseId))
             ->when($request->filled('search'), function (Builder $q) use ($request) {
                 $like = '%'.$request->string('search')->trim().'%';
                 $q->where(fn ($q) => $q->where('product_variants.sku', 'like', $like)->orWhere('products.name', 'like', $like));
@@ -206,25 +212,29 @@ class ReportController extends Controller
                 SUM(CASE WHEN {$inRange} AND stock_ledgers.type IN ('out', 'damage', 'assembly') THEN stock_ledgers.qty_out ELSE 0 END) as qty_out,
                 SUM(CASE WHEN {$inRange} AND stock_ledgers.type = 'adjustment' THEN stock_ledgers.qty_in ELSE 0 END)
                     - SUM(CASE WHEN {$inRange} AND stock_ledgers.type = 'adjustment' THEN stock_ledgers.qty_out ELSE 0 END) as adjusted,
-                SUM(stock_ledgers.qty_in) - SUM(stock_ledgers.qty_out) as closing");
+                SUM(stock_ledgers.qty_in) - SUM(stock_ledgers.qty_out) as closing,
+                COALESCE(MAX(rev.revenue), 0) as revenue, COALESCE(MAX(rev.received), 0) as received, COALESCE(MAX(rev.unsettled), 0) as unsettled");
 
         if ($request->input('export') === 'xlsx') {
             return XlsxExport::download("pergerakan-barang-{$from->format('Ymd')}-{$to->format('Ymd')}.xlsx",
-                ['SKU', 'Produk', 'Varian', 'Satuan', 'Saldo Awal', 'Masuk', 'Keluar', 'Penyesuaian', 'Saldo Akhir'],
+                ['SKU', 'Produk', 'Varian', 'Satuan', 'Saldo Awal', 'Masuk', 'Keluar', 'Penyesuaian', 'Saldo Akhir', 'Omset', ...($income ? ['Dana Diterima'] : [])],
                 $query->cursor()->map(fn ($row) => [
                     $row->sku, $row->product_name, $row->variant_name ?? '', $row->unit_code ?? '',
                     (int) $row->opening, (int) $row->qty_in, (int) $row->qty_out, (int) $row->adjusted, (int) $row->closing,
+                    round((float) $row->revenue), ...($income ? [round((float) $row->received)] : []),
                 ]));
         }
 
         $totals = DB::query()->fromSub((clone $query)->reorder(), 'rows')
             ->selectRaw('COALESCE(SUM(opening), 0) as opening, COALESCE(SUM(qty_in), 0) as qty_in, COALESCE(SUM(qty_out), 0) as qty_out,
-                COALESCE(SUM(adjusted), 0) as adjusted, COALESCE(SUM(closing), 0) as closing')
+                COALESCE(SUM(adjusted), 0) as adjusted, COALESCE(SUM(closing), 0) as closing,
+                COALESCE(SUM(revenue), 0) as revenue, COALESCE(SUM(received), 0) as received, COALESCE(SUM(unsettled), 0) as unsettled')
             ->first();
 
         return view('reports.movements', [
             'rows' => $query->paginate(50)->withQueryString(),
             'totals' => $totals,
+            'income' => $income,
             'from' => $from,
             'to' => $to,
             'warehouses' => Warehouse::orderBy('code')->get(),
