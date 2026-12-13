@@ -95,6 +95,7 @@ class ZoneController extends Controller
                 Rule::unique('warehouse_zones')->where('warehouse_id', $request->integer('warehouse_id'))->ignore($zone)],
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', Rule::in(array_keys(WarehouseZone::TYPES))],
+            'moving_area' => ['nullable', Rule::in(array_keys(WarehouseZone::MOVING_AREAS))],
             'is_active' => ['nullable', 'boolean'],
             'description' => ['nullable', 'string', 'max:1000'],
         ], [
@@ -104,10 +105,11 @@ class ZoneController extends Controller
             'code' => 'kode zona',
             'name' => 'nama zona',
             'type' => 'jenis zona',
+            'moving_area' => 'area pergerakan',
             'description' => 'keterangan',
         ]);
 
-        return [...$data, 'warehouse_id' => (int) $data['warehouse_id'], 'is_active' => $data['is_active'] ?? false];
+        return [...$data, 'warehouse_id' => (int) $data['warehouse_id'], 'is_active' => $data['is_active'] ?? false, 'moving_area' => $data['moving_area'] ?? null];
     }
 
     /**
@@ -119,6 +121,7 @@ class ZoneController extends Controller
             'zone' => $zone,
             'warehouses' => Warehouse::orderBy('code')->get(),
             'types' => WarehouseZone::TYPES,
+            'movingAreas' => WarehouseZone::MOVING_AREAS,
         ];
     }
 }
