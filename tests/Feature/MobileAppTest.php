@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Services\SalesOrderService;
+use App\Services\StockCountService;
 use App\Services\StockService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -315,6 +316,57 @@ class MobileAppTest extends TestCase
         $this->actingAs($this->staff(['mobile.access', 'opname.create']))->postJson("/m/opname/{$count->id}", ['action' => 'post', 'lines' => [['id' => $m['id'], 'counted_qty' => 19]]])->assertForbidden();
     }
 
+    public function test_opname_can_be_posted_after_all_counts_were_sent(): void
+    {
+        $count = app(StockCountService::class)->create(['warehouse_id' => $this->warehouse->id, 'scope' => 'all', 'count_date' => now()->toDateString()]);
+        $m = $count->items()->where('product_variant_id', $this->kaosM->id)->firstOrFail();
+
+        // Alur di HP: "Kirim hitungan" dulu, lalu tombol Posting tanpa hitungan baru.
+        $this->postJson("/m/opname/{$count->id}", ['lines' => [['id' => $m->id, 'counted_qty' => 18]]])->assertOk();
+        $this->postJson("/m/opname/{$count->id}", ['action' => 'post', 'lines' => []])->assertOk()->assertJsonPath('posted', true);
+
+        $this->assertSame('posted', $count->fresh()->status);
+        $this->assertSame(18, (int) Stock::where('warehouse_location_id', $this->bin->id)->where('product_variant_id', $this->kaosM->id)->value('qty'));
+        // Baris yang tidak dihitung tidak disentuh.
+        $this->assertSame(20, (int) Stock::where('product_variant_id', $this->kaosL->id)->whereNull('warehouse_location_id')->value('qty'));
+
+        // Tanpa hitungan sama sekali tetap ditolak, dan "Kirim" tanpa baris juga.
+        $empty = app(StockCountService::class)->create(['warehouse_id' => $this->warehouse->id, 'scope' => 'all', 'count_date' => now()->toDateString()]);
+        $this->postJson("/m/opname/{$empty->id}", ['action' => 'post', 'lines' => []])->assertUnprocessable()->assertJsonPath('errors.count.0', 'Belum ada baris yang dihitung.');
+        $this->postJson("/m/opname/{$empty->id}", ['lines' => []])->assertUnprocessable()->assertJsonPath('errors.lines.0', 'Belum ada hitungan yang dikirim.');
+    }
+
+    public function test_opname_lines_carry_sheet_scope_and_other_warehouse_sheets_are_hidden(): void
+    {
+        $zone = $this->warehouse->zones()->first();
+        $otherRack = $this->warehouse->zones()->create(['code' => 'B', 'name' => 'Zona B', 'type' => 'storage', 'is_active' => true])
+            ->racks()->create(['code' => 'B01', 'levels' => 1, 'is_active' => true]);
+        $otherBin = $otherRack->locations()->create(['warehouse_id' => $this->warehouse->id, 'code' => 'B01-01-01', 'type' => 'bin', 'is_active' => true]);
+
+        $zoned = app(StockCountService::class)->create(['warehouse_id' => $this->warehouse->id, 'scope' => 'zone', 'warehouse_zone_id' => $zone->id, 'count_date' => now()->toDateString()]);
+        $this->getJson("/m/opname/{$zoned->id}/lines")->assertOk()
+            ->assertJsonPath('scope', 'zone')
+            ->assertJsonPath('allow_unbinned', false)
+            ->assertJsonPath('allowed_location_ids', [$this->bin->id]);
+
+        $all = app(StockCountService::class)->create(['warehouse_id' => $this->warehouse->id, 'scope' => 'all', 'count_date' => now()->toDateString()]);
+        $this->getJson("/m/opname/{$all->id}/lines")->assertOk()
+            ->assertJsonPath('scope', 'all')
+            ->assertJsonPath('allow_unbinned', true)
+            ->assertJsonPath('allowed_location_ids', null);
+
+        // Rak zona lain tetap ditolak server bila HP mengirimnya.
+        $this->postJson("/m/opname/{$zoned->id}", ['lines' => [['product_variant_id' => $this->kaosL->id, 'warehouse_location_id' => $otherBin->id, 'counted_qty' => 1]]])
+            ->assertUnprocessable()->assertJsonFragment(['lines.0.warehouse_location_id' => ['Lokasi di luar cakupan opname ini.']]);
+
+        // Lembar gudang lain tidak dibuka dari gudang aktif aplikasi.
+        $other = Warehouse::create(['code' => 'BDG01', 'name' => 'Gudang Bandung', 'is_active' => true]);
+        $foreign = app(StockCountService::class)->create(['warehouse_id' => $other->id, 'scope' => 'all', 'count_date' => now()->toDateString()]);
+        $this->withSession(['mobile_warehouse_id' => $this->warehouse->id])->get("/m/opname/{$foreign->id}")->assertNotFound();
+        $this->withSession(['mobile_warehouse_id' => $this->warehouse->id])->get('/m/opname')->assertOk()->assertSee($zoned->number)->assertDontSee($foreign->number);
+        $this->withSession(['mobile_warehouse_id' => $other->id])->get("/m/opname/{$foreign->id}")->assertOk();
+    }
+
     public function test_stock_check_submits_adjustment_for_approval(): void
     {
         $this->getJson('/m/stock-check/bin?code=A01-01-01')->assertOk()
@@ -423,7 +475,9 @@ class MobileAppTest extends TestCase
         $this->getJson('/m/reports/stock-locations/data?zone=none')->assertOk()->assertJsonPath('rows.0.title', 'KAOS-L')->assertJsonPath('rows.0.badge', 'Tanpa bin');
         $this->getJson('/m/reports/balance/data')->assertOk()->assertJsonPath('summary.0.value', '38');
         $this->getJson('/m/reports/balance/data?date='.now()->subDay()->toDateString())->assertOk()->assertJsonPath('summary.0.value', '0');
-        $this->getJson('/m/reports/movements/data?search=KAOS-M')->assertOk()->assertJsonPath('rows.0.value', '18')->assertJsonPath('summary.1.value', '20')->assertJsonPath('summary.2.value', '2');
+        $this->getJson('/m/reports/movements/data?search=KAOS-M')->assertOk()->assertJsonPath('rows.0.value', '18')->assertJsonPath('summary.1.value', '20')->assertJsonPath('summary.2.value', '2')
+            ->assertJsonPath('summary.5.label', 'Omset')->assertJsonPath('summary.5.value', 'Rp 150.000')->assertJsonPath('summary.6.value', 'Rp 0')
+            ->assertJsonPath('rows.0.meta.4', ['Omset', 'Rp 150.000']);
         $this->getJson('/m/reports/moving/data')->assertOk()->assertJsonPath('rows.0.title', 'KAOS-M')->assertJsonPath('rows.0.badge', 'Fast Moving');
         $this->getJson('/m/reports/moving/data?class=dead')->assertOk()->assertJsonPath('rows.0.title', 'KAOS-L');
         $this->getJson('/m/reports/moving/data?search=KAOS-L')->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.badge', 'Tidak Bergerak');

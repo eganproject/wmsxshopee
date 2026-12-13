@@ -9,6 +9,7 @@ use App\Models\StockLedger;
 use App\Models\WarehouseZone;
 use App\Support\ReorderSuggestions;
 use App\Support\ReportsMenu;
+use App\Support\SalesRevenue;
 use App\Support\StockAnalytics;
 use App\Support\StockLevels;
 use Illuminate\Database\Eloquent\Builder;
@@ -178,6 +179,11 @@ class ReportController extends Controller
         return $n === null ? '–' : number_format($n, $decimals, ',', '.');
     }
 
+    private static function money(int|float|string|null $n): string
+    {
+        return 'Rp '.number_format(round((float) $n), 0, ',', '.');
+    }
+
     /** @param  list<array{0: string, 1: mixed}>  $meta */
     private static function row(string $title, ?string $subtitle, int|float|string|null $value, string $valueLabel, array $meta = [], ?string $badge = null, string $tone = 'plain'): array
     {
@@ -290,11 +296,13 @@ class ReportController extends Controller
         $start = $from->toDateString();
         $end = $to->copy()->addDay()->toDateString();
         $inRange = "stock_ledgers.movement_date >= '{$start}'";
+        $income = $request->user()->can('sales.income');
 
         $query = StockLedger::query()
             ->join('product_variants', 'product_variants.id', '=', 'stock_ledgers.product_variant_id')
             ->join('products', 'products.id', '=', 'product_variants.product_id')
             ->leftJoin('units', 'units.id', '=', 'products.unit_id')
+            ->leftJoinSub(SalesRevenue::perVariant($start, $end, $warehouseId), 'rev', 'rev.product_variant_id', '=', 'stock_ledgers.product_variant_id')
             ->where('stock_ledgers.movement_date', '<', $end)
             ->where('stock_ledgers.warehouse_id', $warehouseId)
             ->when($request->filled('search'), function (Builder $q) use ($request) {
@@ -312,11 +320,13 @@ class ReportController extends Controller
                 SUM(CASE WHEN {$inRange} AND stock_ledgers.type IN ('out', 'damage', 'assembly') THEN stock_ledgers.qty_out ELSE 0 END) as qty_out,
                 SUM(CASE WHEN {$inRange} AND stock_ledgers.type = 'adjustment' THEN stock_ledgers.qty_in ELSE 0 END)
                     - SUM(CASE WHEN {$inRange} AND stock_ledgers.type = 'adjustment' THEN stock_ledgers.qty_out ELSE 0 END) as adjusted,
-                SUM(stock_ledgers.qty_in) - SUM(stock_ledgers.qty_out) as closing");
+                SUM(stock_ledgers.qty_in) - SUM(stock_ledgers.qty_out) as closing,
+                COALESCE(MAX(rev.revenue), 0) as revenue, COALESCE(MAX(rev.received), 0) as received");
 
         $totals = DB::query()->fromSub((clone $query)->reorder()->toBase(), 'rows')
             ->selectRaw('COALESCE(SUM(opening), 0) as opening, COALESCE(SUM(qty_in), 0) as qty_in, COALESCE(SUM(qty_out), 0) as qty_out,
-                COALESCE(SUM(adjusted), 0) as adjusted, COALESCE(SUM(closing), 0) as closing')
+                COALESCE(SUM(adjusted), 0) as adjusted, COALESCE(SUM(closing), 0) as closing,
+                COALESCE(SUM(revenue), 0) as revenue, COALESCE(SUM(received), 0) as received')
             ->first();
 
         return [
@@ -326,12 +336,16 @@ class ReportController extends Controller
                 ['label' => 'Keluar', 'value' => self::num((int) $totals->qty_out)],
                 ['label' => 'Penyesuaian', 'value' => self::num((int) $totals->adjusted)],
                 ['label' => 'Saldo akhir', 'value' => self::num((int) $totals->closing)],
+                ['label' => 'Omset', 'value' => self::money($totals->revenue)],
+                ...($income ? [['label' => 'Dana diterima (Shopee)', 'value' => self::money($totals->received)]] : []),
             ],
             'note' => $from->format('d/m/Y').' – '.$to->format('d/m/Y'),
             'rows' => $query->toBase(),
             'map' => fn ($row) => self::row($row->sku, self::name($row), (int) $row->closing, 'saldo akhir', [
                 ['Saldo awal', self::num((int) $row->opening)], ['Masuk', '+'.self::num((int) $row->qty_in)],
                 ['Keluar', '-'.self::num((int) $row->qty_out)], ['Penyesuaian', self::num((int) $row->adjusted)],
+                ['Omset', self::money($row->revenue)],
+                ['Dana diterima', $income && (float) $row->received > 0 ? self::money($row->received) : null],
             ]),
         ];
     }
