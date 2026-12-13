@@ -4,7 +4,7 @@
             <div class="banner warn"><x-m-icon name="alert" size="s" /><div><b>Belum ada gudang</b>Akun ini belum punya akses ke gudang mana pun.</div></div>
         @else
             @unless ($tagged)
-                <div class="banner info"><x-m-icon name="pin" size="s" /><div><b>Zona belum ditandai</b>Tandai zona sebagai Area Fast / Slow / Dead Stock di web (Master Gudang → Zona) supaya barang yang salah area jadi tugas pindah dan bin kosong di area itu disarankan sebagai tujuan. Tugas lokasi tetap dan pindah bebas tetap jalan.</div></div>
+                <div class="banner info"><x-m-icon name="pin" size="s" /><div><b>Zona belum ditandai</b>Tandai zona sebagai Area Fast / Slow / Dead Stock di menu @can('warehouses.edit')<a href="{{ route('mobile.locations.index') }}" style="text-decoration:underline">Kelola Lokasi</a>@else<span>Kelola Lokasi</span>@endcan atau di web Master Gudang → Zona, supaya barang yang salah area jadi tugas pindah dan bin kosong di area itu disarankan sebagai tujuan. Tugas lokasi tetap dan pindah bebas tetap jalan.</div></div>
             @endunless
 
             <div class="seg" style="font-size:13px">

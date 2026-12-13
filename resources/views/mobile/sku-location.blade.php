@@ -73,6 +73,7 @@
                                 <span class="thumb" :class="i === 0 ? 'tone-ok' : 'tone-plain'"><x-m-icon name="pin" size="s" /></span>
                                 <div class="grow" style="min-width:0">
                                     <div class="t mono" x-text="bin.code"></div>
+                                    <div class="m" x-show="bin.zone"><span x-text="`Zona ${bin.zone}`"></span><span class="chip" :class="areaTone(bin.area)" style="height:18px;padding:0 6px;font-size:10.5px;margin-left:6px" x-show="bin.area_label" x-text="bin.area_label"></span></div>
                                     <div class="m">
                                         <span x-text="i === 0 ? 'Utama' : `Cadangan ${i}`"></span>
                                         <span x-text="` · stok di rak ini ${fmt(bin.qty)}`"></span>
@@ -96,7 +97,7 @@
                                 <template x-for="s in detail.stock" :key="s.code">
                                     <div class="it">
                                         <span class="thumb tone-plain"><x-m-icon name="package" size="s" /></span>
-                                        <div class="grow t mono" x-text="s.code"></div>
+                                        <div class="grow" style="min-width:0"><div class="t mono" x-text="s.code"></div><div class="m" x-show="s.zone" x-text="`Zona ${s.zone}${s.area_label ? ' · ' + s.area_label : ''}`"></div></div>
                                         <span class="chip warn" x-show="!s.fixed && detail.fixed.length">bukan lokasi tetap</span>
                                         <b x-text="fmt(s.qty)"></b>
                                     </div>
@@ -121,6 +122,7 @@
                         <div class="stack">
                             <div>
                                 <h3>Rak <span class="mono" x-text="choice.code"></span></h3>
+                                <div class="muted" style="font-size:12.5px;margin-bottom:4px" x-show="choice.zone" x-text="`Zona ${choice.zone}${choice.area_label ? ' · ' + choice.area_label : ''}`"></div>
                                 <div class="muted" style="font-size:13px"><span class="mono" x-text="detail?.variant.sku"></span> sudah punya lokasi tetap <span class="mono" x-text="detail?.fixed[0]?.code"></span>. Mau diapakan?</div>
                             </div>
                             <button type="button" class="btn p" style="width:100%" :class="busy && 'is-busy'" @click="post('replace', { location_id: choice.id }); choice = null">
