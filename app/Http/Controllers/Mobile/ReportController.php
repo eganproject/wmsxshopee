@@ -128,6 +128,7 @@ class ReportController extends Controller
             'movements' => [$range(now()->day - 1), $search],
             'moving' => [
                 $range(89),
+                $search,
                 $chips('class', ['' => 'Semua', ...collect(StockAnalytics::MOVING_CLASSES)->map(fn ($m) => $m['label'])->all()]),
             ],
             'min-stock' => [$search, ['type' => 'toggle', 'name' => 'show', 'on' => 'all', 'label' => 'Tampilkan yang masih aman']],
