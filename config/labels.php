@@ -86,7 +86,7 @@ return [
 
     // Pengaturan "Cetak Langsung" dari bilah pilihan di halaman Lokasi Bin:
     // tanpa mampir ke halaman pengaturan, langsung lembar A6 berisi QR + kode lokasi.
-    'quick_locations' => ['size' => 'a6-6', 'symbol' => 'qr', 'show_path' => 1],
+    'quick_locations' => ['size' => 'a6-6', 'symbol' => 'qr', 'show_path' => 1, 'qr_link' => 1],
 
     // Batas jumlah label sekali cetak, supaya browser tidak berat.
     'max_labels' => 2000,

@@ -93,7 +93,7 @@ class Barcodes
      */
     public static function isKnown(string $code): bool
     {
-        $code = trim($code);
+        $code = ScanCode::normalize($code);
 
         return ProductVariant::query()->matchingCode($code)->exists()
             || Bundle::query()->where('sku', $code)->orWhere('barcode', $code)->exists()

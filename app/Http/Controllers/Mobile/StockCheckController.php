@@ -7,6 +7,7 @@ use App\Models\Stock;
 use App\Models\StockAdjustment;
 use App\Models\WarehouseLocation;
 use App\Services\StockAdjustmentService;
+use App\Support\ScanCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -31,7 +32,7 @@ class StockCheckController extends StockAdjustmentController
     /** Isi rak saat ini (stok sistem per barang). */
     public function bin(Request $request): JsonResponse
     {
-        $code = trim((string) $request->validate(['code' => ['required', 'string', 'max:100']], [], ['code' => 'kode rak'])['code']);
+        $code = ScanCode::normalize($request->validate(['code' => ['required', 'string', 'max:100']], [], ['code' => 'kode rak'])['code']);
         $location = WarehouseLocation::query()
             ->where('warehouse_id', $this->mobileWarehouseId($request))
             ->where('code', $code)

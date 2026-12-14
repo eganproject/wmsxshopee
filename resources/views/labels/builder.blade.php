@@ -9,7 +9,7 @@
         'lookupUrl' => route($isProduct ? 'labels.products.lookup' : 'labels.locations.lookup'),
         'options' => $isProduct
             ? ['symbol' => 'barcode', 'content' => 'barcode', 'show_name' => true, 'show_variant' => true, 'show_sku' => true]
-            : ['symbol' => 'qr', 'show_path' => true],
+            : ['symbol' => 'qr', 'show_path' => true, 'qr_link' => true],
     ];
     $groups = collect($sizes)->groupBy('group', preserveKeys: true);
 @endphp
@@ -204,7 +204,7 @@
                             <p class="form-label mb-0">Tampilkan</p>
                             @foreach ($isProduct
                                 ? ['show_name' => 'Nama produk', 'show_variant' => 'Nama varian', 'show_sku' => 'SKU']
-                                : ['show_path' => 'Gudang, zona, rak, dan level'] as $name => $text)
+                                : ['show_path' => 'Gudang, zona, rak, dan level', 'qr_link' => 'QR berisi tautan halaman bin (stok & mutasi)'] as $name => $text)
                                 <label class="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
                                     <input type="hidden" name="{{ $name }}" value="0">
                                     <input type="checkbox" name="{{ $name }}" value="1" x-model="options.{{ $name }}" class="form-checkbox">

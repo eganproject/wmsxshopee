@@ -1,4 +1,4 @@
-{{-- Tabel SKU di zona/rak beserta stok per bin, kelas perputaran, dan rekomendasi. Variabel: $skus, $summary. --}}
+{{-- Tabel SKU di zona/rak/bin beserta stok per bin, kelas perputaran, dan rekomendasi. Variabel: $skus, $summary, $missing, $warehouseId. --}}
 @php
     $fmt = fn ($n) => number_format((int) $n, 0, ',', '.');
     $classes = \App\Support\StockAnalytics::MOVING_CLASSES;
@@ -36,15 +36,15 @@
             <tbody class="divide-y divide-slate-100">
                 @foreach ($skus as $row)
                     <tr class="align-top hover:bg-slate-50/60">
-                        <td class="px-4 py-2.5">
+                        <td class="px-4 py-2.5 whitespace-nowrap">
                             <p class="font-mono font-medium text-slate-900">{{ $row['sku'] }}</p>
-                            <p class="text-xs text-slate-500">{{ $row['product_name'] }}@if ($row['variant_name']) <span class="text-slate-400">/</span> {{ $row['variant_name'] }}@endif</p>
+                            <p class="max-w-56 truncate text-xs text-slate-500" title="{{ $row['product_name'] }}{{ $row['variant_name'] ? ' / '.$row['variant_name'] : '' }}">{{ $row['product_name'] }}@if ($row['variant_name']) <span class="text-slate-400">/</span> {{ $row['variant_name'] }}@endif</p>
                         </td>
                         <td class="px-4 py-2.5 text-right">
                             <p class="font-semibold tabular-nums text-slate-900">{{ $fmt($row['qty']) }} <span class="text-xs font-normal text-slate-500">{{ $row['unit'] }}</span></p>
                             <p class="mt-0.5 flex flex-wrap justify-end gap-1">
                                 @foreach ($row['bins'] as $bin)
-                                    <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600" title="{{ $bin['fixed'] ? 'Lokasi tetap SKU ini' : 'Bukan lokasi tetap' }}">{{ $bin['code'] }} <span class="font-sans font-semibold text-slate-900">{{ $fmt($bin['qty']) }}</span>@if ($bin['fixed'])<x-heroicon-s-map-pin class="ml-0.5 inline size-3 text-brand-600" />@endif</span>
+                                    <a href="{{ route('areas.bin', ['code' => $bin['code'], 'w' => $warehouseId]) }}" class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-slate-200" title="{{ $bin['fixed'] ? 'Lokasi tetap SKU ini' : 'Bukan lokasi tetap' }}">{{ $bin['code'] }} <span class="font-sans font-semibold text-slate-900">{{ $fmt($bin['qty']) }}</span>@if ($bin['fixed'])<x-heroicon-s-map-pin class="ml-0.5 inline size-3 text-brand-600" />@endif</a>
                                 @endforeach
                             </p>
                         </td>

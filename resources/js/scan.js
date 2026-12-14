@@ -1,3 +1,5 @@
+import { normalizeScanCode } from './scan-code';
+
 /**
  * Kolom scan yang terkirim sendiri tanpa Enter / klik: <input data-auto-scan>.
  * Scanner mengetik sangat cepat, jadi begitu ketikan cepat berhenti sebentar
@@ -11,6 +13,12 @@ const TYPING_IDLE = 1000; // ms diam setelah ketikan manual
 const MIN_LENGTH = 3;
 
 function submit(input) {
+    // QR label bin berisi tautan halaman bin; yang dikirim tetap kode bin-nya.
+    const normalized = normalizeScanCode(input.value);
+    if (normalized !== input.value.trim()) {
+        input.value = normalized;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     if (input.value.trim().length < MIN_LENGTH) return;
 
     if (input.dataset.autoScan === 'enter') {

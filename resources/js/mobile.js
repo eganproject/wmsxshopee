@@ -4,6 +4,7 @@
  * kolom ketik, semuanya lewat satu jalur: bridge.on('scan').
  */
 import Alpine from 'alpinejs';
+import { normalizeScanCode } from './scan-code';
 import { ApiError, getJson, postJson, refreshSession, request } from './mobile/api';
 import * as bridge from './mobile/bridge';
 import { catalog, resolveCode, variantLabel } from './mobile/catalog';
@@ -52,12 +53,14 @@ export function useScan(handler, options = {}) {
 }
 
 bridge.on('scan', ({ code }) => {
+    // QR label bin berisi tautan halaman bin; kembalikan jadi kode bin dulu.
+    code = normalizeScanCode(code);
     if (!code) return;
     const handler = scanHandlers[scanHandlers.length - 1];
     if (handler) {
-        handler(code.trim());
+        handler(code);
     } else {
-        window.location.href = `/m/scan?code=${encodeURIComponent(code.trim())}`;
+        window.location.href = `/m/scan?code=${encodeURIComponent(code)}`;
     }
 });
 
