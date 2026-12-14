@@ -62,7 +62,23 @@
         .title { font-weight: 700; -webkit-line-clamp: 2; }
         .title.long { -webkit-line-clamp: 3; }
         .sub { color: #222; -webkit-line-clamp: 1; }
-        .sku { font-weight: 700; font-size: 1.1em; white-space: nowrap; }
+        /* Label produk: kepala hitam berlogo Optima, SKU paling besar & tebal supaya terbaca
+           dari jauh; nama produk & barcode/QR mengecil. Ukuran kepala ikut skala label. */
+        .product .head { flex: 0 0 auto; height: {{ $mm(max(2.8, min(6, 3.8 * $scale))) }}; margin: {{ $mm(-1.6 * $scale) }} {{ $mm(-2 * $scale) }} 0; padding: 0 {{ $mm(2 * $scale) }}; display: flex; align-items: center; justify-content: space-between; gap: {{ $mm(2) }}; background: #111; color: #fff; }
+        .product .head .logo { height: 52%; width: auto; color: #fff; flex: 0 0 auto; overflow: visible; }
+        .product .head .kind { font-size: .72em; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: #d4d4d4; white-space: nowrap; }
+        .product .sku { flex: 0 0 auto; font-weight: 800; font-size: 2.6em; line-height: 1.05; letter-spacing: .02em; white-space: nowrap; text-align: center; }
+        .product .title { font-weight: 500; font-size: .95em; -webkit-line-clamp: 2; }
+        .product .title.long { -webkit-line-clamp: 3; }
+        .product .sub { font-size: .9em; }
+        .product .small { font-size: .9em; }
+        .product .row.fill { flex: 1 1 auto; min-height: 0; align-items: center; }
+        .product .qr { max-width: 40%; }
+        .product.with-bars .bars { flex: 0 0 30%; }
+        /* Barcode + QR sekaligus: nama produk satu baris supaya QR masih kebagian tempat. */
+        .product.with-bars.with-qr:not(.portrait) .title { -webkit-line-clamp: 1; }
+        .product.with-bars.with-qr .bars { flex: 0 0 26%; }
+        .product .value { font-size: .85em; }
         .path { font-size: .9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .code { font-weight: 800; font-size: 2.8em; line-height: 1.05; white-space: nowrap; letter-spacing: .02em; }
         .center { text-align: center; }
@@ -70,6 +86,8 @@
         .label.portrait .qr { flex: 1 1 0; min-height: 0; width: auto; height: auto; max-width: 100%; max-height: 100%; }
         .label.portrait .text { flex: 0 0 auto; width: 100%; text-align: center; }
         .label.portrait .bars { flex: 0 0 22%; width: 100%; }
+        .label.product.portrait .qr { flex: 1 1 0; max-width: 100%; }
+        .label.product.portrait.with-bars .bars { flex: 0 0 18%; }
         .invalid { flex: 1; display: flex; align-items: center; justify-content: center; border: 1px dashed #c00; color: #c00; font-size: .9em; text-align: center; }
 
         @if ($preview)
