@@ -7,7 +7,7 @@
         $withBars = $symbol !== 'qr';
         $showValue = $withBars && $label['barcode'];
     @endphp
-    <div class="label">
+    <div @class(['label', 'portrait' => $portrait])>
         <div @class(['row', 'top' => $withQr && $withBars, 'fill' => ! $withBars])>
             @if ($withQr)
                 <div class="qr">{!! $label['qr'] !!}</div>
@@ -41,7 +41,7 @@
         $withQr = $label['qr'] !== null;
         $withBars = $symbol !== 'qr';
     @endphp
-    <div class="label">
+    <div @class(['label', 'portrait' => $portrait])>
         <div @class(['row', 'top' => $withQr && $withBars, 'fill' => ! $withBars || ! $withQr])>
             @if ($withQr)
                 <div class="qr">{!! $label['qr'] !!}</div>

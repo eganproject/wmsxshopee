@@ -9,7 +9,7 @@
         'lookupUrl' => route($isProduct ? 'labels.products.lookup' : 'labels.locations.lookup'),
         'options' => $isProduct
             ? ['symbol' => 'barcode', 'content' => 'barcode', 'show_name' => true, 'show_variant' => true, 'show_sku' => true]
-            : ['symbol' => 'barcode', 'show_path' => true],
+            : ['symbol' => 'qr', 'show_path' => true],
     ];
     $groups = collect($sizes)->groupBy('group', preserveKeys: true);
 @endphp
@@ -164,7 +164,7 @@
                     </div>
                     <div class="space-y-4 p-5">
                         <div>
-                            <label class="form-label" for="label-size">Ukuran <span class="whitespace-nowrap">kertas <x-hint text="Pilih sesuai stiker yang dipakai: gulungan printer label (satu stiker per halaman) atau lembar A4 berisi banyak stiker." /></span></label>
+                            <label class="form-label" for="label-size">Ukuran <span class="whitespace-nowrap">kertas <x-hint text="Pilih sesuai kertas yang dipakai: gulungan printer label (satu stiker per halaman), lembar stiker A4, atau kertas resi A6 yang digunting per label." /></span></label>
                             <select id="label-size" name="size" class="form-input" x-model="size">
                                 @foreach ($groups as $group => $options)
                                     <optgroup label="{{ $group }}">
@@ -213,12 +213,16 @@
                             @endforeach
                         </div>
 
-                        <div x-show="sheet" x-cloak>
+                        <div x-show="sheet && ! sheet.cut" x-cloak>
                             <label class="form-label" for="label-offset">Mulai dari stiker <span class="whitespace-nowrap">ke- <x-hint text="Nomor stiker pertama yang masih kosong di lembar A4, dihitung dari kiri atas." /></span></label>
                             <input id="label-offset" type="number" min="1" :max="perSheet" x-model.number="start" class="form-input w-24" data-native>
-                            <input type="hidden" name="offset" :value="sheet ? Math.max(0, (start || 1) - 1) : 0">
+                            <input type="hidden" name="offset" :value="sheet && ! sheet.cut ? Math.max(0, (start || 1) - 1) : 0">
                             <p class="mt-1 text-xs text-slate-500">Untuk memakai sisa stiker di lembar yang sudah terpakai sebagian.</p>
                         </div>
+                        <p x-show="sheet && sheet.cut" x-cloak class="flex items-start gap-1.5 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                            <x-heroicon-o-scissors class="mt-0.5 size-4 shrink-0 text-slate-400" />
+                            <span>Dicetak di kertas resi A6 biasa (105 × 148 mm), <span x-text="perSheet"></span> label per lembar dengan garis potong putus-putus. Gunting mengikuti garis.</span>
+                        </p>
                     </div>
                 </div>
 
@@ -242,7 +246,7 @@
         <div class="sticky bottom-0 mt-6 flex items-center justify-between gap-3 border-t border-slate-200 bg-white/90 py-3 backdrop-blur">
             <p class="text-sm text-slate-600">
                 <span class="font-semibold text-slate-900" x-text="total.toLocaleString('id-ID')"></span> label
-                <span x-show="total" x-cloak>· <span x-text="pageCount.toLocaleString('id-ID')"></span> <span x-text="sheet ? 'lembar A4' : 'halaman'"></span></span>
+                <span x-show="total" x-cloak>· <span x-text="pageCount.toLocaleString('id-ID')"></span> <span x-text="sheet ? 'lembar ' + (sheet.paper || 'A4') : 'halaman'"></span></span>
             </p>
             <button type="submit" class="btn-primary" :disabled="! total">
                 <x-heroicon-o-printer class="size-5" /> Cetak Label

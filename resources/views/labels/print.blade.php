@@ -4,6 +4,10 @@
     $symbol = $options['symbol'];
     $flag = fn (string $key, bool $default = true) => (bool) ($options[$key] ?? $default);
     $mm = fn (float $value) => rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.').'mm';
+    // Label yang hampir persegi atau lebih tinggi daripada lebar (lembar A6 4 & 6 label):
+    // QR di atas, kode lokasi di bawah, supaya QR besar dan kode terbaca dari jauh.
+    $portrait = $size['height'] >= $size['width'] * 0.85;
+    $paper = $sheet['paper'] ?? 'A4';
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -39,6 +43,8 @@
             column-gap: {{ $mm($sheet['gap_x'] ?? 0) }}; row-gap: {{ $mm($sheet['gap_y'] ?? 0) }};
         }
         .page.sheet .label { outline: 1px dashed #d4d4d4; outline-offset: -1px; }
+        /* Lembar yang digunting (A6): garis potong ikut tercetak sebagai panduan gunting. */
+        .page.sheet.cut .label { outline: {{ $mm(0.25) }} dashed #9a9a9a; outline-offset: {{ $mm(-0.125) }}; }
 
         /* Isi label. Ukuran huruf dasar diskalakan dari label 50 × 30 mm. */
         .label { position: relative; width: {{ $mm($size['width']) }}; height: {{ $mm($size['height']) }}; padding: {{ $mm(1.6 * $scale) }} {{ $mm(2 * $scale) }}; display: flex; flex-direction: column; gap: {{ $mm(0.6 * $scale) }}; overflow: hidden; font-size: {{ round(7 * $scale, 2) }}pt; line-height: 1.2; }
@@ -60,6 +66,10 @@
         .path { font-size: .9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .code { font-weight: 800; font-size: 2.8em; line-height: 1.05; white-space: nowrap; letter-spacing: .02em; }
         .center { text-align: center; }
+        .label.portrait .row { flex-direction: column; align-items: center; }
+        .label.portrait .qr { flex: 1 1 0; min-height: 0; width: auto; height: auto; max-width: 100%; max-height: 100%; }
+        .label.portrait .text { flex: 0 0 auto; width: 100%; text-align: center; }
+        .label.portrait .bars { flex: 0 0 22%; width: 100%; }
         .invalid { flex: 1; display: flex; align-items: center; justify-content: center; border: 1px dashed #c00; color: #c00; font-size: .9em; text-align: center; }
 
         @if ($preview)
@@ -74,6 +84,7 @@
             .page { box-shadow: none; break-after: page; page-break-after: always; }
             .page:last-child { break-after: auto; page-break-after: auto; }
             .page.sheet .label { outline: 0; }
+            .page.sheet.cut .label { outline: {{ $mm(0.25) }} dashed #9a9a9a; }
         }
     </style>
 </head>
@@ -85,8 +96,10 @@
                 <span class="muted">· {{ number_format($count, 0, ',', '.') }} label · {{ $size['label'] }} · {{ $pages->count() }} halaman</span>
             </div>
             <div class="muted">
-                @if ($sheet)
-                    Kertas A4, margin <em>None</em>, skala 100% (<em>Actual size</em>).
+                @if ($sheet && ! empty($sheet['cut']))
+                    Kertas {{ $paper }} ({{ $sheet['width'] }} × {{ $sheet['height'] }} mm), margin <em>None</em>, skala 100%. Gunting mengikuti garis putus-putus.
+                @elseif ($sheet)
+                    Kertas {{ $paper }}, margin <em>None</em>, skala 100% (<em>Actual size</em>).
                 @else
                     Kertas {{ $size['width'] }} × {{ $size['height'] }} mm di driver printer, margin <em>None</em>, skala 100%.
                 @endif
@@ -116,7 +129,7 @@
     @else
         <div class="pages">
             @foreach ($pages as $page)
-                <div class="page {{ $sheet ? 'sheet' : 'thermal' }}">
+                <div @class(['page', 'sheet' => $sheet, 'thermal' => ! $sheet, 'cut' => ! empty($sheet['cut'])])>
                     @foreach ($page as $label)
                         @include('labels._label')
                     @endforeach
