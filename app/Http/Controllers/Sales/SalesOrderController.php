@@ -10,7 +10,6 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
 use App\Models\SavedFilter;
 use App\Models\Warehouse;
-use App\Models\WarehouseLocation;
 use App\Rules\AccessibleRecord;
 use App\Services\AlertService;
 use App\Services\FulfillmentScan;
@@ -20,6 +19,8 @@ use App\Services\SalesOrderService;
 use App\Services\WarehouseSupply;
 use App\Support\Activity;
 use App\Support\Barcodes;
+use App\Support\PickPath;
+use App\Support\PickWave;
 use App\Support\ShopeeIncome;
 use App\Support\XlsxCell;
 use App\Support\XlsxExport;
@@ -144,6 +145,7 @@ class SalesOrderController extends Controller
                 'label' => $order->hasShippingLabel(),
                 'reprint' => $order->hasShippingLabel() && $order->isLabelPrinted(),
                 'pick' => $order->canBulkPick(),
+                'picklist' => $order->hasStatus(...SalesOrder::RESERVING),
                 'qc' => $order->needsQcSkipCheck(),
             ]]),
             'warehouses' => Warehouse::orderBy('code')->get(),
@@ -392,20 +394,58 @@ class SalesOrderController extends Controller
 
         $order->load(['warehouse', 'courier', 'items.variant.product.unit', 'items.picks.location', 'items.bundleLine.bundle']);
         $suggestion = $order->hasStatus('confirmed') ? $service->suggestPicks($order) : null;
-        $codes = $suggestion
-            ? WarehouseLocation::whereIn('id', collect($suggestion)->flatten(1)->pluck('warehouse_location_id')->filter())->pluck('code', 'id')
-            : collect();
+        $locationIds = $suggestion
+            ? collect($suggestion)->flatten(1)->pluck('warehouse_location_id')
+            : $order->items->flatMap(fn ($item) => $item->picks->pluck('warehouse_location_id'));
+        $paths = PickPath::for($locationIds);
 
-        // Satu baris per (barang, bin), diurutkan per kode bin supaya jalur ambil efisien.
-        $lines = $order->items->flatMap(function ($item) use ($suggestion, $codes) {
+        // Satu baris per (barang, bin), diurutkan sesuai jalur gudang (zona → rak → level → posisi).
+        $lines = $order->items->flatMap(function ($item) use ($suggestion, $paths) {
             $rows = $suggestion
-                ? collect($suggestion[$item->id])->map(fn ($row) => ['code' => $codes[$row['warehouse_location_id']] ?? null, 'qty' => $row['qty']])
-                : $item->picks->map(fn ($pick) => ['code' => $pick->location?->code, 'qty' => $pick->qty]);
+                ? collect($suggestion[$item->id])->map(fn ($row) => ['location_id' => $row['warehouse_location_id'], 'qty' => $row['qty']])
+                : $item->picks->map(fn ($pick) => ['location_id' => $pick->warehouse_location_id, 'qty' => $pick->qty]);
 
-            return $rows->map(fn ($row) => [...$row, 'item' => $item]);
-        })->sortBy(fn ($line) => ($line['code'] === null ? 'ZZZZ' : $line['code']).'|'.$line['item']->variant->sku)->values();
+            return $rows->map(fn ($row) => [
+                'location_id' => $row['location_id'],
+                'code' => $paths[$row['location_id']]['code'] ?? null,
+                'rack' => $paths[$row['location_id']]['rack_code'] ?? null,
+                'zone' => $paths[$row['location_id']]['zone_code'] ?? null,
+                'qty' => $row['qty'],
+                'item' => $item,
+            ]);
+        })->sortBy(fn ($line) => ($paths[$line['location_id']]['key'] ?? PickPath::NO_BIN).'|'.$line['item']->variant->sku)->values();
 
         return view('sales.orders.pick-list', ['order' => $order, 'lines' => $lines]);
+    }
+
+    /**
+     * Picking list gelombang: beberapa pesanan yang dicentang di daftar digabung jadi
+     * satu daftar ambil per rak (urut jalur gudang) dengan total qty per SKU per bin
+     * dan rincian pesanan mana saja. Pesanan Dikonfirmasi memakai usulan bin bersama,
+     * yang sudah diambil / dikemas memakai bin hasil picking-nya.
+     */
+    public function pickListBulk(Request $request, PickWave $wave): View
+    {
+        $data = $request->validate([
+            'orders' => ['required', 'array', 'max:100'],
+            'orders.*' => ['integer', 'distinct'],
+        ], ['orders.required' => 'Pilih pesanan yang akan dicetak picking list-nya.', 'orders.max' => 'Maksimal :max pesanan dalam satu gelombang.']);
+
+        // Scope gudang berlaku; pesanan yang belum / sudah lewat tahap ambil barang dilewati.
+        $orders = SalesOrder::with(['warehouse', 'courier'])->whereKey($data['orders'])->get();
+        $skipped = $orders->reject(fn (SalesOrder $order) => $order->hasStatus(...SalesOrder::RESERVING))->values();
+        $orders = $orders->filter(fn (SalesOrder $order) => $order->hasStatus(...SalesOrder::RESERVING))->sortBy('number')->values();
+        abort_if($orders->isEmpty(), 404, 'Tidak ada pesanan Dikonfirmasi / Sedang Diambil / Dikemas yang dipilih.');
+
+        $lines = $wave->lines($orders);
+
+        return view('sales.orders.pick-list-wave', [
+            'orders' => $orders,
+            'skipped' => $skipped,
+            'warehouses' => $orders->pluck('warehouse')->unique('id')->values(),
+            'groups' => $wave->grouped($lines),
+            'totalQty' => $lines->sum('qty'),
+        ]);
     }
 
     public function ship(Request $request, SalesOrder $order, SalesOrderService $service, FulfillmentScan $scan): RedirectResponse

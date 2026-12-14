@@ -18,6 +18,7 @@ class WarehouseRack extends Model
         'code',
         'name',
         'levels',
+        'sort_order',
         'is_active',
         'description',
     ];
@@ -26,6 +27,7 @@ class WarehouseRack extends Model
     {
         return [
             'levels' => 'integer',
+            'sort_order' => 'integer',
             'is_active' => 'boolean',
         ];
     }

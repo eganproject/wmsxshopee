@@ -238,14 +238,15 @@ class LocationController extends Controller
             'code' => ['required', 'string', 'alpha_dash', 'max:20', Rule::unique('warehouse_zones')->where('warehouse_id', $warehouseId)->ignore($zone)],
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', Rule::in(array_keys(WarehouseZone::TYPES))],
+            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'moving_area' => ['nullable', Rule::in(array_keys(WarehouseZone::MOVING_AREAS))],
             'is_active' => ['nullable', 'boolean'],
             'description' => ['nullable', 'string', 'max:1000'],
         ], ['code.unique' => 'Kode zona sudah dipakai di gudang ini.'], [
-            'code' => 'kode zona', 'name' => 'nama zona', 'type' => 'jenis zona', 'moving_area' => 'area pergerakan', 'description' => 'keterangan',
+            'code' => 'kode zona', 'name' => 'nama zona', 'type' => 'jenis zona', 'sort_order' => 'urutan jalur', 'moving_area' => 'area pergerakan', 'description' => 'keterangan',
         ]);
 
-        return [...$data, 'is_active' => $data['is_active'] ?? true, 'moving_area' => $data['moving_area'] ?? null, 'description' => $data['description'] ?? null];
+        return [...$data, 'is_active' => $data['is_active'] ?? true, 'moving_area' => $data['moving_area'] ?? null, 'sort_order' => $data['sort_order'] ?? null, 'description' => $data['description'] ?? null];
     }
 
     /** @return array{rack: array<string, mixed>, positions: int} */
@@ -258,16 +259,17 @@ class LocationController extends Controller
             'code' => ['required', 'string', 'alpha_dash', 'max:20', Rule::unique('warehouse_racks')->whereIn('warehouse_zone_id', $zoneIds)->ignore($rack)],
             'name' => ['nullable', 'string', 'max:255'],
             'levels' => ['required', 'integer', 'min:1', 'max:50'],
+            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'is_active' => ['nullable', 'boolean'],
             'description' => ['nullable', 'string', 'max:1000'],
             'positions' => ['nullable', 'integer', 'min:1', 'max:100'],
         ], ['code.unique' => 'Kode rak sudah dipakai di gudang ini.'], [
-            'code' => 'kode rak', 'name' => 'nama rak', 'levels' => 'jumlah level', 'description' => 'keterangan', 'positions' => 'jumlah bin per level',
+            'code' => 'kode rak', 'name' => 'nama rak', 'levels' => 'jumlah level', 'sort_order' => 'urutan jalur', 'description' => 'keterangan', 'positions' => 'jumlah bin per level',
         ]);
 
         return [
             'rack' => [
-                'code' => $data['code'], 'name' => $data['name'] ?? null, 'levels' => (int) $data['levels'],
+                'code' => $data['code'], 'name' => $data['name'] ?? null, 'levels' => (int) $data['levels'], 'sort_order' => $data['sort_order'] ?? null,
                 'is_active' => $data['is_active'] ?? true, 'description' => $data['description'] ?? null,
             ],
             'positions' => (int) ($data['positions'] ?? 0),

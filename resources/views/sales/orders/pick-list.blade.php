@@ -84,7 +84,12 @@
             <tbody>
                 @foreach ($lines as $line)
                     <tr>
-                        <td class="bin mono">{{ $line['code'] ?? 'Tanpa bin' }}</td>
+                        <td class="bin mono">
+                            {{ $line['code'] ?? 'Tanpa bin' }}
+                            @if ($line['rack'])
+                                <div class="muted" style="font-size: 11px; font-weight: 400;">{{ $line['zone'] ? 'Zona '.$line['zone'].' · ' : '' }}Rak {{ $line['rack'] }}</div>
+                            @endif
+                        </td>
                         <td class="mono">{{ $line['item']->variant->sku }}</td>
                         <td>
                             {{ $line['item']->variant->product->name }}{{ $line['item']->variant->name ? ' / '.$line['item']->variant->name : '' }}

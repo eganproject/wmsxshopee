@@ -1261,6 +1261,320 @@ Alpine.data('locationsApp', (config) => ({
 
 /* ---------- QC Kemas: resi dulu, lalu SKU ---------- */
 
+/*
+ * Ambil Barang: pilih pesanan Dikonfirmasi (satu atau gelombang), baris ambil urut
+ * jalur gudang (zona → rak → level → posisi). Scan bin lalu scan barang opsional;
+ * scan bin lain yang berstok mengganti bin baris itu, supaya stok per bin tetap benar.
+ */
+Alpine.data('pickApp', (config) => ({
+    step: 'queue',
+    code: '',
+    queue: [],
+    selected: [],
+    orders: [],
+    lines: [],
+    bins: {},
+    picked: {},
+    currentBin: null,
+    alert: null,
+    results: [],
+    loadingQueue: false,
+    loadingLines: false,
+    busy: false,
+    camera: false,
+    maxWave: config.maxWave || 30,
+
+    async init() {
+        useScan((code) => (this.step === 'queue' ? this.findOrder(code) : this.onScan(code)), { hint: 'Scan resi atau no. pesanan' });
+        bridge.on('scanner', ({ open }) => (this.camera = open));
+        window.addEventListener('pagehide', () => this.closeCamera());
+        this.refreshQueue();
+    },
+
+    async refreshQueue() {
+        if (!navigator.onLine) {
+            this.alert = { kind: 'warn', title: 'Sedang offline', text: 'Ambil Barang butuh koneksi untuk mengecek stok bin.' };
+            return;
+        }
+        this.loadingQueue = true;
+        try {
+            const data = await getJson(config.queue);
+            this.queue = data.orders;
+            this.selected = this.selected.filter((id) => this.queue.some((o) => o.id === id && !o.blocked));
+            this.alert = null;
+        } catch (e) {
+            this.alert = { kind: 'bad', title: 'Antrean tidak bisa dimuat', text: e.message };
+        } finally {
+            this.loadingQueue = false;
+        }
+    },
+
+    isSelected(id) {
+        return this.selected.includes(id);
+    },
+
+    toggle(order) {
+        if (order.blocked) {
+            bridge.feedback('warn');
+            this.alert = { kind: 'warn', title: order.number, text: order.blocked + '.' };
+            return;
+        }
+        if (this.isSelected(order.id)) {
+            this.selected = this.selected.filter((id) => id !== order.id);
+        } else if (this.selected.length >= this.maxWave) {
+            toast(`Maksimal ${this.maxWave} pesanan dalam satu gelombang.`, 'warn');
+        } else {
+            this.selected.push(order.id);
+        }
+    },
+
+    selectAll() {
+        this.selected = this.selected.length ? [] : this.queue.filter((o) => !o.blocked).slice(0, this.maxWave).map((o) => o.id);
+    },
+
+    /** Scan resi / no. pesanan di langkah 1: pilih pesanan itu (dan langsung mulai bila belum ada pilihan lain). */
+    findOrder(raw) {
+        const code = String(raw || this.code).trim();
+        if (!code) return;
+        this.code = '';
+        const key = norm(code);
+        const order = this.queue.find((o) => [o.tracking, o.number, o.external].some((v) => v && norm(v) === key));
+        if (!order) {
+            bridge.feedback('error');
+            this.alert = { kind: 'bad', title: 'Tidak ada di antrean', text: `"${code}" bukan pesanan Dikonfirmasi di gudang ini. Muat ulang bila pesanannya baru.` };
+            return;
+        }
+        if (order.blocked) return this.toggle(order);
+        bridge.feedback('ok');
+        this.alert = null;
+        if (!this.selected.length) {
+            this.selected = [order.id];
+            this.start();
+        } else if (!this.isSelected(order.id)) {
+            this.toggle(order);
+        }
+    },
+
+    async start() {
+        if (!this.selected.length || this.loadingLines) return;
+        this.loadingLines = true;
+        try {
+            const query = this.selected.map((id) => `orders[]=${id}`).join('&');
+            const data = await getJson(`${config.lines}?${query}`);
+            this.orders = data.orders;
+            this.bins = data.bins || {};
+            this.lines = data.lines.map((l) => ({ ...l, changed: false }));
+            this.picked = {};
+            this.currentBin = null;
+            this.alert = null;
+            this.results = [];
+            this.step = 'lines';
+            scanOptions = { mode: 'top', continuous: true, hint: 'Scan bin, lalu scan barang' };
+        } catch (e) {
+            bridge.feedback('error');
+            this.alert = { kind: 'bad', title: 'Belum bisa diambil', text: e.message };
+        } finally {
+            this.loadingLines = false;
+        }
+    },
+
+    /* ---------- Langkah 2 ---------- */
+
+    get groups() {
+        const groups = [];
+        this.lines.forEach((l) => {
+            const key = l.rack_code ? `${l.zone_code || ''}|${l.rack_code}` : '~';
+            let group = groups.find((g) => g.key === key);
+            if (!group) {
+                group = {
+                    key,
+                    title: l.rack_code ? `${l.zone_code ? 'Zona ' + l.zone_code + ' · ' : ''}Rak ${l.rack_code}` : 'Tanpa bin',
+                    sub: l.rack_code ? (l.rack_name || l.zone_name || '') : 'stok belum ditaruh di bin',
+                    lines: [],
+                };
+                groups.push(group);
+            }
+            group.lines.push(l);
+        });
+        return groups;
+    },
+
+    isDone(line) {
+        return (this.picked[line.key] || 0) >= line.qty;
+    },
+
+    get doneCount() {
+        return this.lines.filter((l) => this.isDone(l)).length;
+    },
+
+    get complete() {
+        return this.lines.length > 0 && this.doneCount === this.lines.length;
+    },
+
+    get percent() {
+        return this.lines.length ? Math.round((this.doneCount / this.lines.length) * 100) : 0;
+    },
+
+    get nextLine() {
+        return this.lines.find((l) => !this.isDone(l)) || null;
+    },
+
+    isNext(line) {
+        return this.nextLine?.key === line.key;
+    },
+
+    toggleLine(line) {
+        this.picked[line.key] = this.isDone(line) ? 0 : line.qty;
+        bridge.feedback(this.isDone(line) ? 'ok' : 'warn');
+        this.alert = null;
+    },
+
+    openCamera() {
+        if (this.camera) return this.closeCamera();
+        openScanner({ mode: 'top', continuous: true, hint: 'Scan bin, lalu scan barang' });
+        if (bridge.isApp) this.camera = true;
+    },
+
+    closeCamera() {
+        if (this.camera) bridge.closeScanner();
+        this.camera = false;
+    },
+
+    binHint() {
+        const pending = this.lines.filter((l) => !this.isDone(l) && l.location_id === this.currentBin?.id);
+        return pending.length ? `${pending.length} baris diambil dari bin ini. Scan barangnya.` : 'Tidak ada baris usulan di bin ini. Scan barang untuk mengganti bin barisnya.';
+    },
+
+    /** Kode bin dikenal dari baris ambil atau bin lain yang berstok. */
+    binFor(key) {
+        const line = this.lines.find((l) => l.code && norm(l.code) === key);
+        if (line) return { id: line.location_id, code: line.code };
+        for (const list of Object.values(this.bins)) {
+            const bin = list.find((b) => norm(b.code) === key);
+            if (bin) return { id: bin.id, code: bin.code };
+        }
+        return null;
+    },
+
+    linesFor(key) {
+        return this.lines.filter((l) => norm(l.sku) === key || (l.barcode && norm(l.barcode) === key) || (l.aliases || []).some((a) => norm(a) === key));
+    },
+
+    /** Qty baris lain (varian sama) yang sudah ditetapkan ke bin ini dalam gelombang ini. */
+    assigned(variantId, binId, except) {
+        return this.lines.filter((l) => l.variant_id === variantId && l.location_id === binId && l.key !== except).reduce((s, l) => s + l.qty, 0);
+    },
+
+    onScan(raw) {
+        const code = String(raw || this.code).trim();
+        if (!code) return;
+        this.code = '';
+        const key = norm(code);
+
+        const bin = this.binFor(key);
+        if (bin) {
+            this.currentBin = bin;
+            this.alert = null;
+            bridge.feedback('ok');
+            return;
+        }
+
+        const matches = this.linesFor(key);
+        if (!matches.length) {
+            return this.reject('Kode tidak dikenal', code, 'Bukan bin dan bukan barang di daftar ambil ini.');
+        }
+        const pending = matches.filter((l) => !this.isDone(l));
+        if (!pending.length) {
+            return this.reject('Sudah lengkap', code, `Semua ${matches[0].sku} di daftar ini sudah ditandai diambil.`);
+        }
+
+        let line = this.currentBin ? pending.find((l) => l.location_id === this.currentBin.id) : pending[0];
+
+        if (!line && this.currentBin) {
+            // Barang discan dari bin yang bukan usulan: ganti bin baris itu bila stoknya ada di sana.
+            line = pending[0];
+            const option = (this.bins[line.variant_id] || []).find((b) => b.id === this.currentBin.id);
+            if (!option) {
+                return this.reject('Stok tidak tercatat di bin ini', code, `${line.sku} tidak punya stok di ${this.currentBin.code}. Ambil dari ${line.code || 'bin usulan'} atau cek stoknya dulu.`);
+            }
+            if (this.assigned(line.variant_id, option.id, line.key) + line.qty > option.free) {
+                return this.reject('Stok bin tidak cukup', code, `${this.currentBin.code} hanya punya ${option.free} ${line.sku} yang bebas.`);
+            }
+            line.location_id = option.id;
+            line.code = option.code;
+            line.active = option.active;
+            line.changed = true;
+            toast(`Bin ${line.sku} diganti ke ${option.code}.`, 'info');
+        }
+
+        this.picked[line.key] = Math.min(line.qty, (this.picked[line.key] || 0) + 1);
+        this.alert = null;
+        bridge.feedback('ok');
+    },
+
+    reject(title, code, text) {
+        bridge.feedback('error');
+        this.alert = { kind: 'bad', title, text: `${code}: ${text}` };
+    },
+
+    /* ---------- Selesai ---------- */
+
+    picksFor(order) {
+        const rows = {};
+        this.lines.filter((l) => l.order_id === order.id).forEach((l) => {
+            const k = `${l.item_id}:${l.location_id || 0}`;
+            rows[k] ||= { item_id: l.item_id, warehouse_location_id: l.location_id, qty: 0 };
+            rows[k].qty += l.qty;
+        });
+        return Object.values(rows);
+    },
+
+    async finish() {
+        if (this.busy || !this.lines.length) return;
+        if (!this.complete && !window.confirm(`${this.lines.length - this.doneCount} baris belum ditandai. Anggap sudah diambil dari bin usulan dan selesaikan?`)) return;
+        this.busy = true;
+        this.closeCamera();
+        const results = [];
+        for (const order of this.orders) {
+            try {
+                const data = await postJson(order.store_url, { picks: this.picksFor(order), scanned_bins: this.lines.filter((l) => l.changed).length });
+                results.push({ order, ok: true, message: data.message });
+            } catch (e) {
+                results.push({ order, ok: false, message: e.message });
+            }
+        }
+        this.busy = false;
+        this.results = results;
+        this.step = 'done';
+        bridge.feedback(results.every((r) => r.ok) ? 'ok' : 'warn');
+    },
+
+    retryFailed() {
+        const failed = this.results.filter((r) => !r.ok).map((r) => r.order.id);
+        this.orders = this.orders.filter((o) => failed.includes(o.id));
+        this.lines = this.lines.filter((l) => failed.includes(l.order_id));
+        this.step = 'lines';
+    },
+
+    cancel() {
+        if (this.doneCount && !window.confirm('Batalkan? Tanda ambil di layar ini hilang, stok tidak berubah.')) return;
+        this.closeCamera();
+        this.reset();
+    },
+
+    reset() {
+        this.step = 'queue';
+        this.orders = [];
+        this.lines = [];
+        this.picked = {};
+        this.currentBin = null;
+        this.alert = null;
+        this.selected = [];
+        scanOptions = { hint: 'Scan resi atau no. pesanan' };
+        this.refreshQueue();
+    },
+}));
+
 Alpine.data('qcApp', () => ({
     step: 'find',
     code: '',

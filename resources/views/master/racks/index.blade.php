@@ -57,6 +57,7 @@
                         <th class="h-8 px-4 py-0 font-normal">Gudang / Zona</th>
                         <th class="h-8 px-4 py-0 font-normal text-center"><span class="whitespace-nowrap">Level <x-hint text="Jumlah tingkat rak dari bawah ke atas." /></span></th>
                         <th class="h-8 px-4 py-0 font-normal text-center">Lokasi <span class="whitespace-nowrap">Bin <x-hint text="Jumlah lokasi bin (tempat simpan) yang sudah dibuat di rak ini." /></span></th>
+                        <th class="h-8 px-4 py-0 font-normal text-center"><span class="whitespace-nowrap">Jalur <x-hint text="Nomor urut rak di jalur jalan picker di dalam zonanya. Picking list diurutkan zona → rak → level → posisi memakai nomor ini; kosong = urut kode." /></span></th>
                         <th class="h-8 px-4 py-0 font-normal"><span class="whitespace-nowrap">Status <x-hint text="Data nonaktif tidak bisa dipilih di transaksi baru, tapi riwayatnya tetap tersimpan." /></span></th>
                         <th class="h-8 px-4 py-0 font-normal text-right">Aksi</th>
                     </tr>
@@ -78,6 +79,7 @@
                             <td class="px-4 py-2.5 text-center">
                                 <a href="{{ route('master.locations.index', ['rack' => $rack->id]) }}" class="font-medium text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900">{{ $rack->locations_count }}</a>
                             </td>
+                            <td class="px-4 py-2.5 text-center tabular-nums text-slate-700">{{ $rack->sort_order ?? '—' }}</td>
                             <td class="px-4 py-2.5"><x-status-badge :active="$rack->is_active" /></td>
                             <td class="px-4 py-2.5">
                                 <div class="flex items-center justify-end gap-1">
@@ -115,7 +117,7 @@
                             </td>
                         </tr>
                     @empty
-                        <x-empty-state colspan="6" icon="heroicon-o-view-columns" title="Belum ada rak" description="Tambahkan rak dan buat lokasi bin-nya sekaligus." :ignore="['zone']" :reset-url="route('master.racks.index', ['zone' => request('zone')])">
+                        <x-empty-state colspan="7" icon="heroicon-o-view-columns" title="Belum ada rak" description="Tambahkan rak dan buat lokasi bin-nya sekaligus." :ignore="['zone']" :reset-url="route('master.racks.index', ['zone' => request('zone')])">
                             @can('warehouses.create')
                                 <a href="{{ route('master.racks.create', ['zone' => request('zone')]) }}" class="btn-primary"><x-heroicon-o-plus class="size-5" /> Tambah Rak</a>
                             @endcan

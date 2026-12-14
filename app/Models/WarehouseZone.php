@@ -35,6 +35,7 @@ class WarehouseZone extends Model
         'code',
         'name',
         'type',
+        'sort_order',
         'moving_area',
         'is_active',
         'description',
@@ -43,6 +44,7 @@ class WarehouseZone extends Model
     protected function casts(): array
     {
         return [
+            'sort_order' => 'integer',
             'is_active' => 'boolean',
         ];
     }

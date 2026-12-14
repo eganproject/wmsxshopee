@@ -28,6 +28,7 @@ class HomeController extends Controller
         $count = fn ($query) => $id ? $query->where('warehouse_id', $id)->count() : 0;
 
         $stats = [
+            'confirmed' => $count(SalesOrder::where('status', 'confirmed')),
             'picking' => $count(SalesOrder::where('status', 'picking')),
             'packed' => $count(SalesOrder::where('status', 'packed')->where('delivery_type', 'courier')),
             'packed_today' => $count(SalesOrder::where('packed_at', '>=', today())),
@@ -102,6 +103,7 @@ class HomeController extends Controller
         $user = $request->user();
 
         return array_values(array_filter([
+            $user->can('sales.fulfill') ? ['route' => 'mobile.pick', 'label' => 'Ambil Barang', 'icon' => 'bag', 'tone' => 'amber', 'stat' => 'confirmed', 'hint' => ':n siap diambil'] : null,
             $user->can('sales.fulfill') ? ['route' => 'mobile.qc', 'label' => 'QC Kemas', 'icon' => 'pkgcheck', 'tone' => 'vio', 'stat' => 'picking', 'hint' => ':n antre'] : null,
             $user->can('sales.fulfill') ? ['route' => 'mobile.handover', 'label' => 'Serah Terima', 'icon' => 'truck', 'tone' => 'info', 'stat' => 'packed', 'hint' => ':n paket siap'] : null,
             $user->can('receipts.create') ? ['route' => 'mobile.receipts', 'label' => 'Penerimaan', 'icon' => 'inbox', 'tone' => 'ok', 'stat' => 'receipts_draft', 'hint' => ':n draft'] : null,

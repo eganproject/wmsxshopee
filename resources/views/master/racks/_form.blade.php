@@ -22,6 +22,8 @@
                      hint="Unik per gudang. Dipakai sebagai awalan kode lokasi bin." x-model="code" required />
             <x-input name="name" label="Nama Rak" :value="$rack->name" placeholder="opsional" />
             <x-input name="levels" type="number" tip="Jumlah tingkat rak dari bawah ke atas. Level menjadi angka kedua di kode lokasi bin." label="Jumlah Level (tingkat)" :value="$rack->levels" min="1" max="50" x-model.number="levels" required />
+            <x-input name="sort_order" type="number" label="Urutan Jalur" tip="Nomor urut rak di jalur jalan picker di dalam zonanya (1 = rak yang dilewati pertama). Picking list diurutkan zona → rak → level → posisi memakai nomor ini. Kosong = urut menurut kode rak." :value="$rack->sort_order" min="0" max="9999" placeholder="opsional"
+                     hint="Kosongkan bila urutan kode rak sudah sesuai jalur jalan." />
             <x-textarea name="description" label="Keterangan" :value="$rack->description" class="sm:col-span-2" />
         </div>
     </div>
