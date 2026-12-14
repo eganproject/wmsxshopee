@@ -3,34 +3,44 @@
     <div class="label"></div>
 @elseif ($isProduct)
     @php
+        // SKU adalah elemen terbesar & tertebal; nama produk/varian dan barcode/QR lebih kecil.
         $withQr = $label['qr'] !== null;
         $withBars = $symbol !== 'qr';
-        $showValue = $withBars && $label['barcode'];
+        $showSku = $flag('show_sku');
+        // Baris nilai di bawah barcode hanya bila berbeda dari SKU yang sudah tercetak besar.
+        $showValue = $withBars && $label['barcode'] && (! $showSku || $label['value'] !== $label['sku']);
     @endphp
-    <div @class(['label', 'portrait' => $portrait])>
-        <div @class(['row', 'top' => $withQr && $withBars, 'fill' => ! $withBars])>
+    <div @class(['label product', 'portrait' => $portrait, 'with-bars' => $withBars, 'with-qr' => $withQr])>
+        {{-- Kepala berlogo Optima, senada dengan label zona & rak A6. --}}
+        <div class="head">
+            <x-app-logo variant="horizontal" class="logo" />
+            <span class="kind">{{ $label['type'] === 'Paket' ? 'Paket' : 'Produk' }}</span>
+        </div>
+        @if ($showSku)
+            <div class="sku mono" data-fit>{{ $label['sku'] }}</div>
+        @endif
+        <div class="row fill">
             @if ($withQr)
                 <div class="qr">{!! $label['qr'] !!}</div>
             @endif
-            <div class="text">
+            <div @class(['text', 'center' => ! $withQr])>
                 @if ($flag('show_name'))
-                    <div @class(['title clamp', 'long' => $symbol === 'qr'])>{{ $label['title'] }}</div>
+                    <div @class(['title clamp', 'long' => ! $withBars])>{{ $label['title'] }}</div>
                 @endif
                 @if ($flag('show_variant') && $label['subtitle'])
                     <div class="sub clamp">{{ $label['subtitle'] }}</div>
                 @endif
-                @if ($flag('show_sku'))
-                    <div class="sku mono" data-fit>{{ $label['sku'] }}</div>
-                @endif
                 @if (! $withBars && $label['value'] !== $label['sku'])
-                    <div class="mono" data-fit>{{ $label['value'] }}</div>
+                    <div class="mono small" data-fit>{{ $label['value'] }}</div>
                 @endif
             </div>
         </div>
         @if ($withBars)
             @if ($label['barcode'])
                 <div class="bars">{!! $label['barcode'] !!}</div>
-                <div class="value mono" data-fit>{{ $label['value'] }}</div>
+                @if ($showValue)
+                    <div class="value mono" data-fit>{{ $label['value'] }}</div>
+                @endif
             @else
                 <div class="invalid">Barcode "{{ $label['value'] }}" tidak bisa dibuat</div>
             @endif

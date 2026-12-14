@@ -68,11 +68,18 @@ class LabelTest extends TestCase
         ])->assertOk();
 
         $html = $response->getContent();
-        $this->assertSame(6, substr_count($html, '<div class="label">'));
-        // Varian berbarcode memakai barcodenya, varian & paket tanpa barcode memakai SKU.
+        $this->assertSame(6, substr_count($html, '<div class="label product with-bars">'));
+        // SKU tercetak paling besar di tiap label, dengan kepala berlogo Optima.
+        $this->assertSame(3, substr_count($html, 'class="sku mono" data-fit>KAOS-HTM<'));
+        $this->assertSame(6, substr_count($html, '<div class="head">'));
+        $this->assertSame(4, substr_count($html, '<span class="kind">Produk</span>'));
+        $this->assertSame(2, substr_count($html, '<span class="kind">Paket</span>'));
+        // Varian berbarcode memakai barcodenya (ditulis di bawah barcode karena beda dari SKU);
+        // varian & paket tanpa barcode memakai SKU, dan nilainya tidak ditulis dua kali.
         $this->assertSame(3, substr_count($html, 'class="value mono" data-fit>8991234500011<'));
-        $this->assertSame(1, substr_count($html, 'class="value mono" data-fit>KAOS-PTH<'));
-        $this->assertSame(2, substr_count($html, 'class="value mono" data-fit>PKT-3<'));
+        $this->assertSame(0, substr_count($html, 'class="value mono" data-fit>KAOS-PTH<'));
+        $this->assertSame(0, substr_count($html, 'class="value mono" data-fit>PKT-3<'));
+        $this->assertSame(2, substr_count($html, Barcode::code128('PKT-3')));
         $response->assertSee('size: 50mm 30mm', false)->assertSee('6 label');
     }
 
