@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Inventory\AreaController;
 use App\Http\Controllers\Inventory\DamagedDocumentController;
 use App\Http\Controllers\Inventory\DamagedStockController;
 use App\Http\Controllers\Inventory\GoodsReceiptController;
@@ -43,8 +44,8 @@ use App\Http\Controllers\Mobile\AppController as MobileAppController;
 use App\Http\Controllers\Mobile\CatalogController as MobileCatalogController;
 use App\Http\Controllers\Mobile\HandoverController as MobileHandoverController;
 use App\Http\Controllers\Mobile\HomeController as MobileHomeController;
+use App\Http\Controllers\Mobile\LocationController as MobileLocationController;
 use App\Http\Controllers\Mobile\OpnameController as MobileOpnameController;
-use App\Http\Controllers\Mobile\TidyController as MobileTidyController;
 use App\Http\Controllers\Mobile\PrintController as MobilePrintController;
 use App\Http\Controllers\Mobile\QcController as MobileQcController;
 use App\Http\Controllers\Mobile\ReceiptController as MobileReceiptController;
@@ -52,10 +53,10 @@ use App\Http\Controllers\Mobile\ReleaseController as MobileReleaseController;
 use App\Http\Controllers\Mobile\ReportController as MobileReportController;
 use App\Http\Controllers\Mobile\ReturnController as MobileReturnController;
 use App\Http\Controllers\Mobile\ScanController as MobileScanController;
-use App\Http\Controllers\Mobile\LocationController as MobileLocationController;
 use App\Http\Controllers\Mobile\SkuLocationController as MobileSkuLocationController;
 use App\Http\Controllers\Mobile\StockCheckController as MobileStockCheckController;
 use App\Http\Controllers\Mobile\StockController as MobileStockController;
+use App\Http\Controllers\Mobile\TidyController as MobileTidyController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -283,7 +284,18 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
             Route::get('locations', [LabelController::class, 'locations'])->name('locations');
             Route::get('locations/lookup', [LabelController::class, 'locationLookup'])->name('locations.lookup');
             Route::match(['get', 'post'], 'locations/print', [LabelController::class, 'printLocations'])->name('locations.print');
+            // Label zona & rak ukuran A6 dengan QR menuju halaman isi zona/rak.
+            Route::get('areas', [LabelController::class, 'areas'])->name('areas');
+            Route::get('areas/lookup', [LabelController::class, 'areaLookup'])->name('areas.lookup');
+            Route::match(['get', 'post'], 'areas/print', [LabelController::class, 'printAreas'])->name('areas.print');
         });
+    });
+
+    // Isi zona & rak (tujuan QR label A6): barang, SKU, stok per bin, dan
+    // rekomendasi restock. areas.view = hak lihat stok atau lihat gudang.
+    Route::prefix('areas')->name('areas.')->middleware('can:areas.view')->group(function () {
+        Route::get('zones/{zone}', [AreaController::class, 'zone'])->name('zone');
+        Route::get('racks/{rack}', [AreaController::class, 'rack'])->name('rack');
     });
 
     // Laporan stok; tiap laporan bisa diekspor ke Excel lewat ?export=xlsx.

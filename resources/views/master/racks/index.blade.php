@@ -7,7 +7,10 @@
         <span class="font-medium text-slate-700">Rak</span>
     </x-slot:breadcrumb>
 
-    <x-page-header title="Rak Gudang" description="Rak di setiap zona beserta jumlah lokasi bin-nya." icon="heroicon-o-view-columns">
+    <x-page-header title="Rak Gudang" description="Rak di setiap zona beserta jumlah lokasi bin-nya. Klik kode rak untuk melihat isinya." icon="heroicon-o-view-columns">
+        <a href="{{ route('labels.areas', request()->only(['search', 'warehouse', 'zone']) + ['all' => 'racks']) }}" class="btn-secondary" title="Cetak label A6 berlogo dengan QR untuk semua rak hasil filter">
+            <x-heroicon-o-qr-code class="size-5" /> Cetak Label A6 ({{ number_format($racks->total(), 0, ',', '.') }})
+        </a>
         @can('warehouses.create')
             <a href="{{ route('master.locations.import') }}" class="btn-secondary">
                 <x-heroicon-o-arrow-up-tray class="size-5" /> Impor Excel / CSV
@@ -62,7 +65,7 @@
                     @forelse ($racks as $rack)
                         <tr class="hover:bg-slate-50/60">
                             <td class="px-4 py-2.5">
-                                <p class="font-mono font-medium text-slate-900">{{ $rack->code }}</p>
+                                <a href="{{ route('areas.rack', $rack) }}" class="font-mono font-medium text-slate-900 hover:underline">{{ $rack->code }}</a>
                                 @if ($rack->name)
                                     <p class="text-xs text-slate-500">{{ $rack->name }}</p>
                                 @endif
@@ -78,6 +81,12 @@
                             <td class="px-4 py-2.5"><x-status-badge :active="$rack->is_active" /></td>
                             <td class="px-4 py-2.5">
                                 <div class="flex items-center justify-end gap-1">
+                                    <a href="{{ route('areas.rack', $rack) }}" class="btn-icon" title="Lihat isi rak">
+                                        <x-heroicon-o-eye class="size-5" />
+                                    </a>
+                                    <a href="{{ route('labels.areas', ['racks' => [$rack->id]]) }}" class="btn-icon" title="Cetak label A6">
+                                        <x-heroicon-o-qr-code class="size-5" />
+                                    </a>
                                     @can('warehouses.create')
                                         <a href="{{ route('master.locations.create', ['rack' => $rack->id]) }}" class="btn-icon" title="Tambah lokasi di rak ini">
                                             <x-heroicon-o-plus-circle class="size-5" />

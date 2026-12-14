@@ -49,6 +49,8 @@ class AppServiceProvider extends ServiceProvider
         // Menu Marketplace terbuka bila user punya hak di salah satu platform.
         Gate::define('marketplace.view', fn (User $user) => $user->canAny(['shopee.view', 'tiktok.view']));
         Gate::define('marketplace.settings', fn (User $user) => $user->canAny(['shopee.settings', 'tiktok.settings']));
+        // Halaman isi zona/rak (tujuan QR label A6) boleh dibuka pemegang hak lihat stok atau lihat gudang.
+        Gate::define('areas.view', fn (User $user) => $user->canAny(['inventory.view', 'warehouses.view']));
 
         Carbon::setLocale(config('app.locale'));
 
