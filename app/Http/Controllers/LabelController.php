@@ -174,8 +174,9 @@ class LabelController extends Controller
             'qr' => $symbol !== 'barcode' ? Barcode::qr($label['value']) : null,
         ]);
 
-        // Lembar A4: label pertama bisa digeser untuk memakai sisa stiker di lembar bekas.
-        $offset = isset($size['sheet']) && ! $preview ? min((int) ($options['offset'] ?? 0), $size['sheet']['columns'] * $size['sheet']['rows'] - 1) : 0;
+        // Lembar stiker A4: label pertama bisa digeser untuk memakai sisa stiker di lembar
+        // bekas. Lembar yang digunting (A6) tidak punya sisa stiker, jadi tanpa geser.
+        $offset = isset($size['sheet']) && empty($size['sheet']['cut']) && ! $preview ? min((int) ($options['offset'] ?? 0), $size['sheet']['columns'] * $size['sheet']['rows'] - 1) : 0;
         $cells = collect(array_fill(0, $offset, null))->merge($labels);
 
         return view('labels.print', [
