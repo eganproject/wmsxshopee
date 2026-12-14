@@ -9,6 +9,7 @@ use App\Models\WarehouseLocation;
 use App\Models\WarehouseRack;
 use App\Models\WarehouseZone;
 use App\Support\Barcode;
+use App\Support\ScanCode;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -146,12 +147,15 @@ class LabelController extends Controller
     {
         $options = $request->validate($this->optionRules() + [
             'show_path' => ['boolean'],
+            'qr_link' => ['boolean'],
         ]);
 
         $quantities = $this->quantities($request);
         $items = $this->locationItems(WarehouseLocation::whereIn('id', $this->idsOfType($quantities, 'l')));
 
-        $labels = $this->expand($items, $quantities, fn (array $item) => [...$item, 'value' => $item['code']]);
+        // QR berisi tautan halaman bin (stok & mutasi) kecuali dimatikan; barcode tetap kode bin.
+        $link = (bool) ($options['qr_link'] ?? true);
+        $labels = $this->expand($items, $quantities, fn (array $item) => [...$item, 'value' => $item['code'], 'qr_value' => $link ? ScanCode::binUrl($item['code']) : $item['code']]);
 
         return $this->sheet('locations', $labels, $options, $request);
     }
@@ -323,7 +327,7 @@ class LabelController extends Controller
         $labels = $labels->map(fn (array $label) => [
             ...$label,
             'barcode' => $symbol !== 'qr' ? Barcode::code128($label['value']) : null,
-            'qr' => $symbol !== 'barcode' ? Barcode::qr($label['value']) : null,
+            'qr' => $symbol !== 'barcode' ? Barcode::qr($label['qr_value'] ?? $label['value']) : null,
         ]);
 
         // Lembar stiker A4: label pertama bisa digeser untuk memakai sisa stiker di lembar

@@ -43,7 +43,7 @@
                 @foreach ($bins as $bin)
                     <div class="bg-white p-3 {{ $bin['qty'] ? '' : 'bg-slate-50/70' }}">
                         <div class="flex items-center justify-between gap-2">
-                            <p class="font-mono text-sm font-semibold text-slate-900">{{ $bin['code'] }}
+                            <p class="font-mono text-sm font-semibold text-slate-900"><a href="{{ route('areas.bin', ['code' => $bin['code'], 'w' => $zone->warehouse_id]) }}" class="hover:underline">{{ $bin['code'] }}</a>
                                 @unless ($bin['active'])<span class="ml-1 rounded-full bg-slate-100 px-2 py-0.5 font-sans text-[11px] font-normal text-slate-500">Nonaktif</span>@endunless
                             </p>
                             <p class="text-xs text-slate-500">

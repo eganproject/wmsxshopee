@@ -8,6 +8,7 @@ use App\Models\WarehouseLocation;
 use App\Models\WarehouseRack;
 use App\Models\WarehouseZone;
 use App\Support\RackBins;
+use App\Support\ScanCode;
 use App\Support\WarehouseTidy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -94,7 +95,7 @@ class LocationController extends Controller
     public function find(Request $request): JsonResponse
     {
         $warehouseId = $this->mobileWarehouseId($request);
-        $code = strtoupper(trim((string) $request->validate(['code' => ['required', 'string', 'max:100']], [], ['code' => 'kode'])['code']));
+        $code = strtoupper(ScanCode::normalize($request->validate(['code' => ['required', 'string', 'max:100']], [], ['code' => 'kode'])['code']));
 
         $bin = WarehouseLocation::query()->with('rack.zone')->where('warehouse_id', $warehouseId)->where('code', $code)->first();
         if ($bin) {

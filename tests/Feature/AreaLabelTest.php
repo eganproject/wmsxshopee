@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Stock;
+use App\Models\StockLedger;
+use App\Models\StockMovement;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -13,6 +15,8 @@ use App\Models\WarehouseVariantLocation;
 use App\Models\WarehouseVariantSetting;
 use App\Models\WarehouseZone;
 use App\Support\Barcode;
+use App\Support\Barcodes;
+use App\Support\ScanCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
@@ -199,5 +203,83 @@ class AreaLabelTest extends TestCase
         $this->get(route('labels.areas'))->assertForbidden();
         $user->givePermissionTo(Permission::findOrCreate('warehouses.view'));
         $this->get(route('labels.areas'))->assertOk();
+    }
+
+    public function test_bin_page_shows_stock_and_movement_history_and_needs_login(): void
+    {
+        $bin1 = $this->rack->locations()->where('code', 'A01-01-01')->first();
+        $bin2 = $this->rack->locations()->where('code', 'A01-02-01')->first();
+
+        $movement = StockMovement::create(['number' => 'TRF-001', 'type' => 'transfer', 'warehouse_id' => $this->warehouse->id, 'movement_date' => now()->subDays(2), 'reference' => 'Rapikan Gudang', 'created_by' => 1]);
+        $item = $movement->items()->create(['product_variant_id' => $this->hitam->id, 'from_location_id' => $bin2->id, 'to_location_id' => $bin1->id, 'qty' => 3]);
+        StockLedger::create(['stock_movement_id' => $movement->id, 'stock_movement_item_id' => $item->id, 'product_variant_id' => $this->hitam->id, 'warehouse_id' => $this->warehouse->id, 'warehouse_location_id' => $bin2->id, 'type' => 'transfer', 'qty_in' => 0, 'qty_out' => 3, 'movement_date' => now()->subDays(2)]);
+        StockLedger::create(['stock_movement_id' => $movement->id, 'stock_movement_item_id' => $item->id, 'product_variant_id' => $this->hitam->id, 'warehouse_id' => $this->warehouse->id, 'warehouse_location_id' => $bin1->id, 'type' => 'transfer', 'qty_in' => 3, 'qty_out' => 0, 'movement_date' => now()->subDays(2)]);
+
+        $url = ScanCode::binUrl('A01-01-01');
+        $this->assertSame(route('areas.bin', ['code' => 'A01-01-01']), $url);
+
+        $this->get($url)->assertRedirect(route('login'));
+        $this->assertSame($url, session('url.intended'));
+
+        $this->actingAs($this->superadmin());
+        $response = $this->get($url)->assertOk();
+        $response->assertSeeText('Bin A01-01-01');
+        $response->assertSeeText('KAOS-HTM');
+        $response->assertSeeText('Riwayat mutasi bin');
+        $response->assertSeeText('TRF-001');
+        $response->assertSeeText('dari A01-02-01');
+        $response->assertSeeText('Rapikan Gudang');
+        $response->assertSee(route('areas.rack', $this->rack), false);
+
+        $this->get(ScanCode::binUrl('TIDAK-ADA'))->assertNotFound();
+    }
+
+    public function test_bin_page_asks_for_the_warehouse_when_the_code_exists_in_several(): void
+    {
+        $bandung = Warehouse::create(['code' => 'BDG01', 'name' => 'Gudang Bandung', 'is_active' => true]);
+        $zone = $bandung->zones()->create(['code' => 'A', 'name' => 'Zona A', 'type' => 'storage', 'is_active' => true]);
+        $rack = $zone->racks()->create(['code' => 'A01', 'levels' => 1, 'is_active' => true]);
+        $rack->locations()->create(['warehouse_id' => $bandung->id, 'code' => 'A01-01-01', 'type' => 'bin', 'is_active' => true]);
+
+        $this->actingAs($this->superadmin());
+
+        $this->get(route('areas.bin', ['code' => 'A01-01-01']))->assertOk()
+            ->assertSeeText('Pilih gudangnya')
+            ->assertSee(route('areas.bin', ['code' => 'A01-01-01', 'w' => $bandung->id]), false);
+        $this->get(route('areas.bin', ['code' => 'A01-01-01', 'w' => $this->warehouse->id]))->assertOk()->assertSeeText('Gudang JKT01');
+    }
+
+    public function test_scanned_bin_link_is_read_as_the_bin_code_everywhere(): void
+    {
+        $this->assertSame('A01-01-01', ScanCode::normalize(ScanCode::binUrl('A01-01-01')));
+        $this->assertSame('A01-01-01', ScanCode::normalize('https://optisync.tech/b/A01-01-01?w=2'));
+        $this->assertSame('A 01', ScanCode::normalize('https://optisync.tech/b/A%2001'));
+        $this->assertSame('A01-01-01', ScanCode::normalize('  A01-01-01 '));
+        $this->assertSame('https://optisync.tech/areas/zones/1', ScanCode::normalize('https://optisync.tech/areas/zones/1'));
+
+        $this->actingAs($this->superadmin());
+        $link = ScanCode::binUrl('A01-01-01');
+
+        // Scan umum di aplikasi Android membuka halaman bin yang sama seperti scan kodenya.
+        $this->get('/m/scan?code='.urlencode($link))->assertOk()->assertSee('A01-01-01')->assertSee('KAOS-HTM');
+        $this->getJson('/m/locations/find?code='.urlencode($link))->assertOk()->assertJsonPath('type', 'bin');
+        $this->getJson('/m/sku-location/find?code='.urlencode($link))->assertOk()->assertJsonPath('type', 'location');
+        $this->assertTrue(Barcodes::isKnown($link));
+    }
+
+    public function test_bin_label_qr_holds_the_bin_link_unless_turned_off(): void
+    {
+        $this->actingAs($this->superadmin());
+        $bin = $this->rack->locations()->where('code', 'A01-01-01')->first();
+
+        $this->post(route('labels.locations.print'), ['size' => 'a6-6', 'symbol' => 'qr', 'show_path' => 1, 'qty' => ["l-{$bin->id}" => 1]])
+            ->assertOk()
+            ->assertSee(Barcode::qr(ScanCode::binUrl('A01-01-01')), false)
+            ->assertSeeText('A01-01-01');
+
+        $this->post(route('labels.locations.print'), ['size' => 'a6-6', 'symbol' => 'both', 'show_path' => 1, 'qr_link' => 0, 'qty' => ["l-{$bin->id}" => 1]])
+            ->assertOk()
+            ->assertSee(Barcode::qr('A01-01-01'), false)
+            ->assertSee(Barcode::code128('A01-01-01'), false);
     }
 }

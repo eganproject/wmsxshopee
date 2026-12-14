@@ -297,6 +297,10 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('zones/{zone}', [AreaController::class, 'zone'])->name('zone');
         Route::get('racks/{rack}', [AreaController::class, 'rack'])->name('rack');
     });
+    // Halaman bin (tujuan QR label bin): stok di bin itu + riwayat mutasinya. Pakai
+    // kode (bukan id) dan path pendek supaya QR renggang dan scanner bisa mengembalikan
+    // tautan jadi kode bin (App\Support\ScanCode).
+    Route::get('b/{code}', [AreaController::class, 'bin'])->middleware('can:areas.view')->where('code', '[^/]+')->name('areas.bin');
 
     // Laporan stok; tiap laporan bisa diekspor ke Excel lewat ?export=xlsx.
     Route::prefix('reports')->name('reports.')->middleware('can:reports.view')->group(function () {

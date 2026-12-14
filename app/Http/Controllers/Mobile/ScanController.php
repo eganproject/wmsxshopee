@@ -9,6 +9,7 @@ use App\Models\SalesOrder;
 use App\Models\Stock;
 use App\Models\WarehouseLocation;
 use App\Support\Barcodes;
+use App\Support\ScanCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -24,7 +25,7 @@ class ScanController extends Controller
 
     public function __invoke(Request $request): View|RedirectResponse
     {
-        $code = trim((string) $request->query('code'));
+        $code = ScanCode::normalize($request->query('code'));
         if ($code === '') {
             return redirect()->route('mobile.home');
         }

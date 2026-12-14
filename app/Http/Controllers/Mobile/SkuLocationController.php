@@ -8,6 +8,7 @@ use App\Models\Stock;
 use App\Models\WarehouseLocation;
 use App\Services\FixedBins;
 use App\Support\Barcodes;
+use App\Support\ScanCode;
 use App\Support\WarehouseTidy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,7 +42,7 @@ class SkuLocationController extends Controller
     public function find(Request $request, FixedBins $fixed): JsonResponse
     {
         $warehouseId = $this->mobileWarehouseId($request);
-        $code = trim((string) $request->validate(['code' => ['required', 'string', 'max:100']], [], ['code' => 'kode'])['code']);
+        $code = ScanCode::normalize($request->validate(['code' => ['required', 'string', 'max:100']], [], ['code' => 'kode'])['code']);
 
         if ($variant = ProductVariant::findByCode($code)?->load('product.unit')) {
             return response()->json(['type' => 'variant', ...$this->detail($warehouseId, $variant, $fixed)]);
@@ -160,7 +161,7 @@ class SkuLocationController extends Controller
 
     private function location(int $warehouseId, string $code): ?WarehouseLocation
     {
-        $code = trim($code);
+        $code = ScanCode::normalize($code);
 
         return $code === '' ? null : WarehouseLocation::query()->with('rack.zone')->where('warehouse_id', $warehouseId)->where('code', $code)->first();
     }
