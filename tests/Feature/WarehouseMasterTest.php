@@ -2,10 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Models\GoodsReceipt;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\Stock;
+use App\Models\StockCount;
+use App\Models\Supplier;
+use App\Models\Unit;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Models\WarehouseRack;
+use App\Models\WarehouseVariantLocation;
 use App\Models\WarehouseZone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -177,7 +185,6 @@ class WarehouseMasterTest extends TestCase
         $this->actingAs($this->superAdmin());
 
         $this->delete("/master/warehouses/{$warehouse->id}")->assertSessionHas('error');
-        $this->delete("/master/zones/{$zone->id}")->assertSessionHas('error');
         $this->delete("/master/racks/{$rack->id}")->assertSessionHas('error');
         $this->assertModelExists($warehouse);
 
@@ -189,5 +196,90 @@ class WarehouseMasterTest extends TestCase
 
         $this->assertModelMissing($warehouse);
         $this->assertSame(0, WarehouseLocation::count());
+    }
+
+    public function test_deleting_zone_removes_its_empty_racks_and_bins(): void
+    {
+        [$warehouse, $zone, $rack] = $this->structure();
+        $rack->locations()->create(['warehouse_id' => $warehouse->id, 'code' => 'A01-01-01', 'type' => 'bin']);
+        $this->actingAs($this->superAdmin());
+
+        $this->delete("/master/zones/{$zone->id}")->assertSessionHas('success', fn ($m) => str_contains($m, '1 rak dan 1 bin kosong'));
+
+        $this->assertModelMissing($zone);
+        $this->assertSame(0, WarehouseRack::count());
+        $this->assertSame(0, WarehouseLocation::count());
+    }
+
+    public function test_zone_used_by_stock_or_documents_cannot_be_deleted(): void
+    {
+        [$warehouse, $zone, $rack] = $this->structure();
+        $bin = $rack->locations()->create(['warehouse_id' => $warehouse->id, 'code' => 'A01-01-01', 'type' => 'bin']);
+        $variant = $this->variant();
+        $this->actingAs($this->superAdmin());
+
+        Stock::create(['product_variant_id' => $variant->id, 'warehouse_id' => $warehouse->id, 'warehouse_location_id' => $bin->id, 'qty' => 5]);
+        $this->delete("/master/zones/{$zone->id}")->assertSessionHas('error', fn ($m) => str_contains($m, '1 bin masih berisi stok'));
+        Stock::query()->delete();
+
+        $fixed = WarehouseVariantLocation::create(['warehouse_id' => $warehouse->id, 'product_variant_id' => $variant->id, 'warehouse_location_id' => $bin->id, 'priority' => 1]);
+        $this->delete("/master/zones/{$zone->id}")->assertSessionHas('error', fn ($m) => str_contains($m, 'lokasi tetap SKU'));
+        $fixed->delete();
+
+        $count = StockCount::create(['number' => 'OP-001', 'status' => 'draft', 'warehouse_id' => $warehouse->id, 'scope' => 'zone', 'warehouse_zone_id' => $zone->id, 'count_date' => now(), 'created_by' => 1]);
+        $this->delete("/master/zones/{$zone->id}")->assertSessionHas('error', fn ($m) => str_contains($m, 'dokumen Stock Opname'));
+        $count->delete();
+
+        $supplier = Supplier::create(['code' => 'SUP01', 'name' => 'Supplier Satu', 'is_active' => true]);
+        $receipt = GoodsReceipt::create(['number' => 'GR-001', 'supplier_id' => $supplier->id, 'warehouse_id' => $warehouse->id, 'status' => 'draft', 'receipt_date' => now(), 'created_by' => 1]);
+        $receipt->items()->create(['product_variant_id' => $variant->id, 'warehouse_location_id' => $bin->id, 'qty_ordered' => 1, 'qty_received' => 0]);
+        $this->delete("/master/zones/{$zone->id}")->assertSessionHas('error', fn ($m) => str_contains($m, 'dokumen Penerimaan Barang'));
+
+        $this->assertModelExists($zone);
+        $this->assertModelExists($bin);
+    }
+
+    public function test_bulk_delete_removes_free_zones_and_reports_skipped_ones(): void
+    {
+        [$warehouse, $zoneA, $rack] = $this->structure();
+        $bin = $rack->locations()->create(['warehouse_id' => $warehouse->id, 'code' => 'A01-01-01', 'type' => 'bin']);
+        $zoneB = $warehouse->zones()->create(['code' => 'B', 'name' => 'Zona B', 'type' => 'storage']);
+        $zoneC = $warehouse->zones()->create(['code' => 'C', 'name' => 'Zona C', 'type' => 'picking']);
+        $zoneC->racks()->create(['code' => 'C01', 'levels' => 2])->locations()->create(['warehouse_id' => $warehouse->id, 'code' => 'C01-01-01', 'type' => 'bin']);
+        Stock::create(['product_variant_id' => $this->variant()->id, 'warehouse_id' => $warehouse->id, 'warehouse_location_id' => $bin->id, 'qty' => 2]);
+
+        $this->actingAs($this->superAdmin());
+
+        $this->delete('/master/zones', ['zones' => [$zoneA->id, $zoneB->id, $zoneC->id, 9999]])
+            ->assertRedirect(route('master.zones.index'))
+            ->assertSessionHas('success', fn ($m) => str_contains($m, '2 zona dihapus beserta 1 rak dan 1 bin kosong') && str_contains($m, 'JKT01 · B') && str_contains($m, 'JKT01 · C'))
+            ->assertSessionHas('warning', fn ($m) => str_contains($m, 'JKT01 · A: 1 bin masih berisi stok'))
+            ->assertSessionHas('info', fn ($m) => str_contains($m, '1 zona tidak ditemukan'));
+
+        $this->assertModelExists($zoneA);
+        $this->assertModelMissing($zoneB);
+        $this->assertModelMissing($zoneC);
+        $this->assertSame(1, WarehouseLocation::count());
+        $this->assertDatabaseHas('activity_logs', ['module' => 'warehouses', 'event' => 'deleted', 'description' => '2 zona dihapus massal beserta 1 rak dan 1 bin kosong']);
+    }
+
+    public function test_bulk_delete_needs_delete_permission_and_a_selection(): void
+    {
+        [$warehouse, $zone] = $this->structure();
+
+        $this->actingAs(User::factory()->create()->assignRole('Staff Gudang'))
+            ->delete('/master/zones', ['zones' => [$zone->id]])->assertForbidden();
+
+        $this->actingAs($this->superAdmin())->from('/master/zones')
+            ->delete('/master/zones', [])->assertRedirect('/master/zones')->assertSessionHasErrors('zones');
+
+        $this->assertModelExists($zone);
+    }
+
+    private function variant(): ProductVariant
+    {
+        $product = Product::create(['sku' => 'KAOS', 'name' => 'Kaos Polos', 'unit_id' => Unit::where('code', 'PCS')->value('id'), 'has_variants' => true, 'is_active' => true]);
+
+        return $product->variants()->create(['sku' => 'KAOS-HTM', 'name' => 'Hitam', 'is_active' => true]);
     }
 }

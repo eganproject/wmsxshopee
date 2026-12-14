@@ -158,6 +158,9 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::post('locations/import', [LocationImportController::class, 'store'])->middleware('can:warehouses.create')->name('locations.import.store');
         Route::get('locations/import/template.{format}', [LocationImportController::class, 'template'])->middleware('can:warehouses.create')->name('locations.import.template');
 
+        // Hapus massal zona dari daftar Zona (centang beberapa baris).
+        Route::delete('zones', [ZoneController::class, 'destroyMany'])->middleware('can:warehouses.delete')->name('zones.destroy.bulk');
+
         // Zona, rak & lokasi bin memakai permission yang sama dengan gudang;
         // satuan & produk paket memakai permission produk.
         $resources = [

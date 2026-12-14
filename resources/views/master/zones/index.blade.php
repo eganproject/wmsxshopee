@@ -23,7 +23,7 @@
 
     <x-master.warehouse-tabs />
 
-    <div class="card">
+    <div class="card" x-data="{ selected: [] }">
         <form method="GET" class="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-center">
             <div class="relative flex-1">
                 <x-heroicon-o-magnifying-glass class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
@@ -49,10 +49,31 @@
             </div>
         </form>
 
+        <x-labels.selection-bar route="labels.areas" param="zones">
+            @can('warehouses.delete')
+                <form id="bulk-delete-zones" method="POST" action="{{ route('master.zones.destroy.bulk', request()->only(['warehouse', 'type', 'search'])) }}">
+                    @csrf @method('DELETE')
+                    <template x-for="id in selected" :key="id">
+                        <input type="hidden" name="zones[]" :value="id">
+                    </template>
+                    <button type="button" class="btn-secondary text-rose-600 hover:bg-rose-50"
+                            @click="$dispatch('confirm', {
+                                form: 'bulk-delete-zones',
+                                title: 'Hapus zona terpilih?',
+                                message: `${selected.length} zona akan dihapus permanen beserta rak dan bin kosong di dalamnya.\nZona yang masih berisi stok, dipakai sebagai lokasi tetap SKU, atau dirujuk dokumen akan dilewati dan dilaporkan.`,
+                                confirmText: 'Hapus',
+                            })">
+                        <x-heroicon-o-trash class="size-5" /> Hapus Terpilih
+                    </button>
+                </form>
+            @endcan
+        </x-labels.selection-bar>
+
         <div class="overflow-x-auto">
             <table class="min-w-full text-sm">
                 <thead class="bg-slate-50 text-left text-[13px] text-slate-500">
                     <tr>
+                        <x-labels.select-all :ids="$zones->pluck('id')" />
                         <th class="h-8 px-4 py-0 font-normal">Zona</th>
                         <th class="h-8 px-4 py-0 font-normal">Gudang</th>
                         <th class="h-8 px-4 py-0 font-normal"><span class="whitespace-nowrap">Jenis <x-hint text="Fungsi area, misalnya Penerimaan, Penyimpanan, Picking, Packing, Pengiriman, Karantina atau Retur." /></span></th>
@@ -65,6 +86,7 @@
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($zones as $zone)
                         <tr class="hover:bg-slate-50/60">
+                            <td class="w-10 py-2.5 pr-0 pl-4"><input type="checkbox" class="form-checkbox block" value="{{ $zone->id }}" x-model="selected" aria-label="Pilih"></td>
                             <td class="px-4 py-2.5">
                                 <a href="{{ route('areas.zone', $zone) }}" class="font-medium text-slate-900 hover:underline">{{ $zone->name }}</a>
                                 <p class="font-mono text-xs text-slate-500">{{ $zone->code }}</p>
@@ -107,7 +129,7 @@
                                                 @click="$dispatch('confirm', {
                                                     form: 'delete-{{ $zone->id }}',
                                                     title: 'Hapus zona?',
-                                                    message: @js("Zona {$zone->name} akan dihapus permanen."),
+                                                    message: @js("Zona {$zone->name} akan dihapus permanen".($zone->racks_count ? " beserta {$zone->racks_count} rak dan bin kosong di dalamnya." : '.')),
                                                     confirmText: 'Hapus',
                                                 })">
                                             <x-heroicon-o-trash class="size-5" />
@@ -117,7 +139,7 @@
                             </td>
                         </tr>
                     @empty
-                        <x-empty-state colspan="7" icon="heroicon-o-squares-2x2" title="Belum ada zona" description="Tambahkan zona untuk membagi area gudang." :ignore="['warehouse']" :reset-url="route('master.zones.index', ['warehouse' => request('warehouse')])">
+                        <x-empty-state colspan="8" icon="heroicon-o-squares-2x2" title="Belum ada zona" description="Tambahkan zona untuk membagi area gudang." :ignore="['warehouse']" :reset-url="route('master.zones.index', ['warehouse' => request('warehouse')])">
                             @can('warehouses.create')
                                 <a href="{{ route('master.zones.create', ['warehouse' => request('warehouse')]) }}" class="btn-primary"><x-heroicon-o-plus class="size-5" /> Tambah Zona</a>
                             @endcan
