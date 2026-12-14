@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Warehouse;
 use App\Models\WarehouseZone;
 use App\Rules\AccessibleRecord;
+use App\Support\Activity;
+use App\Support\ZoneDeletion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -73,13 +75,67 @@ class ZoneController extends Controller
 
     public function destroy(WarehouseZone $zone): RedirectResponse
     {
-        if ($zone->racks()->exists()) {
-            return back()->with('error', "Zona {$zone->name} masih memiliki rak. Hapus rak terlebih dahulu atau nonaktifkan zona.");
+        if ($reason = ZoneDeletion::blocker($zone)) {
+            return back()->with('error', "Zona {$zone->name} tidak bisa dihapus: {$reason}. Nonaktifkan zona sebagai gantinya.");
         }
 
-        $zone->delete();
+        $deleted = ZoneDeletion::delete($zone);
 
-        return back()->with('success', "Zona {$zone->name} berhasil dihapus.");
+        return back()->with('success', "Zona {$zone->name} berhasil dihapus".ZoneDeletion::describe($deleted).'.');
+    }
+
+    /**
+     * Hapus beberapa zona sekaligus. Zona yang masih berisi stok, dipakai sebagai
+     * lokasi tetap, atau dirujuk dokumen dilewati dengan alasannya; sisanya dihapus.
+     */
+    public function destroyMany(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'zones' => ['required', 'array', 'max:200'],
+            'zones.*' => ['integer', 'distinct'],
+        ], ['zones.required' => 'Pilih zona yang akan dihapus.', 'zones.max' => 'Maksimal :max zona sekali hapus.']);
+
+        // Scope gudang: zona di gudang yang tidak bisa diakses user tidak ikut terambil.
+        $zones = WarehouseZone::whereKey($data['zones'])->with('warehouse')->orderBy('warehouse_id')->orderBy('code')->get();
+        $deleted = [];
+        $skipped = [];
+        $racks = 0;
+        $bins = 0;
+
+        foreach ($zones as $zone) {
+            if ($reason = ZoneDeletion::blocker($zone)) {
+                $skipped[] = "{$zone->warehouse->code} · {$zone->code}: {$reason}";
+
+                continue;
+            }
+
+            // Satu ringkasan di log aktivitas, bukan satu baris per zona.
+            $counts = Activity::withoutLogging(fn () => ZoneDeletion::delete($zone));
+            $racks += $counts['racks'];
+            $bins += $counts['bins'];
+            $deleted[] = "{$zone->warehouse->code} · {$zone->code}";
+        }
+
+        if ($deleted) {
+            Activity::record('deleted', 'warehouses', count($deleted).' zona dihapus massal'.ZoneDeletion::describe(['racks' => $racks, 'bins' => $bins]),
+                null, [], ['Zona' => $deleted]);
+        }
+
+        $response = redirect()->route('master.zones.index', $request->only(['warehouse', 'type', 'search']));
+
+        if ($deleted) {
+            $response->with('success', count($deleted).' zona dihapus'.ZoneDeletion::describe(['racks' => $racks, 'bins' => $bins]).': '.implode(', ', $deleted).'.');
+        }
+
+        if ($skipped) {
+            $response->with($deleted ? 'warning' : 'error', count($skipped)." zona dilewati karena tidak bisa dihapus:\n- ".implode("\n- ", $skipped));
+        }
+
+        if ($missing = count($data['zones']) - $zones->count()) {
+            $response->with('info', "{$missing} zona tidak ditemukan atau di luar akses gudang Anda.");
+        }
+
+        return $response;
     }
 
     /**
