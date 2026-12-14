@@ -7,6 +7,7 @@ use App\Models\ProductVariant;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Models\WarehouseRack;
+use App\Models\WarehouseZone;
 use App\Support\Barcode;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +23,9 @@ use Illuminate\View\View;
  * Halaman pengaturan menampung daftar label (dipilih dari halaman daftar atau
  * dicari di sini), lalu halaman cetak menyusun label sesuai ukuran kertas di
  * config/labels.php. Kunci item: "v-{id}" varian, "b-{id}" paket, "l-{id}" lokasi.
+ *
+ * Label zona & rak (kunci "z-{id}" dan "r-{id}") berbeda: selalu satu lembar A6
+ * per zona/rak, berlogo, dengan QR yang membuka halaman isi zona/rak di Optima.
  */
 class LabelController extends Controller
 {
@@ -152,6 +156,154 @@ class LabelController extends Controller
         return $this->sheet('locations', $labels, $options, $request);
     }
 
+    /** Halaman susun label A6 zona & rak. ?all=zones|racks mengambil semua hasil filter halaman daftar. */
+    public function areas(Request $request): View
+    {
+        $zones = WarehouseZone::query();
+        $racks = WarehouseRack::query();
+
+        if ($request->input('all') === 'zones') {
+            $zones
+                ->when($request->filled('warehouse'), fn ($q) => $q->where('warehouse_id', $request->integer('warehouse')))
+                ->when($request->filled('type'), fn ($q) => $q->where('type', $request->input('type')))
+                ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('code', 'like', '%'.$request->string('search').'%')->orWhere('name', 'like', '%'.$request->string('search').'%')));
+            $racks->whereRaw('1 = 0');
+        } elseif ($request->input('all') === 'racks') {
+            $racks
+                ->when($request->filled('warehouse'), fn ($q) => $q->whereHas('zone', fn ($q) => $q->where('warehouse_id', $request->integer('warehouse'))))
+                ->when($request->filled('zone'), fn ($q) => $q->where('warehouse_zone_id', $request->integer('zone')))
+                ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('code', 'like', '%'.$request->string('search').'%')->orWhere('name', 'like', '%'.$request->string('search').'%')));
+            $zones->whereRaw('1 = 0');
+        } else {
+            $zones->whereIn('id', $this->ids($request, 'zones'));
+            $racks->whereIn('id', $this->ids($request, 'racks'));
+        }
+
+        $limit = config('labels.max_labels');
+
+        return view('labels.areas', [
+            'items' => $this->zoneItems($zones->limit($limit))->merge($this->rackItems($racks->limit($limit)))->values(),
+            'warehouses' => Warehouse::orderBy('code')->get(),
+            'zones' => WarehouseZone::with('warehouse')->orderBy('code')->get()
+                ->sortBy(fn (WarehouseZone $zone) => $zone->warehouse->code.' '.$zone->code)
+                ->map(fn (WarehouseZone $zone) => ['value' => $zone->id, 'text' => "{$zone->warehouse->code} · Zona {$zone->code}".($zone->name && $zone->name !== $zone->code ? " · {$zone->name}" : '')])
+                ->values(),
+        ]);
+    }
+
+    /** Cari zona & rak; ?warehouse= semua zona di gudang itu, ?zone= semua rak di zona itu. */
+    public function areaLookup(Request $request): JsonResponse
+    {
+        $search = trim($request->string('q')->toString());
+
+        if ($request->filled('warehouse')) {
+            return response()->json($this->asOptions($this->zoneItems(WarehouseZone::where('warehouse_id', $request->integer('warehouse')))));
+        }
+        if ($request->filled('zone')) {
+            return response()->json($this->asOptions($this->rackItems(WarehouseRack::where('warehouse_zone_id', $request->integer('zone')))));
+        }
+        if ($search === '') {
+            return response()->json([]);
+        }
+
+        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
+        $match = fn (Builder $query) => $query->where(fn (Builder $q) => $q->where('code', 'like', $like)->orWhere('name', 'like', $like))->limit(20);
+
+        return response()->json($this->asOptions(
+            $this->zoneItems($match(WarehouseZone::query()))->merge($this->rackItems($match(WarehouseRack::query())))
+        ));
+    }
+
+    public function printAreas(Request $request): View
+    {
+        $options = $request->validate([
+            'show_children' => ['boolean'],
+            'show_url' => ['boolean'],
+            'show_type' => ['boolean'],
+            'preview' => ['boolean'],
+        ]);
+
+        $quantities = $this->quantities($request);
+        $items = $this->zoneItems(WarehouseZone::whereIn('id', $this->idsOfType($quantities, 'z')))
+            ->merge($this->rackItems(WarehouseRack::whereIn('id', $this->idsOfType($quantities, 'r'))));
+
+        $labels = $this->expand($items, $quantities, fn (array $item) => $item);
+        $preview = $request->boolean('preview');
+
+        if ($preview) {
+            $labels = $labels->take(1);
+        } elseif ($labels->isEmpty()) {
+            throw ValidationException::withMessages(['qty' => 'Belum ada label yang dipilih untuk dicetak.']);
+        }
+
+        return view('labels.areas-print', [
+            'labels' => $labels->map(fn (array $label) => [...$label, 'qr' => Barcode::qr($label['url'])]),
+            'options' => $options,
+            'preview' => $preview,
+            'printedAt' => now(),
+        ]);
+    }
+
+    /**
+     * @param  Builder<WarehouseZone>  $query
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function zoneItems(Builder $query): Collection
+    {
+        return $query
+            ->with(['warehouse:id,code,name', 'racks' => fn ($q) => $q->orderBy('code')])
+            ->get()
+            ->toBase()
+            ->sortBy(fn (WarehouseZone $zone) => [$zone->warehouse->code, $zone->code])
+            ->map(fn (WarehouseZone $zone) => [
+                'key' => "z-{$zone->id}",
+                'kind' => 'zone',
+                'type' => 'Zona',
+                'code' => $zone->code,
+                'name' => $zone->name && $zone->name !== $zone->code ? $zone->name : null,
+                'warehouse' => $zone->warehouse->code,
+                'warehouse_name' => $zone->warehouse->name,
+                'path' => "Gudang {$zone->warehouse->code}",
+                'detail' => $zone->typeLabel(),
+                'area' => $zone->movingAreaLabel(),
+                'children_label' => 'Rak',
+                'children' => $zone->racks->pluck('code')->all(),
+                'url' => route('areas.zone', $zone),
+                'active' => $zone->is_active,
+            ])
+            ->values();
+    }
+
+    /**
+     * @param  Builder<WarehouseRack>  $query
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function rackItems(Builder $query): Collection
+    {
+        return $query
+            ->with(['zone.warehouse:id,code,name', 'locations' => fn ($q) => $q->orderBy('code')])
+            ->get()
+            ->toBase()
+            ->sortBy(fn (WarehouseRack $rack) => [$rack->zone->warehouse->code, $rack->zone->code, $rack->code])
+            ->map(fn (WarehouseRack $rack) => [
+                'key' => "r-{$rack->id}",
+                'kind' => 'rack',
+                'type' => 'Rak',
+                'code' => $rack->code,
+                'name' => $rack->name && $rack->name !== $rack->code ? $rack->name : null,
+                'warehouse' => $rack->zone->warehouse->code,
+                'warehouse_name' => $rack->zone->warehouse->name,
+                'path' => "Gudang {$rack->zone->warehouse->code} · Zona {$rack->zone->code}",
+                'detail' => "{$rack->levels} level · ".$rack->locations->count().' bin',
+                'area' => $rack->zone->movingAreaLabel(),
+                'children_label' => 'Bin',
+                'children' => $rack->locations->pluck('code')->all(),
+                'url' => route('areas.rack', $rack),
+                'active' => $rack->is_active,
+            ])
+            ->values();
+    }
+
     /**
      * @param  Collection<int, array<string, mixed>>  $labels
      * @param  array<string, mixed>  $options
@@ -208,7 +360,7 @@ class LabelController extends Controller
     private function quantities(Request $request): array
     {
         $quantities = collect((array) $request->input('qty', []))
-            ->filter(fn ($qty, $key) => is_string($key) && preg_match('/^[vbl]-\d+$/', $key))
+            ->filter(fn ($qty, $key) => is_string($key) && preg_match('/^[vblzr]-\d+$/', $key))
             ->map(fn ($qty) => max(0, min(999, (int) $qty)))
             ->filter();
 
@@ -366,9 +518,11 @@ class LabelController extends Controller
     {
         return $items->map(fn (array $item) => [
             'value' => $item['key'],
-            'text' => isset($item['sku'])
-                ? "{$item['sku']} · {$item['title']}".($item['subtitle'] && $item['type'] === 'Varian' ? " / {$item['subtitle']}" : '').($item['type'] === 'Paket' ? ' (paket)' : '')
-                : "{$item['code']} · {$item['path']}",
+            'text' => match (true) {
+                isset($item['sku']) => "{$item['sku']} · {$item['title']}".($item['subtitle'] && $item['type'] === 'Varian' ? " / {$item['subtitle']}" : '').($item['type'] === 'Paket' ? ' (paket)' : ''),
+                isset($item['kind']) => "{$item['type']} {$item['code']}".($item['name'] ? " · {$item['name']}" : '')." · {$item['path']}",
+                default => "{$item['code']} · {$item['path']}",
+            },
             'item' => $item,
         ])->values();
     }

@@ -23,25 +23,7 @@
 
     <x-page-header :title="$title" description="Label barcode untuk SKU produk, produk paket, dan lokasi bin. Pilih barang, atur ukuran kertas, lalu cetak." icon="heroicon-o-qr-code" />
 
-    @php
-        $tabs = array_filter([
-            auth()->user()->can('products.view') ? ['label' => 'Label Produk', 'route' => 'labels.products', 'icon' => 'heroicon-o-cube'] : null,
-            auth()->user()->can('warehouses.view') ? ['label' => 'Label Lokasi Bin', 'route' => 'labels.locations', 'icon' => 'heroicon-o-map-pin'] : null,
-        ]);
-    @endphp
-    <nav class="mb-5 flex gap-5 overflow-x-auto border-b border-slate-200">
-        @foreach ($tabs as $tab)
-            @php($active = request()->routeIs($tab['route']))
-            <a href="{{ route($tab['route']) }}"
-               @class([
-                   '-mb-px flex items-center gap-1.5 border-b-[1.5px] pt-1 pb-2.5 text-sm whitespace-nowrap transition',
-                   'border-slate-900 text-slate-900' => $active,
-                   'border-transparent text-slate-500 hover:text-slate-900' => ! $active,
-               ])>
-                <x-dynamic-component :component="$tab['icon']" class="size-4" /> {{ $tab['label'] }}
-            </a>
-        @endforeach
-    </nav>
+    <x-labels.tabs />
 
     @error('qty')
         <div class="mb-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700">

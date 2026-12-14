@@ -81,13 +81,18 @@ export function labelBuilder(config) {
         },
 
         addRack() {
-            const rack = this.$refs.rack.value;
-            if (! rack) {
+            this.addGroup({ rack: this.$refs.rack.value });
+        },
+
+        // Tambahkan semua item hasil pencarian berkelompok (semua lokasi di rak,
+        // semua zona di gudang, semua rak di zona) yang belum ada di daftar.
+        addGroup(params) {
+            if (! Object.values(params).some((value) => value)) {
                 return;
             }
 
             this.loading = true;
-            window.axios.get(config.lookupUrl, { params: { rack } })
+            window.axios.get(config.lookupUrl, { params })
                 .then(({ data }) => data.forEach((option) => {
                     if (! this.items.some((row) => row.key === option.value)) {
                         this.items.push({ ...option.item, qty: this.bulkQty > 0 ? this.bulkQty : 1 });

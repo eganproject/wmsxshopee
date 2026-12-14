@@ -52,11 +52,12 @@ class Navigation
                 'items' => [
                     // Cetak Label dibuka lewat tombol di halaman Produk (label produk) dan Gudang & Lokasi (label lokasi).
                     ['label' => 'Produk', 'route' => 'master.products.index', 'active' => ['master.products.*', 'master.bundles.*', 'master.barcodes.*', 'master.units.*', 'labels.products*'], 'icon' => 'heroicon-o-cube', 'can' => 'products.view'],
-                    ['label' => 'Gudang & Lokasi', 'route' => 'master.warehouses.index', 'active' => ['master.warehouses.*', 'master.zones.*', 'master.racks.*', 'master.locations.*', 'labels.locations*'], 'icon' => 'heroicon-o-building-office-2', 'can' => 'warehouses.view'],
+                    ['label' => 'Gudang & Lokasi', 'route' => 'master.warehouses.index', 'active' => ['master.warehouses.*', 'master.zones.*', 'master.racks.*', 'master.locations.*', 'labels.locations*', 'labels.areas*', 'areas.*'], 'icon' => 'heroicon-o-building-office-2', 'can' => 'warehouses.view'],
                     ['label' => 'Supplier', 'route' => 'master.suppliers.index', 'active' => 'master.suppliers.*', 'icon' => 'heroicon-o-building-storefront', 'can' => 'suppliers.view'],
                     ['label' => 'Kurir', 'route' => 'master.couriers.index', 'active' => 'master.couriers.*', 'icon' => 'heroicon-o-truck', 'can' => 'couriers.view'],
                     ['label' => 'Cetak Label Produk', 'route' => 'labels.products', 'active' => 'labels.products*', 'icon' => 'heroicon-o-qr-code', 'can' => 'products.view', 'sidebar' => false, 'keywords' => 'barcode qr'],
                     ['label' => 'Cetak Label Lokasi', 'route' => 'labels.locations', 'active' => 'labels.locations*', 'icon' => 'heroicon-o-qr-code', 'can' => 'warehouses.view', 'sidebar' => false, 'keywords' => 'barcode qr bin rak'],
+                    ['label' => 'Cetak Label Zona & Rak', 'route' => 'labels.areas', 'active' => 'labels.areas*', 'icon' => 'heroicon-o-qr-code', 'can' => 'warehouses.view', 'sidebar' => false, 'keywords' => 'label a6 qr zona rak'],
                 ],
             ],
             // Semua laporan dikumpulkan di satu halaman (App\Support\ReportsMenu); tiap laporan tetap bisa dicari.
