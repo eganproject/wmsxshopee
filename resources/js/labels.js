@@ -45,7 +45,7 @@ export function labelBuilder(config) {
         },
 
         get pageCount() {
-            const offset = this.sheet ? Math.max(0, (this.start || 1) - 1) : 0;
+            const offset = this.sheet && ! this.sheet.cut ? Math.max(0, (this.start || 1) - 1) : 0;
 
             return Math.ceil((this.total + offset) / this.perSheet);
         },

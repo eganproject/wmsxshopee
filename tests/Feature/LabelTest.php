@@ -105,6 +105,37 @@ class LabelTest extends TestCase
         $this->assertSame(2, substr_count($html, '<div class="page sheet">'));
     }
 
+    public function test_a6_sheet_prints_qr_labels_with_cut_lines_and_ignores_offset(): void
+    {
+        $html = $this->post(route('labels.locations.print'), [
+            'size' => 'a6-6',
+            'symbol' => 'qr',
+            'show_path' => 1,
+            'offset' => 5,
+            'qty' => ["l-{$this->bin->id}" => 7],
+        ])->assertOk()->assertSee('Kertas A6 (105 × 148 mm)')->assertSee('Gunting mengikuti garis')->getContent();
+
+        // Lembar yang digunting tidak melewati sel kosong: 7 label = 2 lembar A6 (6 per lembar).
+        $this->assertSame(7, substr_count($html, '<div class="label portrait">'));
+        $this->assertSame(0, substr_count($html, '<div class="label">'));
+        $this->assertSame(2, substr_count($html, '<div class="page sheet cut">'));
+        $this->assertStringContainsString('size: 105mm 148mm', $html);
+        // Sel hampir persegi: QR di atas, kode di bawah. 8 label per lembar (melebar) tetap QR di samping.
+        $this->post(route('labels.locations.print'), ['size' => 'a6-8', 'symbol' => 'qr', 'qty' => ["l-{$this->bin->id}" => 1]])
+            ->assertOk()
+            ->assertDontSee('<div class="label portrait">', false);
+    }
+
+    public function test_location_list_offers_direct_a6_print_for_checked_bins(): void
+    {
+        $this->get(route('master.locations.index'))
+            ->assertOk()
+            ->assertSee('Cetak Langsung A6 (QR)')
+            ->assertSee(route('labels.locations.print'))
+            ->assertSee('name="size" value="a6-6"', false)
+            ->assertSee('name="symbol" value="qr"', false);
+    }
+
     public function test_location_page_can_take_all_filtered_locations(): void
     {
         $this->get(route('labels.locations', ['all' => 1, 'search' => 'A01-02']))

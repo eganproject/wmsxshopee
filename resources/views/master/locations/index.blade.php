@@ -58,7 +58,22 @@
             </div>
         </form>
 
-        <x-labels.selection-bar route="labels.locations" param="locations" />
+        <x-labels.selection-bar route="labels.locations" param="locations">
+            {{-- Langsung ke lembar A6 (QR + kode lokasi) tanpa mampir ke halaman pengaturan. --}}
+            @php($quick = config('labels.quick_locations'))
+            <form method="POST" action="{{ route('labels.locations.print') }}" target="_blank">
+                @csrf
+                @foreach ($quick as $name => $value)
+                    <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                @endforeach
+                <template x-for="id in selected" :key="id">
+                    <input type="hidden" :name="`qty[l-${id}]`" value="1">
+                </template>
+                <button type="submit" class="btn-secondary" title="Cetak QR + kode lokasi di kertas resi A6, {{ config('labels.sizes.'.$quick['size'].'.sheet.columns') * config('labels.sizes.'.$quick['size'].'.sheet.rows') }} label per lembar, tinggal digunting">
+                    <x-heroicon-o-scissors class="size-5" /> Cetak Langsung A6 (QR)
+                </button>
+            </form>
+        </x-labels.selection-bar>
 
         <div class="overflow-x-auto">
             <table class="min-w-full text-sm">
