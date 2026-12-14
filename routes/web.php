@@ -47,6 +47,7 @@ use App\Http\Controllers\Mobile\HomeController as MobileHomeController;
 use App\Http\Controllers\Mobile\LocationController as MobileLocationController;
 use App\Http\Controllers\Mobile\OpnameController as MobileOpnameController;
 use App\Http\Controllers\Mobile\PrintController as MobilePrintController;
+use App\Http\Controllers\Mobile\PickController as MobilePickController;
 use App\Http\Controllers\Mobile\QcController as MobileQcController;
 use App\Http\Controllers\Mobile\ReceiptController as MobileReceiptController;
 use App\Http\Controllers\Mobile\ReleaseController as MobileReleaseController;
@@ -348,6 +349,7 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::post('orders/shipment', [ShipmentController::class, 'bulk'])->middleware('can:sales.fulfill')->name('orders.shipment.bulk');
         Route::get('orders/shipping-labels', [ShipmentController::class, 'bulkLabel'])->middleware('can:sales.fulfill')->name('orders.shipping-labels');
         Route::get('orders/buyer-notes', [SalesOrderController::class, 'buyerNotes'])->middleware('can:sales.view')->name('orders.buyer-notes');
+        Route::get('orders/pick-list', [SalesOrderController::class, 'pickListBulk'])->middleware('can:sales.view')->name('orders.pick-list.bulk');
         Route::get('orders/shipping-labels/part', [ShipmentController::class, 'labelPart'])->middleware('can:sales.fulfill')->name('orders.shipping-labels.part');
         Route::get('orders/{order}', [SalesOrderController::class, 'show'])->middleware('can:sales.view')->name('orders.show');
         Route::get('orders/{order}/edit', [SalesOrderController::class, 'edit'])->middleware('can:sales.create')->name('orders.edit');
@@ -490,6 +492,11 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('print', MobilePrintController::class)->name('print');
 
         Route::middleware('can:sales.fulfill')->group(function () {
+            // Ambil Barang: pesanan Dikonfirmasi diambil urut jalur gudang, scan bin & barang opsional.
+            Route::get('pick', [MobilePickController::class, 'index'])->name('pick');
+            Route::get('pick/queue', [MobilePickController::class, 'queue'])->name('pick.queue');
+            Route::get('pick/lines', [MobilePickController::class, 'lines'])->name('pick.lines');
+            Route::post('pick/{order}', [MobilePickController::class, 'store'])->name('pick.store');
             Route::get('qc', [MobileQcController::class, 'index'])->name('qc');
             Route::get('qc/queue', [MobileQcController::class, 'queue'])->name('qc.queue');
             Route::get('qc/find', [MobileQcController::class, 'find'])->name('qc.find');

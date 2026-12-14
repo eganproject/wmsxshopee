@@ -8,6 +8,7 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderPick;
 use App\Models\Stock;
 use App\Models\WarehouseLocation;
+use App\Support\PickPath;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -129,21 +130,60 @@ class SalesOrderService
     /**
      * Usulan pengambilan: tiap baris diambil dari bin lokasi tetap SKU dulu
      * (bin utama, lalu bin cadangan sesuai urutan), kemudian bin lain dengan
-     * stok bebas terbanyak dulu (supaya sesedikit mungkin bin).
+     * stok bebas terbanyak dulu (supaya sesedikit mungkin bin). Bin nonaktif
+     * hanya dipakai bila tidak ada bin aktif yang cukup.
      *
      * @return array<int, array<int, array{warehouse_location_id: ?int, qty: int}>> per item id
      */
     public function suggestPicks(SalesOrder $order): array
     {
-        $order->loadMissing('items');
-        $variantIds = $order->items->pluck('product_variant_id')->unique()->values()->all();
-        $priorities = app(FixedBins::class)->priorities($order->warehouse_id, $variantIds);
-        $free = $this->freeByLocation($order->warehouse_id, $variantIds, $order->id)
-            ->map(fn ($slots, $variantId) => $slots->sortBy([
-                fn ($a, $b) => ($priorities[$variantId][$a['location_id']] ?? PHP_INT_MAX) <=> ($priorities[$variantId][$b['location_id']] ?? PHP_INT_MAX),
-                fn ($a, $b) => $b['qty'] <=> $a['qty'],
-            ])->all())
-            ->all();
+        return $this->suggestPicksForMany(collect([$order]))[$order->id] ?? [];
+    }
+
+    /**
+     * Usulan pengambilan beberapa pesanan Dikonfirmasi sekaligus (picking list
+     * gelombang, Ambil Barang di Android). Stok bebas satu bin dibagi berurutan
+     * antar pesanan, jadi dua pesanan tidak diusulkan mengambil stok yang sama.
+     *
+     * @param  Collection<int, SalesOrder>  $orders
+     * @return array<int, array<int, array<int, array{warehouse_location_id: ?int, qty: int}>>> per order id, per item id
+     */
+    public function suggestPicksForMany(Collection $orders): array
+    {
+        $suggestion = [];
+
+        foreach ($orders->groupBy('warehouse_id') as $warehouseId => $group) {
+            $group->each(fn (SalesOrder $order) => $order->loadMissing('items'));
+            $variantIds = $group->flatMap(fn (SalesOrder $order) => $order->items->pluck('product_variant_id'))->unique()->values()->all();
+            $priorities = app(FixedBins::class)->priorities($warehouseId, $variantIds);
+            // Alokasi pesanan di gelombang ini sendiri tidak dikurangkan (status masih Dikonfirmasi,
+            // atau sedang dihitung ulang untuk satu pesanan).
+            $free = $this->freeByLocation($warehouseId, $variantIds, $group->count() === 1 ? $group->first()->id : null)
+                ->map(fn ($slots, $variantId) => $slots->sortBy([
+                    fn ($a, $b) => (int) ! $a['active'] <=> (int) ! $b['active'],
+                    fn ($a, $b) => ($priorities[$variantId][$a['location_id']] ?? PHP_INT_MAX) <=> ($priorities[$variantId][$b['location_id']] ?? PHP_INT_MAX),
+                    fn ($a, $b) => $b['qty'] <=> $a['qty'],
+                    fn ($a, $b) => strcmp($a['path'], $b['path']),
+                ])->values()->all())
+                ->all();
+
+            foreach ($group as $order) {
+                $suggestion[$order->id] = $this->allocate($order, $free);
+            }
+        }
+
+        return $suggestion;
+    }
+
+    /**
+     * Bagi tiap baris pesanan ke bin dari daftar stok bebas, sambil mengurangi
+     * stok bebas yang dipakai (supaya baris/pesanan berikutnya tidak memakai yang sama).
+     *
+     * @param  array<int, list<array{location_id: ?int, qty: int}>>  $free  per varian, urut prioritas
+     * @return array<int, array<int, array{warehouse_location_id: ?int, qty: int}>> per item id
+     */
+    private function allocate(SalesOrder $order, array &$free): array
+    {
         $suggestion = [];
 
         foreach ($order->items as $item) {
@@ -157,7 +197,6 @@ class SalesOrderService
                 }
                 $rows[] = ['warehouse_location_id' => $slot['location_id'], 'qty' => $take];
                 $needed -= $take;
-                // Baris lain dengan varian yang sama tidak memakai stok yang sudah diusulkan.
                 $free[$item->product_variant_id][$key]['qty'] -= $take;
             }
 
@@ -435,7 +474,7 @@ class SalesOrderService
      * pesanan lain (diambil/dikemas, belum dikirim).
      *
      * @param  array<int, int>  $variantIds
-     * @return Collection<int, Collection<int, array{location_id: ?int, code: ?string, qty: int}>> per varian
+     * @return Collection<int, Collection<int, array{location_id: ?int, code: ?string, qty: int, active: bool, path: string}>> per varian, urut jalur gudang
      */
     public function freeByLocation(int $warehouseId, array $variantIds, ?int $exceptOrderId = null): Collection
     {
@@ -451,20 +490,26 @@ class SalesOrderService
             ->get()
             ->keyBy(fn ($row) => $row->variant_id.':'.($row->location_id ?? 'none'));
 
-        return Stock::withoutGlobalScope('warehouse_access')
+        $stocks = Stock::withoutGlobalScope('warehouse_access')
             ->with('location:id,code,is_active')
             ->where('warehouse_id', $warehouseId)
             ->whereIn('product_variant_id', $variantIds)
             ->where('qty', '>', 0)
-            ->get()
+            ->get();
+        $paths = PickPath::for($stocks->pluck('warehouse_location_id'));
+
+        return $stocks
             ->map(fn (Stock $stock) => [
                 'variant_id' => $stock->product_variant_id,
                 'location_id' => $stock->warehouse_location_id,
                 'code' => $stock->location?->code,
                 'qty' => $stock->qty - (int) ($allocated[$stock->product_variant_id.':'.($stock->warehouse_location_id ?? 'none')]->qty ?? 0),
+                'active' => $stock->location === null || $stock->location->is_active,
+                // Urutan jalur gudang (zona → rak → level → posisi); stok tanpa bin paling akhir.
+                'path' => $paths[$stock->warehouse_location_id]['key'] ?? PickPath::NO_BIN,
             ])
             ->filter(fn ($slot) => $slot['qty'] > 0)
             ->groupBy('variant_id')
-            ->map(fn ($slots) => $slots->sortBy('code')->values());
+            ->map(fn ($slots) => $slots->sortBy('path')->values());
     }
 }

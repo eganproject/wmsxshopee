@@ -115,6 +115,7 @@ class RackController extends Controller
                 Rule::unique('warehouse_racks')->whereIn('warehouse_zone_id', $sameWarehouseZones->all())->ignore($rack)],
             'name' => ['nullable', 'string', 'max:255'],
             'levels' => ['required', 'integer', 'min:1', 'max:50'],
+            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'is_active' => ['nullable', 'boolean'],
             'description' => ['nullable', 'string', 'max:1000'],
             'generate_locations' => ['nullable', 'boolean'],
@@ -126,6 +127,7 @@ class RackController extends Controller
             'code' => 'kode rak',
             'name' => 'nama rak',
             'levels' => 'jumlah level',
+            'sort_order' => 'urutan jalur',
             'description' => 'keterangan',
             'positions' => 'jumlah bin per level',
         ]);
@@ -133,6 +135,7 @@ class RackController extends Controller
         return [
             'rack' => [
                 ...collect($data)->only(['warehouse_zone_id', 'code', 'name', 'levels', 'description'])->all(),
+                'sort_order' => $data['sort_order'] ?? null,
                 'is_active' => $data['is_active'] ?? false,
             ],
             'positions' => ! empty($data['generate_locations']) ? (int) $data['positions'] : 0,

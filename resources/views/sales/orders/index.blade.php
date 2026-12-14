@@ -498,6 +498,11 @@
                                   title="Label resi pesanan ini sudah pernah dicetak. Pastikan tidak dicetak dobel.">
                                 <x-heroicon-o-exclamation-triangle class="size-4" /> <span x-text="count('reprint') + ' sudah pernah dicetak'"></span>
                             </span>
+                            <form method="GET" action="{{ route('sales.orders.pick-list.bulk') }}" target="_blank" data-no-loading x-show="count('picklist')"
+                                  title="Satu picking list untuk semua pesanan yang dicentang: urut zona → rak → level → posisi, total qty per SKU per bin">
+                                <template x-for="id in ids('picklist')" :key="id"><input type="hidden" name="orders[]" :value="id"></template>
+                                <button type="submit" class="btn-secondary"><x-heroicon-o-clipboard-document-list class="size-5" /> Picking List Gabungan <span class="text-slate-500" x-text="'(' + count('picklist') + ')'"></span></button>
+                            </form>
                             <form method="POST" action="{{ route('sales.orders.pick.bulk') }}" x-show="count('pick')"
                                   data-confirm-title="Tandai Sedang Diambil?" :data-confirm="count('pick') + ' pesanan Dikonfirmasi ditandai Sedang Diambil dengan bin usulan otomatis (bin lokasi tetap dulu), sama seperti isian awal di halaman Picking. Pastikan barang sudah diambil sesuai picking list. Pesanan yang stok binnya kurang dilewati.'" data-confirm-text="Tandai Sedang Diambil">
                                 @csrf
