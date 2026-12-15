@@ -400,7 +400,8 @@ class ShipmentFlowTest extends TestCase
         ]);
         $orders = collect(range(1, 12))->map(fn ($i) => $this->shopeeOrder("B{$i}", ['shopee_order_status' => 'PROCESSED', 'tracking_number' => "SPXB{$i}", 'shipping_method' => 'pickup']));
 
-        $parts = $this->get('/sales/orders/shipping-labels?'.http_build_query(['orders' => $orders->pluck('id')->all()]))->assertOk()->viewData('parts');
+        // Dikirim lewat POST: daftar ratusan pesanan tidak muat di URL. Batas lama 50 pesanan sudah dihapus.
+        $parts = $this->post('/sales/orders/shipping-labels', ['orders' => $orders->pluck('id')->all()])->assertOk()->viewData('parts');
 
         $this->assertCount(2, $parts);
         $this->assertCount(10, $parts[0]['numbers']);

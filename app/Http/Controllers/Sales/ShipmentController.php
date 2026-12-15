@@ -42,6 +42,9 @@ class ShipmentController extends Controller
      */
     public const SHOPEE_PART_SIZE = 10;
 
+    /** Batas pesanan sekali cetak gabungan; tiap bagian tetap dibatasi ShopeeLogistics::MAX_DOCUMENTS. */
+    public const MAX_BATCH_ORDERS = 500;
+
     public function create(SalesOrder $order, ShopeeLogistics $logistics, TiktokLogistics $tiktok): View|RedirectResponse
     {
         if (! $order->canArrangeShipment()) {
@@ -240,7 +243,7 @@ class ShipmentController extends Controller
     public function bulkLabel(Request $request, ShopeeLogistics $logistics, TiktokLogistics $tiktok): Response|View|RedirectResponse
     {
         $data = $request->validate([
-            'orders' => ['required', 'array', 'max:'.ShopeeLogistics::MAX_DOCUMENTS],
+            'orders' => ['required', 'array', 'max:'.self::MAX_BATCH_ORDERS],
             'orders.*' => ['integer'],
         ], ['orders.required' => 'Pilih pesanan yang labelnya akan dicetak.', 'orders.max' => 'Maksimal :max label sekali cetak.']);
 
