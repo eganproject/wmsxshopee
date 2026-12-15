@@ -34,6 +34,11 @@ Schedule::command('tiktok:sync --only=orders --queue')->everyFiveMinutes()->with
 Schedule::command('tiktok:sync --only=returns --queue')->hourly()->withoutOverlapping();
 
 // Pesanan marketplace yang tertahan karena stok kurang dicoba dikonfirmasi lagi (juga langsung saat stok bertambah).
+// Label resi disiapkan di latar belakang untuk pesanan yang diatur di luar Optima /
+// yang resinya baru terbit; file lama dibersihkan tiap malam.
+Schedule::command('labels:prefetch')->everyFiveMinutes()->withoutOverlapping(10);
+Schedule::command('labels:prefetch --prune')->dailyAt('02:15');
+
 Schedule::command('orders:retry-held')->everyMinute()->withoutOverlapping(5)->runInBackground();
 
 // Produk semua toko (Shopee & TikTok): tarik produk baru, cocokkan SKU otomatis, lalu kirim stok. Tiap jam.

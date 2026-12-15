@@ -350,7 +350,8 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::delete('orders/saved-filters/{savedFilter}', [OrderSavedFilterController::class, 'destroy'])->middleware('can:sales.view')->name('orders.saved-filters.destroy');
         Route::post('orders/pick', [SalesOrderController::class, 'bulkPick'])->middleware('can:sales.fulfill')->name('orders.pick.bulk');
         Route::post('orders/shipment', [ShipmentController::class, 'bulk'])->middleware('can:sales.fulfill')->name('orders.shipment.bulk');
-        Route::get('orders/shipping-labels', [ShipmentController::class, 'bulkLabel'])->middleware('can:sales.fulfill')->name('orders.shipping-labels');
+        // POST juga diterima: daftar ratusan pesanan tidak muat di batas panjang URL.
+        Route::match(['get', 'post'], 'orders/shipping-labels', [ShipmentController::class, 'bulkLabel'])->middleware('can:sales.fulfill')->name('orders.shipping-labels');
         Route::get('orders/buyer-notes', [SalesOrderController::class, 'buyerNotes'])->middleware('can:sales.view')->name('orders.buyer-notes');
         Route::get('orders/pick-list', [SalesOrderController::class, 'pickListBulk'])->middleware('can:sales.view')->name('orders.pick-list.bulk');
         Route::get('orders/shipping-labels/part', [ShipmentController::class, 'labelPart'])->middleware('can:sales.fulfill')->name('orders.shipping-labels.part');

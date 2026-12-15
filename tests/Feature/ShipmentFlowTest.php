@@ -367,6 +367,48 @@ class ShipmentFlowTest extends TestCase
         $this->assertNotNull($order->fresh()->shipping_label_printed_at);
     }
 
+    public function test_shopee_label_polling_stops_at_time_budget_instead_of_hanging(): void
+    {
+        // Jeda 2 detik per cek, jatah 1 detik: setelah cek pertama waktu habis, dibalas "masih diproses",
+        // bukan menunggu 8 kali sampai nginx membalas 504. Cetak ulang langsung siap.
+        config(['shopee.document_poll_ms' => 2000, 'shopee.document_poll_attempts' => 8, 'shopee.document_budget_seconds' => 1]);
+        $order = $this->shopeeOrder('L3', ['shopee_order_status' => 'PROCESSED', 'tracking_number' => 'SPXID003']);
+        $polls = 0;
+        Http::fake([
+            '*/logistics/get_shipping_document_parameter*' => Http::response(['error' => '', 'response' => ['result_list' => [['order_sn' => 'L3', 'suggest_shipping_document_type' => 'THERMAL_AIR_WAYBILL']]]]),
+            '*/logistics/create_shipping_document*' => Http::response(['error' => '', 'response' => ['result_list' => [['order_sn' => 'L3']]]]),
+            '*/logistics/get_shipping_document_result*' => function () use (&$polls) {
+                $polls++;
+
+                return Http::response(['error' => '', 'response' => ['result_list' => [['order_sn' => 'L3', 'status' => 'PROCESSING']]]]);
+            },
+        ]);
+
+        $start = microtime(true);
+        $this->from("/sales/orders/{$order->id}")->get("/sales/orders/{$order->id}/shipping-label")
+            ->assertRedirect("/sales/orders/{$order->id}")->assertSessionHas('error', fn ($m) => str_contains($m, 'masih diproses'));
+
+        $this->assertSame(1, $polls);
+        $this->assertLessThan(1.5, microtime(true) - $start);
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'download_shipping_document'));
+    }
+
+    public function test_shopee_batch_splits_big_groups_into_small_parts(): void
+    {
+        app(StockService::class)->record(['type' => 'in', 'warehouse_id' => $this->warehouse->id, 'movement_date' => now()->toDateString()], [
+            ['product_variant_id' => $this->kaosM->id, 'to_location_id' => null, 'qty' => 20],
+        ]);
+        $orders = collect(range(1, 12))->map(fn ($i) => $this->shopeeOrder("B{$i}", ['shopee_order_status' => 'PROCESSED', 'tracking_number' => "SPXB{$i}", 'shipping_method' => 'pickup']));
+
+        // Dikirim lewat POST: daftar ratusan pesanan tidak muat di URL. Batas lama 50 pesanan sudah dihapus.
+        $parts = $this->post('/sales/orders/shipping-labels', ['orders' => $orders->pluck('id')->all()])->assertOk()->viewData('parts');
+
+        $this->assertCount(2, $parts);
+        $this->assertCount(10, $parts[0]['numbers']);
+        $this->assertSame($orders->take(10)->pluck('number')->all(), $parts[0]['numbers']);
+        $this->assertSame($orders->slice(10)->pluck('number')->values()->all(), $parts[1]['numbers']);
+    }
+
     public function test_shopee_label_error_is_shown(): void
     {
         $order = $this->shopeeOrder('L2', ['shopee_order_status' => 'PROCESSED', 'tracking_number' => 'X']);

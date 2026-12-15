@@ -226,9 +226,10 @@ class TiktokLogistics
      * Unduh label resi beberapa pesanan TikTok dari toko yang sama sekaligus (paralel).
      *
      * @param  Collection<int, SalesOrder>  $orders
+     * @param  bool  $markPrinted  false saat label hanya disimpan (ShippingLabelCache), bukan dicetak
      * @return array{pdfs: array<int, string>, failed: array<string, string>} PDF per id pesanan, alasan gagal per nomor pesanan
      */
-    public function labels(Collection $orders): array
+    public function labels(Collection $orders, bool $markPrinted = true): array
     {
         $pdfs = [];
         $failed = [];
@@ -293,7 +294,7 @@ class TiktokLogistics
             }
         }
 
-        if ($pdfs !== []) {
+        if ($pdfs !== [] && $markPrinted) {
             SalesOrder::markLabelsPrinted(array_keys($pdfs));
         }
 
