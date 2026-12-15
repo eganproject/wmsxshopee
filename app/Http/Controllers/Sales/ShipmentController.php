@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Sales;
 use App\Http\Controllers\Controller;
 use App\Models\Courier;
 use App\Models\SalesOrder;
+use App\Services\ShippingLabelCache;
 use App\Services\Shopee\ShopeeException;
 use App\Services\Shopee\ShopeeLogistics;
 use App\Services\Tiktok\TiktokException;
@@ -44,6 +45,8 @@ class ShipmentController extends Controller
 
     /** Batas pesanan sekali cetak gabungan; tiap bagian tetap dibatasi ShopeeLogistics::MAX_DOCUMENTS. */
     public const MAX_BATCH_ORDERS = 500;
+
+    public function __construct(private ShippingLabelCache $labelCache) {}
 
     public function create(SalesOrder $order, ShopeeLogistics $logistics, TiktokLogistics $tiktok): View|RedirectResponse
     {
@@ -102,6 +105,7 @@ class ShipmentController extends Controller
             }
 
             $order->refresh();
+            ShippingLabelCache::queue(collect([$order]));
 
             return redirect()->route('sales.orders.show', $order)->with('success', "Pengiriman {$order->number} diatur di TikTok ({$order->shippingMethodLabel()}).".($order->tracking_number ? " Resi {$order->tracking_number}." : ' Resi terisi otomatis begitu terbit.'));
         }
@@ -124,6 +128,7 @@ class ShipmentController extends Controller
             }
 
             $order->refresh();
+            ShippingLabelCache::queue(collect([$order]));
 
             return redirect()->route('sales.orders.show', $order)->with('success', "Pengiriman {$order->number} diatur di Shopee ({$order->shippingMethodLabel()}).".($order->tracking_number ? " Resi {$order->tracking_number}." : ' Resi terisi otomatis begitu terbit.'));
         }
@@ -186,6 +191,8 @@ class ShipmentController extends Controller
         $shopee = $logistics->arrangeMany($orders->filter->isShopee(), $data['method'], $request->user()->id);
         $tiktokResult = $tiktok->arrangeMany($orders->filter->isTiktok(), $data['method'], $request->user()->id);
         $result = ['arranged' => [...$shopee['arranged'], ...$tiktokResult['arranged']], 'failed' => $shopee['failed'] + $tiktokResult['failed']];
+        // Label pesanan yang baru diatur disiapkan di latar belakang supaya Cetak Resi nanti cepat.
+        ShippingLabelCache::queue($orders->filter(fn (SalesOrder $order) => in_array($order->number, $result['arranged'], true)));
 
         $label = SalesOrder::SHIPPING_METHODS[$data['method']]['label'];
         $messages = [];
@@ -226,7 +233,11 @@ class ShipmentController extends Controller
             }
 
             try {
-                $pdf = $tiktok->label($order);
+                $result = $this->tiktokPdfs(new EloquentCollection([$order]), $tiktok);
+                if ($result['pdfs'] === []) {
+                    throw new TiktokException(reset($result['failed']) ?: 'Label TikTok tidak bisa diambil.');
+                }
+                $pdf = reset($result['pdfs']);
             } catch (TiktokException|ValidationException $e) {
                 return back()->with('error', $e instanceof ValidationException ? collect($e->errors())->flatten()->first() : $e->getMessage());
             }
@@ -339,13 +350,14 @@ class ShipmentController extends Controller
         }
 
         try {
-            if ($orders->every->isTiktok() && $orders->count() === 1) {
-                $pdf = $tiktok->label($orders->first());
-            } elseif ($orders->every->isTiktok()) {
-                $result = $tiktok->labels($orders);
+            if ($orders->every->isTiktok()) {
+                $result = $this->tiktokPdfs($orders, $tiktok);
                 $failed = collect($result['failed'])->map(fn ($message, $number) => "{$number}: {$message}")->values();
                 if ($result['pdfs'] === []) {
                     return $fail($failed->take(3)->implode(' · ') ?: 'Label TikTok tidak bisa diambil.');
+                }
+                if (count($result['pdfs']) === 1 && $failed->isEmpty()) {
+                    return response(reset($result['pdfs']), 200, ['Content-Type' => 'application/pdf']);
                 }
 
                 // Paket yang gagal disebutkan, label lainnya tetap dicetak.
@@ -354,7 +366,7 @@ class ShipmentController extends Controller
                     'warning' => $failed->isNotEmpty() ? 'Gagal: '.$failed->implode(' · ') : null,
                 ]));
             } elseif ($orders->every->isShopee()) {
-                $documents = $logistics->documents($orders);
+                $documents = $this->shopeePdfs($orders, $logistics);
                 if (count($documents) > 1) {
                     // Shopee memecah label jadi beberapa PDF; browser yang menyatukannya.
                     return response()->json(['pdfs' => array_map('base64_encode', $documents)]);
@@ -401,7 +413,11 @@ class ShipmentController extends Controller
         }
 
         try {
-            $pdf = $logistics->label($printable);
+            $documents = $this->shopeePdfs($printable, $logistics);
+            if (count($documents) > 1) {
+                throw new ShopeeException('Shopee tidak bisa menyatukan label pesanan ini dalam satu PDF. Gunakan cetak resi gabungan.');
+            }
+            $pdf = $documents[0];
         } catch (ShopeeException|ValidationException $e) {
             $message = $e instanceof ValidationException ? collect($e->errors())->flatten()->first() : $e->getMessage();
 
@@ -414,6 +430,71 @@ class ShipmentController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$name.'.pdf"',
         ]);
+    }
+
+    /**
+     * PDF label Shopee: yang sudah disiapkan di latar belakang dibaca dari simpanan
+     * (urut pesanan), sisanya diambil langsung dari Shopee seperti biasa.
+     *
+     * @param  EloquentCollection<int, SalesOrder>  $orders
+     * @return list<string>
+     */
+    private function shopeePdfs(EloquentCollection $orders, ShopeeLogistics $logistics): array
+    {
+        $cached = [];
+        $live = new EloquentCollection;
+        foreach ($orders as $order) {
+            if (($pdf = $this->labelCache->get($order)) !== null) {
+                $cached[$order->id] = $pdf;
+            } else {
+                $live->push($order);
+            }
+        }
+
+        $pdfs = array_values($cached);
+        if ($live->isNotEmpty()) {
+            $pdfs = [...$pdfs, ...$logistics->documents($live)];
+        }
+        SalesOrder::markLabelsPrinted(array_keys($cached));
+
+        return $pdfs;
+    }
+
+    /**
+     * PDF label TikTok per id pesanan (urut pesanan): dari simpanan bila sudah disiapkan,
+     * sisanya diambil dari TikTok.
+     *
+     * @param  EloquentCollection<int, SalesOrder>  $orders
+     * @return array{pdfs: array<int, string>, failed: array<string, string>}
+     */
+    private function tiktokPdfs(EloquentCollection $orders, TiktokLogistics $tiktok): array
+    {
+        $pdfs = [];
+        $failed = [];
+        $live = new EloquentCollection;
+        foreach ($orders as $order) {
+            if (($pdf = $this->labelCache->get($order)) !== null) {
+                $pdfs[$order->id] = $pdf;
+            } else {
+                $live->push($order);
+            }
+        }
+        SalesOrder::markLabelsPrinted(array_keys($pdfs));
+
+        if ($live->isNotEmpty()) {
+            $result = $tiktok->labels($live);
+            $pdfs += $result['pdfs'];
+            $failed = $result['failed'];
+        }
+
+        $ordered = [];
+        foreach ($orders as $order) {
+            if (isset($pdfs[$order->id])) {
+                $ordered[$order->id] = $pdfs[$order->id];
+            }
+        }
+
+        return ['pdfs' => $ordered, 'failed' => $failed];
     }
 
     /** @return array<string, mixed> */

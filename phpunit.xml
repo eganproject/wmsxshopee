@@ -28,6 +28,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="MARKETPLACE_INSTANT_STOCK_PUSH" value="false"/>
+        <env name="MARKETPLACE_LABEL_PREFETCH" value="false"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="TIKTOK_MIN_INTERVAL_MS" value="0"/>

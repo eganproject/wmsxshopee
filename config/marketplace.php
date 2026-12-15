@@ -17,6 +17,13 @@ return [
     // Supervisor). Set false bila worker sudah dijalankan Supervisor di VPS.
     'queue_in_scheduler' => (bool) env('QUEUE_IN_SCHEDULER', true),
 
+    // Siapkan label resi di latar belakang begitu pengiriman diatur (lewat antrean):
+    // PDF label diambil dari Shopee/TikTok dan disimpan, jadi Cetak Resi tinggal
+    // menggabungkan file. Butuh queue worker. File dihapus setelah pesanan dikirim
+    // selama label_prefetch_keep_days hari.
+    'label_prefetch' => (bool) env('MARKETPLACE_LABEL_PREFETCH', true),
+    'label_prefetch_keep_days' => (int) env('MARKETPLACE_LABEL_PREFETCH_KEEP_DAYS', 30),
+
     // Awalan SKU marketplace yang biasanya berarti produk paket. SKU berawalan ini
     // yang dipetakan ke produk biasa (bukan Produk Paket) diberi peringatan, karena
     // stoknya lalu dihitung dari produk itu, bukan dari isi paket. Pisahkan dengan koma.

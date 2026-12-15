@@ -495,6 +495,47 @@ class ShopeeLogistics
     }
 
     /**
+     * Unduh label tiap pesanan sebagai PDF terpisah, untuk disimpan per pesanan oleh
+     * ShippingLabelCache. Tidak menandai label dicetak. Pesanan yang resinya belum terbit
+     * atau labelnya belum siap dibalas ShopeeException (kode optima.tracking_pending /
+     * optima.document_pending) supaya pemanggil bisa mencoba lagi nanti.
+     *
+     * @param  Collection<int, SalesOrder>  $orders  pesanan dari satu toko
+     * @return array<int, string|ShopeeException> PDF atau error per id pesanan
+     */
+    public function documentsEach(Collection $orders, int $budgetSeconds = 120): array
+    {
+        $orders = $orders->values();
+
+        if ($orders->isEmpty()) {
+            return [];
+        }
+        if ($orders->pluck('shopee_shop_id')->unique()->count() > 1) {
+            throw ValidationException::withMessages(['orders' => 'Label hanya bisa diambil bersamaan untuk pesanan dari toko Shopee yang sama.']);
+        }
+
+        $api = $this->api($orders->first());
+        $this->fetchTrackingMany($api, $orders->filter(fn (SalesOrder $order) => blank($order->tracking_number))->values());
+
+        $results = [];
+        $ready = collect();
+        foreach ($orders as $order) {
+            if (blank($order->tracking_number)) {
+                $results[$order->id] = new ShopeeException('Nomor resi dari Shopee belum terbit.', 'optima.tracking_pending');
+            } else {
+                $ready->push($order);
+            }
+        }
+
+        $pdfs = $this->downloadMany($api, $ready->map(fn (SalesOrder $order) => collect([$order]))->all(), microtime(true) + max(1, $budgetSeconds));
+        foreach ($ready as $i => $order) {
+            $results[$order->id] = $pdfs[$i];
+        }
+
+        return $results;
+    }
+
+    /**
      * Kelompok pesanan yang kemungkinan besar boleh diunduh Shopee dalam satu PDF.
      *
      * @param  Collection<int, SalesOrder>  $orders
@@ -594,7 +635,7 @@ class ShopeeLogistics
         }
 
         foreach (array_diff_key($groups, $results, $ready) as $i => $_) {
-            $results[$i] = new ShopeeException('Label resi masih diproses Shopee. Coba cetak lagi sebentar lagi.');
+            $results[$i] = new ShopeeException('Label resi masih diproses Shopee. Coba cetak lagi sebentar lagi.', 'optima.document_pending');
         }
 
         foreach ($step('DOWNLOAD', '/api/v2/logistics/download_shipping_document', fn ($i) => [

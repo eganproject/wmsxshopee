@@ -58,6 +58,13 @@ Cetak resi sudah dibatasi dari sisi aplikasi: label Shopee ditunggu paling lama
 "masih diproses, coba lagi"; cetak gabungan memecah label jadi bagian kecil (maks. 10
 pesanan Shopee per bagian) dan bagian yang gagal bisa diulang dari halamannya.
 
+Supaya cetak cepat, label disiapkan di latar belakang (`MARKETPLACE_LABEL_PREFETCH=true`,
+bawaan): begitu pengiriman diatur, queue worker mengambil PDF label dari Shopee/TikTok dan
+menyimpannya di `storage/app/private/shipping-labels/`; penjadwal `labels:prefetch` tiap 5
+menit menyusul pesanan yang diatur di luar Optima atau yang resinya baru terbit. Cetak Resi
+lalu tinggal membaca file itu. Butuh worker Supervisor dan cron `schedule:run` berjalan;
+file dihapus `MARKETPLACE_LABEL_PREFETCH_KEEP_DAYS` (30) hari setelah pesanan dikirim.
+
 Yang perlu dicek di server bila 504 masih muncul:
 
 1. Batas nginx untuk site ini (`/etc/nginx/sites-available/optisync.tech`, blok `location ~ \.php$`):
