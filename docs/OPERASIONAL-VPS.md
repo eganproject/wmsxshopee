@@ -1,6 +1,6 @@
-# Operasional VPS: backup offsite & Redis
+# Operasional VPS: backup offsite, Redis & batas waktu request
 
-Dua pengaturan opsional di server. Keduanya hanya lewat `.env`, tanpa ubah kode.
+Pengaturan di server. Bagian 1 dan 2 hanya lewat `.env`, tanpa ubah kode.
 
 ## 1. Backup offsite (disarankan)
 
@@ -46,3 +46,33 @@ dan antrean lebih cepat. Driver PHP (`predis`) sudah ikut di composer.
 4. `php artisan config:cache`.
 
 Untuk kembali ke MySQL, kembalikan kedua nilai ke `database` dan perintah worker ke `queue:work database`.
+
+## 3. Error 504 (Gateway Timeout) saat cetak resi / aksi lain
+
+504 datang dari nginx: PHP masih bekerja (menunggu Shopee/TikTok) lebih lama dari
+`fastcgi_read_timeout` (bawaan 60 detik). Yang menghabiskan waktu bukan CPU, jadi
+`max_execution_time` PHP tidak memutusnya dan di `storage/logs/laravel.log` tidak ada error.
+
+Cetak resi sudah dibatasi dari sisi aplikasi: label Shopee ditunggu paling lama
+`SHOPEE_DOCUMENT_BUDGET_SECONDS` (bawaan 40 detik, di bawah batas nginx) lalu dibalas
+"masih diproses, coba lagi"; cetak gabungan memecah label jadi bagian kecil (maks. 10
+pesanan Shopee per bagian) dan bagian yang gagal bisa diulang dari halamannya.
+
+Yang perlu dicek di server bila 504 masih muncul:
+
+1. Batas nginx untuk site ini (`/etc/nginx/sites-available/optisync.tech`, blok `location ~ \.php$`):
+
+   ```nginx
+   fastcgi_read_timeout 120s;
+   fastcgi_send_timeout 120s;
+   ```
+
+   lalu `nginx -t && systemctl reload nginx`. Lihat waktu request yang kena 504 di
+   `/var/log/nginx/access.log` (status 504) dan alasannya di `/var/log/nginx/error.log`
+   ("upstream timed out").
+2. PHP-FPM: pastikan `request_terminate_timeout` di pool (`/etc/php/8.3/fpm/pool.d/*.conf`)
+   kosong/0 atau lebih besar dari batas nginx, dan jumlah worker (`pm.max_children`) tidak
+   habis dipakai request lain yang lama; `/var/log/php8.3-fpm.log` mencatat "server reached
+   pm.max_children".
+3. Riwayat panggilan Shopee/TikTok yang lambat atau kena batas panggilan tercatat di
+   `storage/logs/laravel.log`; 429 beruntun membuat cetak resi menunggu jeda ulang.

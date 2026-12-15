@@ -49,6 +49,11 @@ return [
     'document_poll_attempts' => (int) env('SHOPEE_DOCUMENT_POLL_ATTEMPTS', 8),
     'document_poll_ms' => (int) env('SHOPEE_DOCUMENT_POLL_MS', 1000),
 
+    // Batas waktu total (detik) menunggu label satu kali cetak. Lewat dari ini, label yang
+    // belum siap dibalas "masih diproses, coba lagi" supaya request selesai sebelum batas
+    // waktu nginx/PHP-FPM (biasanya 60 detik) dan tidak berakhir sebagai error 504.
+    'document_budget_seconds' => (int) env('SHOPEE_DOCUMENT_BUDGET_SECONDS', 40),
+
     // Atur pengiriman & cetak resi banyak pesanan: sebanyak ini panggilan ke Shopee
     // dikirim bersamaan (paralel), bukan satu per satu.
     'concurrency' => (int) env('SHOPEE_CONCURRENCY', 8),

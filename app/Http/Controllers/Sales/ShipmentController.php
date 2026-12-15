@@ -35,6 +35,13 @@ class ShipmentController extends Controller
     /** Jumlah paket TikTok per bagian cetak gabungan. */
     public const TIKTOK_PART_SIZE = 10;
 
+    /**
+     * Pesanan Shopee per bagian cetak gabungan. Bagian kecil selesai jauh di bawah batas waktu
+     * web server (nginx/PHP-FPM, biasanya 60 detik): paket yang ditolak diunduh bersamaan pun
+     * paling banyak sebanyak ini, dan satu bagian yang lambat tidak menahan bagian lain.
+     */
+    public const SHOPEE_PART_SIZE = 10;
+
     public function create(SalesOrder $order, ShopeeLogistics $logistics, TiktokLogistics $tiktok): View|RedirectResponse
     {
         if (! $order->canArrangeShipment()) {
@@ -269,7 +276,8 @@ class ShipmentController extends Controller
 
         $parts = collect();
         foreach ($printable->filter->isShopee()->groupBy('shopee_shop_id') as $shopOrders) {
-            foreach (ShopeeLogistics::compatibleGroups($shopOrders) as $group) {
+            foreach (ShopeeLogistics::compatibleGroups($shopOrders)->flatMap->chunk(self::SHOPEE_PART_SIZE) as $group) {
+                $group = $group->values();
                 $parts->push([
                     'type' => 'shopee',
                     'title' => 'Shopee · '.($group->first()->shopeeShop?->displayName() ?? 'Toko'),

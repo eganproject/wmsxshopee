@@ -452,9 +452,10 @@ class ShopeeLogistics
         }
 
         // Semua kelompok diproses bersamaan; kelompok yang ditolak Shopee diunduh per pesanan,
-        // juga bersamaan, bukan satu per satu.
+        // juga bersamaan, bukan satu per satu. Satu batas waktu untuk seluruh cetakan ini.
+        $deadline = microtime(true) + max(1, (int) config('shopee.document_budget_seconds', 40));
         $groups = self::compatibleGroups($orders)->all();
-        $results = $this->downloadMany($api, $groups);
+        $results = $this->downloadMany($api, $groups, $deadline);
         $singles = [];
 
         foreach ($groups as $i => $group) {
@@ -470,7 +471,7 @@ class ShopeeLogistics
             }
         }
 
-        $singleResults = $this->downloadMany($api, collect($singles)->flatten(1)->all());
+        $singleResults = $this->downloadMany($api, collect($singles)->flatten(1)->all(), $deadline);
         foreach ($singleResults as $result) {
             if ($result instanceof ShopeeException) {
                 throw $result;
@@ -507,11 +508,14 @@ class ShopeeLogistics
     /**
      * Buat & unduh label untuk beberapa kelompok pesanan sekaligus. Tiap tahap
      * (parameter, buat label, cek status, unduh) dikirim paralel untuk semua kelompok.
+     * Menunggu label siap berhenti saat $deadline (microtime) lewat: kelompok yang belum
+     * siap dibalas error "masih diproses" (label sudah dibuat, cetak ulang langsung siap),
+     * bukan dibiarkan menggantung sampai nginx membalas 504.
      *
      * @param  list<Collection<int, SalesOrder>>  $groups
      * @return list<string|ShopeeException> PDF atau error per kelompok, urutan sama dengan $groups
      */
-    private function downloadMany(ShopeeShopApi $api, array $groups): array
+    private function downloadMany(ShopeeShopApi $api, array $groups, ?float $deadline = null): array
     {
         $results = [];
         $lists = [];
@@ -581,7 +585,12 @@ class ShopeeLogistics
                 break;
             }
 
-            usleep(max(0, (int) config('shopee.document_poll_ms', 1000)) * 1000);
+            $pollMs = max(0, (int) config('shopee.document_poll_ms', 1000));
+            if ($deadline !== null && microtime(true) + $pollMs / 1000 >= $deadline) {
+                break;
+            }
+
+            usleep($pollMs * 1000);
         }
 
         foreach (array_diff_key($groups, $results, $ready) as $i => $_) {

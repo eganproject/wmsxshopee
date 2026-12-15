@@ -16,6 +16,13 @@ const status = root.querySelector('[data-status]');
 const frame = root.querySelector('[data-frame]');
 const printButton = root.querySelector('[data-print]');
 const downloadLink = root.querySelector('[data-download]');
+const retryButton = root.querySelector('[data-retry]');
+
+// Hasil tiap bagian disimpan supaya bagian yang gagal bisa diulang tanpa mengunduh ulang yang sudah berhasil.
+const results = new Array(parts.length);
+// Pesan yang berarti label sudah dibuat tetapi belum siap: bagian itu diulang otomatis sekali.
+const RETRY_LATER = /masih diproses|coba (cetak )?lagi/i;
+let autoRetried = false;
 
 function setPartState(index, state, message = '') {
     const row = list.children[index];
@@ -49,15 +56,14 @@ async function fetchPart(part) {
     return { pdf: await response.arrayBuffer() };
 }
 
-/** Jalankan pengunduhan beberapa sekaligus, hasil tetap berurutan sesuai bagian. */
-async function fetchAll() {
-    const results = new Array(parts.length);
+/** Unduh bagian-bagian yang diminta beberapa sekaligus; hasil disimpan sesuai urutan bagian. */
+async function fetchAll(indexes = parts.map((_, index) => index)) {
     let next = 0;
     let done = 0;
 
     async function worker() {
-        while (next < parts.length) {
-            const index = next++;
+        while (next < indexes.length) {
+            const index = indexes[next++];
             setPartState(index, 'loading', 'Mengambil label...');
             try {
                 results[index] = await fetchPart(parts[index]);
@@ -68,13 +74,18 @@ async function fetchAll() {
                 setPartState(index, 'error', error.message);
             }
             done++;
-            status.textContent = `Mengambil label ${done} dari ${parts.length} bagian...`;
+            status.textContent = `Mengambil label ${done} dari ${indexes.length} bagian...`;
         }
     }
 
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, parts.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, indexes.length) }, worker));
 
     return results;
+}
+
+/** Bagian yang gagal seluruhnya (bukan sekadar peringatan sebagian) dan layak diulang. */
+function failedIndexes() {
+    return parts.map((_, index) => index).filter((index) => results[index]?.error);
 }
 
 /* ---------- Label manual digambar langsung ke PDF (100 x 150 mm) ---------- */
@@ -225,13 +236,26 @@ async function merge(results) {
     return doc.getPageCount() ? doc.save() : null;
 }
 
-async function run() {
-    status.textContent = `Mengambil label 0 dari ${parts.length} bagian...`;
-    const results = await fetchAll();
-    status.textContent = 'Menyatukan label...';
+async function run(indexes) {
+    root.dataset.state = 'loading';
+    retryButton.hidden = true;
+    status.dataset.tone = '';
+    status.textContent = `Mengambil label 0 dari ${(indexes ?? parts).length} bagian...`;
+    await fetchAll(indexes);
 
+    // Label yang Shopee/TikTok belum selesai siapkan diulang otomatis sekali, setelah jeda singkat.
+    const later = failedIndexes().filter((index) => RETRY_LATER.test(results[index].error));
+    if (later.length && !autoRetried) {
+        autoRetried = true;
+        status.textContent = `${later.length} bagian belum siap, dicoba lagi...`;
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        await fetchAll(later);
+    }
+
+    status.textContent = 'Menyatukan label...';
     const bytes = await merge(results);
     const failed = list.querySelectorAll('[data-state="error"]').length;
+    retryButton.hidden = failedIndexes().length === 0;
 
     if (!bytes) {
         root.dataset.state = 'error';
@@ -239,6 +263,7 @@ async function run() {
         return;
     }
 
+    if (frame.src) URL.revokeObjectURL(frame.src);
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     frame.src = url;
     downloadLink.href = url;
@@ -249,6 +274,8 @@ async function run() {
         : 'Semua label siap dicetak dalam satu PDF.';
     if (!failed) root.querySelector('[data-parts-wrap]').open = false;
 }
+
+retryButton.addEventListener('click', () => run(failedIndexes()));
 
 printButton.addEventListener('click', () => {
     try {

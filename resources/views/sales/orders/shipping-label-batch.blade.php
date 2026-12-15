@@ -19,6 +19,7 @@
         .btn { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid #d1d8dd; background: #fff; color: inherit; cursor: pointer; text-decoration: none; }
         .btn.primary { background: #171717; border-color: #171717; color: #fff; }
         .btn[disabled], .btn.disabled { opacity: .45; pointer-events: none; }
+        .btn[hidden] { display: none; }
         #label-batch:not([data-state="ready"]) [data-print], #label-batch:not([data-state="ready"]) [data-download] { opacity: .45; pointer-events: none; }
         details { background: #fff; border-bottom: 1px solid #e2e6e9; padding: 0 16px; }
         summary { cursor: pointer; padding: 8px 0; color: #525252; font-size: 13px; }
@@ -55,6 +56,7 @@
         <span class="status" data-status>Menyiapkan label...</span>
         <div class="actions">
             <button type="button" class="btn" onclick="window.close()">Tutup</button>
+            <button type="button" class="btn" data-retry hidden>Ulangi yang gagal</button>
             <a class="btn" data-download download="resi-gabungan-{{ now()->format('Ymd-His') }}.pdf">Unduh PDF</a>
             <button type="button" class="btn primary" data-print>Cetak</button>
         </div>
