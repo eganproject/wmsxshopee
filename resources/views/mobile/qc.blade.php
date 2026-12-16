@@ -1,5 +1,5 @@
 <x-layouts.mobile title="QC Kemas" with-bar :sub="$warehouse?->name" :back="route('mobile.home')">
-    <div x-data="qcApp" class="content stack">
+    <div x-data="qcApp({ canManual: @js($canManual), canSubstitute: @js($canSubstitute) })" class="content stack">
         {{-- Langkah 1: scan resi / pesanan --}}
         <template x-if="step === 'find'">
             <div class="stack">
@@ -91,16 +91,33 @@
                                 <div class="t mono" style="font-size:13px" x-text="line.sku"></div>
                                 <div class="m" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" x-text="line.name"></div>
                                 <div class="m" x-show="line.exempt" style="font-weight:600">Tanpa scan QC</div>
+                                <div class="m" x-show="manual[line.variant_id] > 0" style="font-weight:600;color:var(--warn)" x-text="`${manual[line.variant_id] || 0} dihitung manual (tanpa scan)`"></div>
+                                <button type="button" class="btn s" style="margin-top:6px;padding:4px 10px;font-size:12px" x-show="canSubstitute && !held && !line.exempt" @click="openSubstitute(line)"><x-m-icon name="undo" size="xs" />Ganti SKU</button>
                             </div>
-                            <div class="step">
-                                <button type="button" @click="adjust(line, -1)" aria-label="Kurangi"><x-m-icon name="minus" size="s" /></button>
-                                <input type="text" readonly :value="`${scanned[line.variant_id] || 0}/${line.qty}`" style="width:56px;font-size:13.5px">
-                                <button type="button" @click="adjust(line, 1)" aria-label="Tambah"><x-m-icon name="plus" size="s" /></button>
-                            </div>
+                            {{-- Hitung manual (tanpa scan) hanya untuk pemilik izin sales.qc_manual_count; server mengecek lagi dan mencatatnya. --}}
+                            <template x-if="canManual && !line.exempt">
+                                <div class="step">
+                                    <button type="button" @click="adjust(line, -1)" aria-label="Kurangi"><x-m-icon name="minus" size="s" /></button>
+                                    <input type="text" readonly :value="`${scanned[line.variant_id] || 0}/${line.qty}`" style="width:56px;font-size:13.5px">
+                                    <button type="button" @click="adjust(line, 1)" aria-label="Tambah"><x-m-icon name="plus" size="s" /></button>
+                                </div>
+                            </template>
+                            <template x-if="!canManual || line.exempt">
+                                <span class="chip" :class="(scanned[line.variant_id] || 0) >= line.qty && 'ok'" x-text="`${scanned[line.variant_id] || 0}/${line.qty}`"></span>
+                            </template>
                         </div>
                     </template>
                 </div>
-                <p class="muted" style="font-size:11.5px;margin:0 2px">Tombol + − untuk barang yang barcodenya rusak. Scan tetap disarankan.</p>
+                <p class="muted" style="font-size:11.5px;margin:0 2px" x-show="canManual">Tombol + − hanya untuk barang yang barcodenya rusak. Hitungan manual wajib diberi alasan dan tercatat atas nama Anda.</p>
+                <p class="muted" style="font-size:11.5px;margin:0 2px" x-show="!canManual">Tiap barang harus discan. Barcode rusak? Ketik SKU-nya di kolom scan, atau Tahan QC.</p>
+
+                <template x-if="manualTotal > 0">
+                    <div class="card pad" style="border-color:var(--warn)">
+                        <div class="field-label" style="margin-top:0">Alasan hitung manual <span style="color:var(--bad)">*</span></div>
+                        <input x-model="manualReason" class="input" maxlength="255" placeholder="cth. barcode rusak / tidak terbaca" autocomplete="off">
+                        <div class="muted" style="font-size:11.5px;margin-top:6px" x-text="`${manualTotal} pcs dihitung tanpa scan. Tercatat di log QC.`"></div>
+                    </div>
+                </template>
 
                 <div class="field-label">Foto paket <span style="font-weight:500">(opsional)</span></div>
                 <div class="photos">
@@ -117,9 +134,50 @@
 
                 <div class="bar">
                     <button type="button" class="btn s sq" @click="reset()" aria-label="Batal"><x-m-icon name="x" /></button>
-                    <button type="button" class="btn p" :disabled="!complete || held" :class="busy && 'is-busy'" @click="finish()">
-                        <x-m-icon name="check" x-show="!busy" /><span x-text="complete ? 'Selesai QC' : `Scan ${total - done} barang lagi`"></span>
+                    <button type="button" class="btn p" :disabled="!canFinish" :class="busy && 'is-busy'" @click="finish()">
+                        <x-m-icon name="check" x-show="!busy" /><span x-text="!complete ? `Scan ${total - done} barang lagi` : (manualTotal > 0 && !manualReason.trim() ? 'Isi alasan hitung manual' : 'Selesai QC')"></span>
                     </button>
+                </div>
+            </div>
+        </template>
+
+        {{-- Ganti SKU (substitusi): barang pesanan diganti varian lain dengan alasan; izin sales.qc_substitute --}}
+        <template x-if="sub">
+            <div>
+                <div class="sheet-bg" @click="closeSubstitute()"></div>
+                <div class="sheet" role="dialog" aria-modal="true">
+                    <div class="grab"></div>
+                    <div class="row">
+                        <div class="grow">
+                            <h3 style="margin:0">Ganti SKU</h3>
+                            <div class="muted" style="font-size:12.5px" x-text="`${sub.line.sku} · ${sub.line.name}`"></div>
+                        </div>
+                        <button type="button" class="btn s sq" @click="closeSubstitute()" aria-label="Tutup"><x-m-icon name="x" /></button>
+                    </div>
+                    <p class="muted" style="font-size:12.5px;margin:0">Stok pengganti diambil dari bin dengan stok bebas. Penggantian dicatat beserta alasannya.</p>
+
+                    <div class="field-label">SKU / barcode pengganti <span style="color:var(--bad)">*</span></div>
+                    <form class="scanfield" style="margin:0" @submit.prevent="$refs.subQty?.focus()">
+                        <input x-model="sub.toCode" class="input mono" placeholder="Scan / ketik SKU pengganti" autocomplete="off" autocapitalize="off" maxlength="100">
+                        <button type="button" class="btn b sq" @click="$scan({ mode: 'full', continuous: false, hint: 'Scan barang pengganti' })" aria-label="Scan"><x-m-icon name="scan" /></button>
+                    </form>
+
+                    <div class="field-label">Jumlah yang diganti <span style="color:var(--bad)">*</span></div>
+                    <div class="step" style="align-self:flex-start">
+                        <button type="button" @click="sub.qty = Math.max(1, sub.qty - 1)" aria-label="Kurangi"><x-m-icon name="minus" size="s" /></button>
+                        <input x-ref="subQty" type="number" inputmode="numeric" min="1" :max="sub.line.qty" x-model.number="sub.qty" style="width:64px;font-size:13.5px">
+                        <button type="button" @click="sub.qty = Math.min(sub.line.qty, sub.qty + 1)" aria-label="Tambah"><x-m-icon name="plus" size="s" /></button>
+                        <span class="muted" style="font-size:12px;margin-left:8px" x-text="`dari ${sub.line.qty}`"></span>
+                    </div>
+
+                    <div class="field-label">Alasan <span style="color:var(--bad)">*</span></div>
+                    <input x-model="sub.reason" class="input" maxlength="255" placeholder="cth. warna merah habis, pembeli setuju diganti biru" autocomplete="off">
+
+                    <template x-if="sub.error">
+                        <div class="banner bad"><x-m-icon name="alert" size="s" /><div><b>Gagal mengganti</b><span x-text="sub.error"></span></div></div>
+                    </template>
+
+                    <button type="button" class="btn p" style="width:100%;margin-top:14px" :disabled="!sub.toCode.trim() || !sub.reason.trim() || sub.qty < 1 || busy" :class="busy && 'is-busy'" @click="substitute()"><x-m-icon name="check" x-show="!busy" />Ganti barang</button>
                 </div>
             </div>
         </template>

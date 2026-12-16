@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Sales;
 use App\Http\Controllers\Controller;
 use App\Models\ProductVariant;
 use App\Models\QcExemptVariant;
+use App\Models\QcManualCount;
 use App\Models\QcSubstitution;
 use App\Models\SalesOrder;
 use App\Models\ScanDuplicateAttempt;
@@ -52,6 +53,51 @@ class QcLogController extends Controller
 
         return view('sales.qc.substitutions', [
             'rows' => $query->paginate(50)->withQueryString(),
+            'from' => $from,
+            'to' => $to,
+            'warehouses' => Warehouse::orderBy('code')->get(),
+        ]);
+    }
+
+    /** Barang yang dihitung manual (tombol + / −, tanpa scan) saat QC, beserta alasan dan petugasnya. */
+    public function manual(Request $request): View|BinaryFileResponse
+    {
+        [$from, $to] = $this->range($request);
+        $search = trim((string) $request->input('search'));
+
+        $query = QcManualCount::query()
+            ->with(['order.warehouse', 'variant.product', 'user'])
+            ->whereHas('order', fn (Builder $q) => $q->when($request->filled('warehouse'), fn ($q) => $q->where('warehouse_id', $request->integer('warehouse'))))
+            ->whereBetween('created_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
+            ->when($request->filled('user'), fn (Builder $q) => $q->where('user_id', $request->integer('user')))
+            ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
+                ->where('reason', 'like', "%{$search}%")
+                ->orWhereHas('order', fn ($o) => $o->where('number', 'like', "%{$search}%")->orWhere('tracking_number', 'like', "%{$search}%"))
+                ->orWhereHas('variant', fn ($v) => $v->where('sku', 'like', "%{$search}%"))))
+            ->latest('id');
+
+        if ($request->input('export') === 'xlsx') {
+            return XlsxExport::download('hitung-manual-qc-'.now()->format('Ymd-His').'.xlsx',
+                ['Waktu', 'Pesanan', 'Resi', 'Gudang', 'SKU', 'Nama', 'Qty Manual', 'Alasan', 'Sumber', 'Oleh'],
+                $query->lazy(500)->map(fn (QcManualCount $row) => [
+                    $row->created_at->format('d/m/Y H:i'), $row->order?->number, $row->order?->tracking_number, $row->order?->warehouse?->code,
+                    $row->variant?->sku, $row->variant?->fullName(), $row->qty, $row->reason, $row->sourceLabel(), $row->user?->name,
+                ]));
+        }
+
+        // Rekap per petugas dalam rentang yang sama: siapa yang paling sering menghitung tanpa scan.
+        $byUser = QcManualCount::query()
+            ->selectRaw('user_id, count(*) as rows_count, sum(qty) as qty_sum')
+            ->whereBetween('created_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
+            ->whereHas('order', fn (Builder $q) => $q->when($request->filled('warehouse'), fn ($q) => $q->where('warehouse_id', $request->integer('warehouse'))))
+            ->groupBy('user_id')
+            ->orderByDesc('rows_count')
+            ->with('user')
+            ->get();
+
+        return view('sales.qc.manual', [
+            'rows' => $query->paginate(50)->withQueryString(),
+            'byUser' => $byUser,
             'from' => $from,
             'to' => $to,
             'warehouses' => Warehouse::orderBy('code')->get(),

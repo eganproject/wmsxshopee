@@ -1,8 +1,9 @@
-{{-- Navigasi halaman QC Kemas: Antrean → Substitusi SKU → Scan Resi Ganda → SKU Tanpa Scan QC --}}
+{{-- Navigasi halaman QC Kemas: Antrean → Substitusi SKU → Hitung Manual → Scan Resi Ganda → SKU Tanpa Scan QC --}}
 @php
     $tabs = [
         ['label' => 'Antrean QC', 'route' => 'sales.qc.index', 'active' => ['sales.qc.index', 'sales.qc.show'], 'icon' => 'heroicon-o-viewfinder-circle'],
         ['label' => 'Substitusi SKU', 'route' => 'sales.qc.substitutions', 'active' => 'sales.qc.substitutions', 'icon' => 'heroicon-o-arrows-right-left'],
+        ['label' => 'Hitung Manual', 'route' => 'sales.qc.manual', 'active' => 'sales.qc.manual', 'icon' => 'heroicon-o-hand-raised'],
         ['label' => 'Scan Resi Ganda', 'route' => 'sales.qc.duplicates', 'active' => 'sales.qc.duplicates', 'icon' => 'heroicon-o-document-duplicate'],
         ['label' => 'SKU Tanpa Scan', 'route' => 'sales.qc.exempt', 'active' => 'sales.qc.exempt', 'icon' => 'heroicon-o-no-symbol'],
     ];
