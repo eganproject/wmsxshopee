@@ -3,13 +3,16 @@
 namespace App\Http\Controllers\Mobile;
 
 use App\Http\Controllers\Controller;
+use App\Models\ProductVariant;
 use App\Models\SalesOrder;
 use App\Models\ScanDuplicateAttempt;
 use App\Services\FulfillmentScan;
 use App\Services\QcControl;
 use App\Support\Activity;
+use App\Support\Barcodes;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -22,7 +25,12 @@ class QcController extends Controller
 
     public function index(Request $request): View
     {
-        return view('mobile.qc', ['warehouse' => $this->mobileWarehouse($request)]);
+        return view('mobile.qc', [
+            'warehouse' => $this->mobileWarehouse($request),
+            // Tombol + / − (hitung tanpa scan) dan Ganti SKU hanya tampil untuk pemilik izinnya; server mengecek lagi.
+            'canManual' => $request->user()->can('sales.qc_manual_count'),
+            'canSubstitute' => $request->user()->can('sales.qc_substitute'),
+        ]);
     }
 
     /** Antrean QC gudang aktif, disimpan di HP supaya QC tetap bisa jalan saat sinyal hilang. */
@@ -78,15 +86,19 @@ class QcController extends Controller
         $data = $request->validate([
             'scanned' => ['present', 'array'],
             'scanned.*' => ['integer', 'min:0'],
+            // Bagian yang dihitung lewat tombol + / − (tanpa scan): izin khusus, wajib alasan.
+            'manual' => ['nullable', 'array'],
+            'manual.*' => ['integer', 'min:0'],
+            'manual_reason' => ['nullable', 'string', 'max:255'],
             'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-        ], ['photo.max' => 'Foto paket maksimal 5 MB.'], ['photo' => 'foto paket']);
+        ], ['photo.max' => 'Foto paket maksimal 5 MB.'], ['photo' => 'foto paket', 'manual_reason' => 'alasan hitung manual']);
 
         if ($order->hasStatus('packed') || $order->hasStatus('shipped')) {
             // Dikirim ulang dari antrean offline padahal sudah tersimpan sebelumnya.
             return response()->json(['message' => "{$order->number} sudah lolos QC.", 'order' => $order->number, 'duplicate' => true]);
         }
 
-        Activity::track($order, fn () => $scan->completeQc($order, $data['scanned'], $request->user()->id));
+        Activity::track($order, fn () => $scan->completeQc($order, $data['scanned'], $request->user()->id, $data['manual'] ?? [], $data['manual_reason'] ?? null, 'mobile'));
 
         if ($request->hasFile('photo')) {
             $order->update(['packing_photo_path' => $request->file('photo')->store("packing/{$order->id}", 'public')]);
@@ -117,6 +129,36 @@ class QcController extends Controller
         return response()->json(['message' => "Tahanan QC {$order->number} dilepas.", 'order' => $this->payload($order->refresh()->load(['courier', 'qcHolder']), $scan)]);
     }
 
+    /**
+     * Ganti barang pesanan dengan SKU lain (scan / ketik SKU pengganti) dari aplikasi,
+     * dengan alasan. Hasil scan barang lain dipertahankan di HP; server mengembalikan
+     * daftar barang terbaru supaya barang pengganti langsung bisa discan.
+     */
+    public function substitute(Request $request, SalesOrder $order, QcControl $qc, FulfillmentScan $scan): JsonResponse
+    {
+        $data = $request->validate([
+            'from_variant_id' => ['required', 'integer'],
+            'to_code' => ['required', 'string', 'max:100'],
+            'qty' => ['required', 'integer', 'min:1'],
+            'reason' => ['required', 'string', 'max:255'],
+        ], [], ['from_variant_id' => 'barang asal', 'to_code' => 'SKU pengganti', 'qty' => 'jumlah', 'reason' => 'alasan']);
+
+        $to = ProductVariant::findByCode($data['to_code']);
+        if (! $to) {
+            Barcodes::recordMiss($data['to_code'], 'qc', $request->user()->id, $order->warehouse_id, $order->id);
+
+            throw ValidationException::withMessages(['to_code' => "SKU / barcode {$data['to_code']} tidak ditemukan."]);
+        }
+
+        $qc->substitute($order, (int) $data['from_variant_id'], $to->id, (int) $data['qty'], $data['reason'], $request->user()->id);
+
+        return response()->json([
+            'message' => "{$data['qty']} barang diganti {$to->sku}. Scan barang pengganti untuk melanjutkan QC.",
+            'to_variant_id' => $to->id,
+            'order' => $this->payload($order->refresh()->load(['courier', 'qcHolder']), $scan),
+        ]);
+    }
+
     /** @return array<string, mixed> */
     private function payload(SalesOrder $order, FulfillmentScan $scan): array
     {
@@ -135,6 +177,7 @@ class QcController extends Controller
             'store_url' => route('mobile.qc.store', $order),
             'hold_url' => route('mobile.qc.hold', $order),
             'release_url' => route('mobile.qc.release', $order),
+            'substitute_url' => route('mobile.qc.substitute', $order),
             'warehouse_id' => $order->warehouse_id,
             'hold' => $order->isQcHeld() ? [
                 'reason' => $order->qc_hold_reason,

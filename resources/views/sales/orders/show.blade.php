@@ -161,6 +161,18 @@
         </div>
     @endif
 
+    @if ($order->qcManualCounts->isNotEmpty())
+        <div class="mb-5 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <x-heroicon-o-hand-raised class="mt-0.5 size-5 shrink-0" />
+            <div class="min-w-0 flex-1">
+                <p class="font-medium">Barang dihitung manual tanpa scan saat QC</p>
+                @foreach ($order->qcManualCounts as $manual)
+                    <p class="mt-0.5">{{ $manual->qty }} × <span class="font-mono">{{ $manual->variant?->sku }}</span>: {{ $manual->reason }} ({{ $manual->user?->name ?? '—' }}, {{ $manual->sourceLabel() }}, {{ $manual->created_at->format('d/m H:i') }})</p>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     @include('sales.orders._cancel-request-banner')
 
     @if ($order->shopee_shop_id)

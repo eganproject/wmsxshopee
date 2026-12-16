@@ -457,6 +457,12 @@ class SalesOrder extends Model
         return $this->hasMany(QcSubstitution::class)->latest('id');
     }
 
+    /** Barang yang dihitung manual (tombol + / −, tanpa scan) saat QC kemas. */
+    public function qcManualCounts(): HasMany
+    {
+        return $this->hasMany(QcManualCount::class)->latest('id');
+    }
+
     /** Terlewat QC dan belum dicek supervisor. */
     public function needsQcSkipCheck(): bool
     {

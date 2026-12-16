@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\ActivityLog;
 use App\Models\Courier;
 use App\Models\GoodsReceipt;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\QcManualCount;
+use App\Models\QcSubstitution;
 use App\Models\SalesOrder;
 use App\Models\SalesReturn;
 use App\Models\ShipmentHandover;
@@ -19,9 +22,9 @@ use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Models\WarehouseRack;
-use App\Models\WarehouseZone;
 use App\Models\WarehouseVariantLocation;
 use App\Models\WarehouseVariantSetting;
+use App\Models\WarehouseZone;
 use App\Services\SalesOrderService;
 use App\Services\StockCountService;
 use App\Services\StockService;
@@ -194,6 +197,62 @@ class MobileAppTest extends TestCase
         // Antrean offline yang terkirim dua kali tidak dianggap gagal.
         $this->postJson("/m/qc/{$order->id}", ['scanned' => [$this->kaosM->id => 2]])->assertOk()->assertJsonPath('duplicate', true);
         $this->getJson('/m/qc/find?code=RESI-QC')->assertUnprocessable();
+    }
+
+    public function test_manual_count_needs_permission_and_reason_and_is_logged(): void
+    {
+        $order = $this->order(['tracking_number' => 'RESI-MANUAL']);
+        $packer = $this->staff(['mobile.access', 'sales.fulfill']);
+
+        // Petugas biasa: tombol + / − tidak tampil dan server menolak hitungan tanpa scan.
+        $this->actingAs($packer)->get('/m/qc')->assertOk()->assertSee('canManual: false', false)->assertSee('canSubstitute: false', false);
+        $this->postJson("/m/qc/{$order->id}", ['scanned' => [$this->kaosM->id => 2], 'manual' => [$this->kaosM->id => 1], 'manual_reason' => 'barcode rusak'])
+            ->assertUnprocessable()->assertJsonValidationErrors('manual');
+        $this->assertSame('picking', $order->fresh()->status);
+
+        // Admin: wajib alasan, lalu tercatat per barang + log aktivitas.
+        $this->actingAs($this->admin)->get('/m/qc')->assertOk()->assertSee('canManual: true', false);
+        $this->postJson("/m/qc/{$order->id}", ['scanned' => [$this->kaosM->id => 2], 'manual' => [$this->kaosM->id => 1]])
+            ->assertUnprocessable()->assertJsonValidationErrors('manual_reason');
+        $this->postJson("/m/qc/{$order->id}", ['scanned' => [$this->kaosM->id => 2], 'manual' => [$this->kaosM->id => 3], 'manual_reason' => 'x'])
+            ->assertUnprocessable()->assertJsonValidationErrors('manual');
+        $this->postJson("/m/qc/{$order->id}", ['scanned' => [$this->kaosM->id => 2], 'manual' => [$this->kaosM->id => 1], 'manual_reason' => 'Barcode sobek'])
+            ->assertOk()->assertJsonPath('order', $order->number);
+
+        $order->refresh();
+        $this->assertSame('packed', $order->status);
+        $manual = QcManualCount::sole();
+        $this->assertSame($this->kaosM->id, $manual->product_variant_id);
+        $this->assertSame(1, $manual->qty);
+        $this->assertSame('mobile', $manual->source);
+        $this->assertSame($this->admin->id, $manual->user_id);
+        $this->assertTrue(ActivityLog::where('description', 'like', '%dihitung manual tanpa scan%')->exists());
+
+        $this->get("/sales/orders/{$order->id}")->assertOk()->assertSee('dihitung manual tanpa scan')->assertSee('Barcode sobek');
+        $this->get('/sales/qc-log/manual')->assertOk()->assertSee('Barcode sobek')->assertSee($this->admin->name);
+        $this->get('/sales/qc-log/manual?export=xlsx')->assertOk();
+    }
+
+    public function test_substitution_from_the_app_replaces_the_line_and_qc_continues(): void
+    {
+        $order = $this->order(['tracking_number' => 'RESI-SUB']);
+        $payload = ['from_variant_id' => $this->kaosM->id, 'to_code' => 'KAOS-L', 'qty' => 1, 'reason' => 'Ukuran M habis, pembeli setuju L'];
+
+        $this->actingAs($this->staff(['mobile.access', 'sales.fulfill']))->postJson("/m/qc/{$order->id}/substitute", $payload)->assertForbidden();
+
+        $this->actingAs($this->admin);
+        $this->postJson("/m/qc/{$order->id}/substitute", ['to_code' => 'TIDAK-ADA'] + $payload)->assertUnprocessable()->assertJsonValidationErrors('to_code');
+
+        $response = $this->postJson("/m/qc/{$order->id}/substitute", $payload)->assertOk()
+            ->assertJsonPath('to_variant_id', $this->kaosL->id)
+            ->assertJsonPath('order.substitute_url', route('mobile.qc.substitute', $order));
+        $lines = collect($response->json('order.lines'))->keyBy('sku');
+        $this->assertSame(1, $lines['KAOS-M']['qty']);
+        $this->assertSame(1, $lines['KAOS-L']['qty']);
+        $this->assertSame('Ukuran M habis, pembeli setuju L', QcSubstitution::sole()->reason);
+
+        $this->postJson("/m/qc/{$order->id}", ['scanned' => [$this->kaosM->id => 1, $this->kaosL->id => 1]])->assertOk();
+        $this->assertSame('packed', $order->fresh()->status);
     }
 
     public function test_handover_scan_and_courier_signature(): void

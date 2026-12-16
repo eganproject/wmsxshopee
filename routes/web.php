@@ -333,6 +333,7 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         // Riwayat & pengaturan QC: substitusi SKU, scan resi ganda, SKU tanpa scan QC.
         Route::get('qc-log/substitutions', [QcLogController::class, 'substitutions'])->middleware('can:sales.fulfill')->name('qc.substitutions');
         Route::get('qc-log/duplicates', [QcLogController::class, 'duplicates'])->middleware('can:sales.fulfill')->name('qc.duplicates');
+        Route::get('qc-log/manual', [QcLogController::class, 'manual'])->middleware('can:sales.fulfill')->name('qc.manual');
         Route::get('qc-exempt', [QcLogController::class, 'exempt'])->middleware('can:sales.fulfill')->name('qc.exempt');
         Route::get('qc-exempt/variants', [BarcodeController::class, 'lookup'])->middleware('can:sales.qc_settings')->name('qc.exempt.variants');
         Route::post('qc-exempt', [QcLogController::class, 'storeExempt'])->middleware('can:sales.qc_settings')->name('qc.exempt.store');
@@ -507,6 +508,7 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
             Route::post('qc/{order}', [MobileQcController::class, 'store'])->name('qc.store');
             Route::post('qc/{order}/hold', [MobileQcController::class, 'hold'])->name('qc.hold');
             Route::post('qc/{order}/release', [MobileQcController::class, 'release'])->name('qc.release');
+            Route::post('qc/{order}/substitute', [MobileQcController::class, 'substitute'])->middleware('can:sales.qc_substitute')->name('qc.substitute');
             Route::get('handover', [MobileHandoverController::class, 'index'])->name('handover');
             Route::post('handover/scan', [MobileHandoverController::class, 'scan'])->name('handover.scan');
             Route::get('handover/{handover}', [MobileHandoverController::class, 'show'])->name('handover.show');

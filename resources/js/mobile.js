@@ -1575,12 +1575,18 @@ Alpine.data('pickApp', (config) => ({
     },
 }));
 
-Alpine.data('qcApp', () => ({
+Alpine.data('qcApp', ({ canManual = false, canSubstitute = false } = {}) => ({
     step: 'find',
     code: '',
     queue: [],
     order: null,
     scanned: {},
+    // Bagian hitungan yang berasal dari tombol + / − (tanpa scan): dikirim terpisah & dicatat server.
+    manual: {},
+    manualReason: '',
+    canManual,
+    canSubstitute,
+    sub: null,
     alert: null,
     last: null,
     photo: null,
@@ -1591,7 +1597,10 @@ Alpine.data('qcApp', () => ({
     resiByCamera: false,
 
     async init() {
-        useScan((code) => (this.step === 'find' ? this.find(code) : this.scanItem(code)), { hint: 'Scan resi atau no. pesanan' });
+        useScan((code) => {
+            if (this.sub) return this.subScanned(code);
+            return this.step === 'find' ? this.find(code) : this.scanItem(code);
+        }, { hint: 'Scan resi atau no. pesanan' });
         bridge.on('scanner', ({ open }) => (this.camera = open));
         // Pindah halaman saat kamera barang masih terbuka: tutup dulu.
         window.addEventListener('pagehide', () => this.closeCamera());
@@ -1673,6 +1682,9 @@ Alpine.data('qcApp', () => ({
         this.order = order;
         // SKU tanpa scan QC (hadiah, kemasan) langsung dianggap cocok.
         this.scanned = Object.fromEntries(order.lines.map((l) => [l.variant_id, l.exempt ? l.qty : 0]));
+        this.manual = {};
+        this.manualReason = '';
+        this.sub = null;
         this.alert = null;
         this.last = null;
         this.photo = null;
@@ -1782,10 +1794,72 @@ Alpine.data('qcApp', () => ({
         this.alert = { kind: 'bad', title, text };
     },
 
+    // Tombol + / −: hanya pemilik izin hitung manual. Tiap + dihitung sebagai "tanpa scan";
+    // − mengurangi bagian manual dulu supaya hasil scan asli tidak ikut terhapus.
     adjust(line, delta) {
-        const next = Math.max(0, Math.min(line.qty, (this.scanned[line.variant_id] || 0) + delta));
+        if (!this.canManual || line.exempt) return;
+        const current = this.scanned[line.variant_id] || 0;
+        const next = Math.max(0, Math.min(line.qty, current + delta));
+        if (next === current) return;
+        const manual = this.manual[line.variant_id] || 0;
+        this.manual[line.variant_id] = delta > 0 ? manual + 1 : Math.max(0, Math.min(manual - 1, next));
         this.scanned[line.variant_id] = next;
         if (this.complete) this.closeCamera();
+    },
+
+    get manualTotal() {
+        return Object.values(this.manual).reduce((sum, qty) => sum + (qty || 0), 0);
+    },
+
+    get canFinish() {
+        return this.complete && !this.held && !this.busy && (this.manualTotal === 0 || this.manualReason.trim() !== '');
+    },
+
+    /* ----- Ganti SKU (substitusi) ----- */
+    openSubstitute(line) {
+        if (!this.canSubstitute || this.held) return;
+        this.closeCamera();
+        this.sub = { line, toCode: '', qty: line.qty, reason: '', error: null };
+    },
+
+    closeSubstitute() {
+        this.sub = null;
+    },
+
+    subScanned(code) {
+        if (!this.sub) return;
+        this.sub.toCode = String(code || '').trim();
+        bridge.feedback('scan');
+    },
+
+    async substitute() {
+        if (!this.sub || this.busy) return;
+        if (!navigator.onLine) {
+            this.sub.error = 'Ganti SKU butuh koneksi internet.';
+            return;
+        }
+        const { line, toCode, qty, reason } = this.sub;
+        this.busy = true;
+        this.sub.error = null;
+        try {
+            const result = await postJson(this.order.substitute_url, { from_variant_id: line.variant_id, to_code: toCode.trim(), qty, reason: reason.trim() });
+            const before = { ...this.scanned };
+            const manualBefore = { ...this.manual };
+            this.order = result.order;
+            this.queue = this.queue.map((o) => (o.id === result.order.id ? result.order : o));
+            // Hasil scan barang lain dipertahankan; barang asal dipotong ke jumlah barunya, pengganti mulai dari 0.
+            this.scanned = Object.fromEntries(result.order.lines.map((l) => [l.variant_id, l.exempt ? l.qty : Math.min(l.qty, before[l.variant_id] || 0)]));
+            this.manual = Object.fromEntries(result.order.lines.filter((l) => manualBefore[l.variant_id]).map((l) => [l.variant_id, Math.min(this.scanned[l.variant_id], manualBefore[l.variant_id])]));
+            this.sub = null;
+            this.alert = null;
+            bridge.feedback('ok');
+            toast(result.message, 'ok', 4000);
+        } catch (e) {
+            bridge.feedback('error');
+            this.sub.error = e.message;
+        } finally {
+            this.busy = false;
+        }
     },
 
     get done() {
@@ -1815,11 +1889,13 @@ Alpine.data('qcApp', () => ({
     },
 
     async finish() {
-        if (!this.complete || this.busy) return;
+        if (!this.canFinish) return;
         this.busy = true;
         const order = this.order;
         const body = new FormData();
         Object.entries(this.scanned).forEach(([id, qty]) => body.append(`scanned[${id}]`, qty));
+        Object.entries(this.manual).filter(([, qty]) => qty > 0).forEach(([id, qty]) => body.append(`manual[${id}]`, qty));
+        if (this.manualTotal > 0) body.append('manual_reason', this.manualReason.trim());
         if (this.photo) body.append('photo', this.photo, 'paket.jpg');
 
         try {
@@ -1849,6 +1925,9 @@ Alpine.data('qcApp', () => ({
         this.resiByCamera = false;
         this.step = 'find';
         this.order = null;
+        this.manual = {};
+        this.manualReason = '';
+        this.sub = null;
         this.alert = null;
         this.last = null;
         this.photo = null;

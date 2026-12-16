@@ -3,9 +3,12 @@
 namespace App\Services;
 
 use App\Models\QcExemptVariant;
+use App\Models\QcManualCount;
 use App\Models\SalesOrder;
 use App\Models\ScanDuplicateAttempt;
 use App\Models\ShipmentHandover;
+use App\Models\User;
+use App\Support\Activity;
 use App\Support\Barcodes;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -76,14 +79,40 @@ class FulfillmentScan
     /**
      * Selesaikan QC: jumlah hasil scan per varian harus sama persis dengan pesanan.
      *
-     * @param  array<int|string, int|string>  $scanned  product_variant_id => qty
+     * Bagian yang dihitung manual (tombol + / −, tanpa scan barcode) dikirim terpisah di
+     * $manual: hanya boleh oleh pemilik izin sales.qc_manual_count, wajib alasan, dan
+     * dicatat per barang di qc_manual_counts + log aktivitas supaya bisa diaudit.
+     *
+     * @param  array<int|string, int|string>  $scanned  product_variant_id => qty (termasuk yang manual)
+     * @param  array<int|string, int|string>  $manual  product_variant_id => qty yang dihitung tanpa scan
      *
      * @throws ValidationException
      */
-    public function completeQc(SalesOrder $order, array $scanned, ?int $userId): void
+    public function completeQc(SalesOrder $order, array $scanned, ?int $userId, array $manual = [], ?string $manualReason = null, string $source = 'web'): void
     {
         $expected = collect($this->expected($order)['lines'])->keyBy('variant_id');
         $problems = [];
+        $manual = collect($manual)->map(fn ($qty) => (int) $qty)->filter(fn ($qty) => $qty > 0);
+        $manualReason = trim((string) $manualReason);
+
+        if ($manual->isNotEmpty()) {
+            $user = $userId ? User::find($userId) : null;
+            if (! $user?->can('sales.qc_manual_count')) {
+                throw ValidationException::withMessages(['manual' => 'Anda tidak punya izin menghitung barang tanpa scan. Scan tiap barang, atau Tahan QC bila barcodenya bermasalah.']);
+            }
+            if ($manualReason === '') {
+                throw ValidationException::withMessages(['manual_reason' => 'Isi alasan hitung manual (cth. barcode rusak).']);
+            }
+            foreach ($manual as $variantId => $qty) {
+                $line = $expected->get((int) $variantId);
+                if (! $line || $line['exempt']) {
+                    throw ValidationException::withMessages(['manual' => "Barang hitung manual (varian #{$variantId}) tidak ada di pesanan."]);
+                }
+                if ($qty > (int) ($scanned[$variantId] ?? 0)) {
+                    throw ValidationException::withMessages(['manual' => "{$line['sku']}: hitung manual {$qty} melebihi jumlah yang dihitung."]);
+                }
+            }
+        }
 
         if ($order->cancelRequested()) {
             throw ValidationException::withMessages(['scan' => "{$order->number}: pembeli mengajukan pembatalan di ".($order->isTiktok() ? 'TikTok' : 'Shopee').'. Jangan dikemas sampai ada keputusan di Seller Center.']);
@@ -111,9 +140,29 @@ class FulfillmentScan
             throw ValidationException::withMessages(['scan' => 'QC belum cocok. '.implode('; ', $problems).'.']);
         }
 
-        DB::transaction(function () use ($order, $userId) {
+        DB::transaction(function () use ($order, $userId, $manual, $manualReason, $source, $expected) {
             $this->orders->pack($order);
             $order->refresh()->update(['qc_checked_by' => $userId]);
+
+            if ($manual->isEmpty()) {
+                return;
+            }
+
+            $summary = [];
+            foreach ($manual as $variantId => $qty) {
+                QcManualCount::create([
+                    'sales_order_id' => $order->id,
+                    'product_variant_id' => (int) $variantId,
+                    'qty' => $qty,
+                    'reason' => mb_substr($manualReason, 0, 255),
+                    'source' => $source,
+                    'user_id' => $userId,
+                ]);
+                $summary[] = "{$qty} × {$expected[(int) $variantId]['sku']}";
+            }
+
+            Activity::record('updated', 'sales', "Pesanan {$order->number}: ".implode(', ', $summary).' dihitung manual tanpa scan saat QC', $order,
+                [], ['Hitung Manual' => implode(', ', $summary), 'Alasan' => $manualReason, 'Sumber' => QcManualCount::SOURCES[$source] ?? $source]);
         });
     }
 

@@ -131,6 +131,7 @@ return [
                 'fulfill' => 'Picking, QC scan, atur pickup / drop off, cetak resi & serah terima (stok keluar)',
                 'skip_scan' => 'Kirim tanpa scan serah terima & cek pesanan terlewat QC',
                 'qc_substitute' => 'Ganti SKU barang saat QC kemas (substitusi, wajib alasan)',
+                'qc_manual_count' => 'Hitung manual barang QC tanpa scan (tombol + / − di aplikasi, wajib alasan, tercatat)',
                 'qc_settings' => 'Atur daftar SKU tanpa scan QC',
                 'cancel' => 'Batalkan pesanan',
                 'delete' => 'Hapus draft pesanan',
