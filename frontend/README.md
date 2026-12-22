@@ -11,6 +11,10 @@ jadi tidak ada token yang disimpan di browser.
   merender sidebar + topbar (`src/components/app-shell.tsx`). Sesi habis → dialihkan ke halaman login
   Laravel dengan `?redirect=` kembali ke halaman semula.
 - `src/app/(app)/page.tsx` – Dashboard (`/app`), data dari `/api/dashboard`.
+- `src/app/(app)/pesanan/page.tsx` – daftar Pesanan (`/app/pesanan`), data dari `/api/sales/orders`; komponen di
+  `src/components/orders/`. Aksi massal memanggil `/api/sales/...` dari browser (`src/lib/client-api.ts`,
+  token CSRF dari cookie XSRF-TOKEN); form yang membuka tab baru (cetak resi, picking list) tetap POST ke route web
+  Laravel dengan `_token` dari `/api/me`.
 - `src/lib/api.ts` – pemanggil API di sisi server: meneruskan cookie sesi, alamat Laravel diambil dari
   host request (`API_URL` hanya untuk pengembangan lokal).
 - `src/app/globals.css` – token warna & kelas komponen disalin dari `resources/css/app.css` supaya

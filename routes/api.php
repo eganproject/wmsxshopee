@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\MeController;
+use App\Http\Controllers\Api\Sales\OrderController;
+use App\Http\Controllers\Api\Sales\SavedFilterController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -25,4 +27,16 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
 
     // Dashboard terbuka untuk semua user login; tiap panel dicek dashboard.view + hak modulnya di DashboardData.
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+
+    Route::prefix('sales')->name('sales.')->group(function () {
+        Route::get('orders', [OrderController::class, 'index'])->middleware('can:sales.view')->name('orders.index');
+        Route::get('orders/buyer-notes', [OrderController::class, 'buyerNotes'])->middleware('can:sales.view')->name('orders.buyer-notes');
+        Route::post('orders/pick', [OrderController::class, 'bulkPick'])->middleware('can:sales.fulfill')->name('orders.pick.bulk');
+        Route::post('orders/shipment', [OrderController::class, 'bulkShipment'])->middleware('can:sales.fulfill')->name('orders.shipment.bulk');
+        Route::post('orders/qc-skip-check', [OrderController::class, 'bulkQcSkipCheck'])->middleware('can:sales.skip_scan')->name('orders.qc-skip-check.bulk');
+        Route::post('orders/saved-filters', [SavedFilterController::class, 'store'])->middleware('can:sales.view')->name('orders.saved-filters.store');
+        Route::delete('orders/saved-filters/{savedFilter}', [SavedFilterController::class, 'destroy'])->middleware('can:sales.view')->name('orders.saved-filters.destroy');
+        Route::get('orders/{order}/history', [OrderController::class, 'history'])->middleware('can:sales.view')->name('orders.history');
+        Route::post('orders/{order}/resync', [OrderController::class, 'resync'])->middleware('can:sales.confirm')->name('orders.resync');
+    });
 });

@@ -12,6 +12,7 @@ use App\Services\Tiktok\TiktokException;
 use App\Services\Tiktok\TiktokLogistics;
 use App\Support\Activity;
 use App\Support\Barcode;
+use App\Support\Sales\OrderBulkActions;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -177,47 +178,16 @@ class ShipmentController extends Controller
     public function bulk(Request $request, ShopeeLogistics $logistics, TiktokLogistics $tiktok): RedirectResponse
     {
         $data = $request->validate([
-            'orders' => ['required', 'array', 'max:100'],
+            'orders' => ['required', 'array', 'max:'.OrderBulkActions::MAX],
             'orders.*' => ['integer'],
             'method' => ['required', Rule::in(array_keys(SalesOrder::SHIPPING_METHODS))],
         ], ['orders.required' => 'Pilih pesanan yang akan diatur pengirimannya.']);
 
-        $orders = SalesOrder::with(['shopeeShop', 'tiktokShop', 'warehouse'])->whereKey($data['orders'])->orderBy('id')->get();
-        $manual = $orders->reject->isMarketplace();
-        // Pesanan yang pengirimannya sudah diatur dilewati, bukan dianggap gagal.
-        $arranged = $orders->filter(fn (SalesOrder $order) => $order->isMarketplace() && $order->shipmentAlreadyArranged());
-        $orders = $orders->diff($arranged);
+        $result = OrderBulkActions::arrangeShipment($data['orders'], $data['method'], $request->user(), $logistics, $tiktok);
+        $redirect = back()->with($result['type'], $result['message']);
 
-        $shopee = $logistics->arrangeMany($orders->filter->isShopee(), $data['method'], $request->user()->id);
-        $tiktokResult = $tiktok->arrangeMany($orders->filter->isTiktok(), $data['method'], $request->user()->id);
-        $result = ['arranged' => [...$shopee['arranged'], ...$tiktokResult['arranged']], 'failed' => $shopee['failed'] + $tiktokResult['failed']];
-        // Label pesanan yang baru diatur disiapkan di latar belakang supaya Cetak Resi nanti cepat.
-        ShippingLabelCache::queue($orders->filter(fn (SalesOrder $order) => in_array($order->number, $result['arranged'], true)));
-
-        $label = SalesOrder::SHIPPING_METHODS[$data['method']]['label'];
-        $messages = [];
-        if ($shopee['arranged']) {
-            $messages[] = count($shopee['arranged'])." pesanan diatur {$label} di Shopee.";
-        }
-        if ($tiktokResult['arranged']) {
-            $messages[] = count($tiktokResult['arranged'])." pesanan diatur {$label} di TikTok.";
-        }
-        if ($arranged->isNotEmpty()) {
-            $messages[] = $arranged->count().' pesanan dilewati karena pengirimannya sudah diatur ('.$arranged->pluck('number')->implode(', ').').';
-        }
-        if ($manual->isNotEmpty()) {
-            $messages[] = 'Pesanan manual ('.$manual->pluck('number')->implode(', ').') diatur satu per satu dari halaman pesanan.';
-        }
-
-        $type = match (true) {
-            (bool) $result['arranged'] => 'success',
-            ! $result['failed'] && ($arranged->isNotEmpty() || $manual->isNotEmpty()) => 'info',
-            default => 'error',
-        };
-        $redirect = back()->with($type, implode(' ', $messages) ?: 'Tidak ada pesanan yang diatur.');
-
-        if ($result['failed']) {
-            $redirect->with('shipment_failures', $result['failed']);
+        if ($result['failures']) {
+            $redirect->with('shipment_failures', $result['failures']);
         }
 
         return $redirect;

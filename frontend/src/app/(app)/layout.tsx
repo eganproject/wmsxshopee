@@ -2,6 +2,8 @@ import { apiFetch } from "@/lib/api";
 import type { Me } from "@/lib/types";
 import { AppShell } from "@/components/app-shell";
 import { SessionRefresh } from "@/components/session-refresh";
+import { ToastProvider } from "@/components/ui/toast";
+import { MeProvider } from "@/lib/me-context";
 
 export const dynamic = "force-dynamic";
 
@@ -10,9 +12,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const me = await apiFetch<Me>("/me");
 
   return (
-    <AppShell me={me}>
-      <SessionRefresh />
-      {children}
-    </AppShell>
+    <MeProvider me={me}>
+      <ToastProvider>
+        <AppShell me={me}>
+          <SessionRefresh />
+          {children}
+        </AppShell>
+      </ToastProvider>
+    </MeProvider>
   );
 }

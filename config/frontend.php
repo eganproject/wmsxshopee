@@ -23,5 +23,6 @@ return [
     // Hanya dipakai bila enabled; menu & /api/me mengarahkan ke sini.
     'pages' => env('NEXT_FRONTEND', false) ? [
         'dashboard' => '',
+        'sales.orders.index' => '/pesanan',
     ] : [],
 ];

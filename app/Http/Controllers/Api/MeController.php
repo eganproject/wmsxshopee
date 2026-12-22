@@ -35,6 +35,8 @@ class MeController extends Controller
                 'is_super_admin' => $user->isSuperAdmin(),
             ],
             'permissions' => $permissions,
+            // Untuk form HTML yang dikirim langsung ke route web Laravel (cetak resi, picking list).
+            'csrf_token' => csrf_token(),
             'app' => [
                 'name' => config('app.name'),
                 'tagline' => config('app.tagline'),

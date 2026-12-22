@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Sales;
 
 use App\Http\Controllers\Controller;
 use App\Models\SavedFilter;
+use App\Support\Sales\SavedFilters;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 
 /** Pencarian tersimpan di daftar Pesanan, milik masing-masing user. */
 class OrderSavedFilterController extends Controller
@@ -24,24 +24,7 @@ class OrderSavedFilterController extends Controller
         ]);
 
         parse_str((string) ($data['query'] ?? ''), $query);
-        $query = collect($query)->only(self::KEYS)->filter(fn ($value) => is_string($value) && $value !== '')->all();
-
-        if ($query === []) {
-            throw ValidationException::withMessages(['name' => 'Pilih dulu filter yang mau disimpan.']);
-        }
-
-        $filters = SavedFilter::where('user_id', $request->user()->id)->where('page', self::PAGE);
-        $existing = (clone $filters)->where('name', $data['name'])->first();
-
-        if (! $existing && $filters->count() >= SavedFilter::MAX_PER_PAGE) {
-            throw ValidationException::withMessages(['name' => 'Maksimal '.SavedFilter::MAX_PER_PAGE.' pencarian tersimpan. Hapus salah satu dulu.']);
-        }
-
-        // Nama yang sama menimpa pencarian lama.
-        SavedFilter::updateOrCreate(
-            ['user_id' => $request->user()->id, 'page' => self::PAGE, 'name' => $data['name']],
-            ['query' => $query],
-        );
+        $query = SavedFilters::save($request->user(), $data['name'], $query);
 
         return redirect()->route('sales.orders.index', $query)->with('success', "Pencarian \"{$data['name']}\" disimpan.");
     }
