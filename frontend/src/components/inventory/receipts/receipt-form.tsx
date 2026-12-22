@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { CheckIcon, CubeIcon, DocumentIcon, DocumentTextIcon, InformationCircleIcon, PlusIcon, QueueListIcon, TrashIcon } from "@heroicons/react/24/outline";
 import type { ReceiptForm, ReceiptItemInput, VariantOption } from "@/lib/types";
@@ -24,7 +24,9 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
   const toast = useToast();
   const [warehouse, setWarehouse] = useState(r.warehouse_id ? String(r.warehouse_id) : "");
   const [items, setItems] = useState<Row[]>(() => (r.items.length ? r.items : [BLANK]).map((it, i) => ({ ...BLANK, ...it, key: i })));
-  const [nextKey, setNextKey] = useState(r.items.length || 1);
+  // Satu penghitung kunci baris untuk semua jalur (scan, Input Banyak, pecah bin) supaya tidak ada kunci ganda.
+  const keyRef = useRef(r.items.length || 1);
+  const takeKey = () => keyRef.current++;
   const [scanError, setScanError] = useState("");
   const [splitNote, setSplitNote] = useState("");
   const [bulk, setBulk] = useState<"pick" | "paste" | null>(null);
@@ -39,11 +41,6 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
     const last = (from ?? items)[(from ?? items).length - 1];
     return { ...BLANK, warehouse_location_id: last ? last.warehouse_location_id : "", key };
   };
-  const takeKey = () => {
-    const k = nextKey;
-    setNextKey(k + 1);
-    return k;
-  };
 
   /**
    * Bin utama penuh (sesuai kapasitas): kelebihan diterima dipindah ke bin cadangan.
@@ -54,13 +51,12 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
     if (!item?.product_variant_id) return rows;
     const bins = fixedBinsFor(options.defaults, warehouse, item.product_variant_id);
     if (bins.length < 2) return rows;
-    let key = nextKey;
     const { items: next, changed } = spreadToFixedBins(rows, index, {
       bins,
       qtyKey: "qty_received",
       locKey: "warehouse_location_id",
       same: (row) => row.product_variant_id === item.product_variant_id,
-      make: (loc, qty) => ({ ...BLANK, product_variant_id: item.product_variant_id, warehouse_location_id: loc, qty_received: String(qty), key: key++ }),
+      make: (loc, qty) => ({ ...BLANK, product_variant_id: item.product_variant_id, warehouse_location_id: loc, qty_received: String(qty), key: takeKey() }),
       moved: (from, to, qty) => {
         if (from.qty_ordered === "" || from.qty_ordered === null) return;
         const take = Math.min(qty, int(from.qty_ordered));
@@ -68,7 +64,6 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
         to.qty_ordered = String(int(to.qty_ordered) + take);
       },
     });
-    if (key !== nextKey) setNextKey(key);
     if (changed) setSplitNote("Bin utama penuh, sisa barang disarankan ke bin cadangan (lihat Inventori > SKU per Gudang).");
     return next;
   };
@@ -91,7 +86,6 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
   const addEntries = (entries: BulkEntry[]) => {
     setItems((rows) => {
       let next = rows.map((row) => ({ ...row }));
-      let key = nextKey;
       const add = (row: Row, field: "qty_received" | "qty_ordered" | "qty_damaged", qty: number | "" | undefined) => {
         if (qty === "" || qty === undefined || qty === null) return;
         row[field] = String(int(row[field]) + int(qty));
@@ -103,7 +97,7 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
         if (isNew) {
           index = next.findIndex((row) => !row.product_variant_id);
           if (index < 0) {
-            next.push(blank(key++, next));
+            next.push(blank(takeKey(), next));
             index = next.length - 1;
           }
           next[index] = { ...next[index], product_variant_id: id, qty_received: "" };
@@ -114,7 +108,6 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
         if (next[index].qty_received === "") next[index].qty_received = "0";
         next = isNew ? fillDefault(next, index) : spread(next, index);
       }
-      if (key !== nextKey) setNextKey(key);
       return next;
     });
     setBulk(null);

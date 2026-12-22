@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { CubeIcon, DocumentTextIcon, InformationCircleIcon, PlusIcon, ShoppingBagIcon, TrashIcon, TruckIcon } from "@heroicons/react/24/outline";
 import type { TransferForm, TransferItemInput } from "@/lib/types";
@@ -21,7 +21,9 @@ export function TransferFormView({ data }: { data: TransferForm }) {
   const [from, setFrom] = useState(r.from_warehouse_id ? String(r.from_warehouse_id) : "");
   const [to, setTo] = useState(r.to_warehouse_id ? String(r.to_warehouse_id) : "");
   const [items, setItems] = useState<Row[]>(() => (r.items.length ? r.items : [BLANK]).map((it, i) => ({ ...BLANK, ...it, key: i })));
-  const [nextKey, setNextKey] = useState(r.items.length || 1);
+  // Satu penghitung kunci baris untuk semua jalur (scan, tambah baris, pecah bin) supaya tidak ada kunci ganda.
+  const keyRef = useRef(r.items.length || 1);
+  const takeKey = () => keyRef.current++;
   const [scanError, setScanError] = useState("");
   const [splitNote, setSplitNote] = useState("");
   const errors = useFormErrors();
@@ -32,27 +34,19 @@ export function TransferFormView({ data }: { data: TransferForm }) {
   const toLocations = useMemo(() => options.locations.filter((l) => String(l.warehouse_id) === to && l.active !== false), [options.locations, to]);
   const perOf = (variantId: string) => options.variants.find((v) => String(v.id) === variantId)?.per || null;
 
-  const takeKey = () => {
-    const k = nextKey;
-    setNextKey(k + 1);
-    return k;
-  };
-
   /** Bin utama di gudang tujuan penuh: kelebihan jumlah dipindah ke bin cadangan (baris baru). */
   const spread = (rows: Row[], index: number): Row[] => {
     const item = rows[index];
     if (!item?.product_variant_id) return rows;
     const bins = fixedBinsFor(options.defaults, to, item.product_variant_id);
     if (bins.length < 2) return rows;
-    let key = nextKey;
     const { items: next, changed } = spreadToFixedBins(rows, index, {
       bins,
       qtyKey: "qty",
       locKey: "to_location_id",
       same: (row) => row.product_variant_id === item.product_variant_id && row.from_location_id === item.from_location_id,
-      make: (loc, qty) => ({ ...BLANK, product_variant_id: item.product_variant_id, from_location_id: item.from_location_id, to_location_id: loc, qty: String(qty), key: key++ }),
+      make: (loc, qty) => ({ ...BLANK, product_variant_id: item.product_variant_id, from_location_id: item.from_location_id, to_location_id: loc, qty: String(qty), key: takeKey() }),
     });
-    if (key !== nextKey) setNextKey(key);
     if (changed) setSplitNote("Bin utama di gudang tujuan penuh, sisa barang disarankan ke bin cadangan (lihat Inventori > SKU per Gudang).");
     return next;
   };

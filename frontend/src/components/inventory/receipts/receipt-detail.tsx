@@ -133,11 +133,13 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
                   ) : (
                     <span className="text-slate-600">{r.movement.number}</span>
                   )}
-                  {r.damaged_url && (
-                    <a href={r.damaged_url} className="ml-2 font-sans text-brand-600 hover:underline">
-                      {r.totals.damaged} rusak di Stok Rusak
-                    </a>
-                  )}
+                </p>
+              )}
+              {r.damaged_url && (
+                <p className="text-xs">
+                  <a href={r.damaged_url} className="text-brand-600 hover:underline">
+                    {r.totals.damaged} rusak di Stok Rusak
+                  </a>
                 </p>
               )}
             </>
