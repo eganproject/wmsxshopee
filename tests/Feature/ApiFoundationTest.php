@@ -121,4 +121,18 @@ class ApiFoundationTest extends TestCase
         $this->get('/login?redirect=//evil.example/x')->assertOk();
         $this->post('/login', ['login' => 'superadmin', 'password' => 'password'])->assertRedirect('/dashboard');
     }
+
+    public function test_inactive_user_gets_json_401_from_api_and_chart_marks_today(): void
+    {
+        $user = $this->superAdmin();
+        $this->actingAs($user);
+
+        $this->assertTrue($this->getJson('/api/dashboard')->json('chart.days')[13]['today']);
+        $this->getJson('/api/session')->assertOk()->assertJson(['ok' => true]);
+
+        $user->forceFill(['is_active' => false])->save();
+
+        $this->getJson('/api/me')->assertStatus(401)->assertJsonStructure(['message']);
+        $this->withHeader('Referer', config('app.url').'/app')->getJson('/api/me')->assertStatus(401)->assertJsonStructure(['message']);
+    }
 }

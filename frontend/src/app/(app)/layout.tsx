@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/api";
 import type { Me } from "@/lib/types";
 import { AppShell } from "@/components/app-shell";
+import { SessionRefresh } from "@/components/session-refresh";
 
 export const dynamic = "force-dynamic";
 
@@ -8,5 +9,10 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const me = await apiFetch<Me>("/me");
 
-  return <AppShell me={me}>{children}</AppShell>;
+  return (
+    <AppShell me={me}>
+      <SessionRefresh />
+      {children}
+    </AppShell>
+  );
 }

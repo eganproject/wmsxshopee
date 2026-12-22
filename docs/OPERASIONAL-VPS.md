@@ -122,7 +122,7 @@ Node tidak terpengaruh. Urutan pemasangan (live dulu di sandbox `test.optisync.t
    chown -R www-data:www-data frontend/.next
    ```
 3. **Supervisor**: salin `deploy/supervisor-optisync-web.conf` ke `/etc/supervisor/conf.d/`, sesuaikan
-   `directory` dan `PORT` (sandbox: `optisync-test`, 3001), lalu
+   `directory`, `PORT` dan `API_URL` (sandbox: `optisync-test`, 3001, `https://test.optisync.tech`), lalu
    `supervisorctl reread && supervisorctl update && supervisorctl status`. Setiap deploy berikutnya:
    `supervisorctl restart optisync-web`.
 4. **nginx**: tempel isi `deploy/nginx-nextjs.conf` ke blok `server` site (sebelum `location /` dan

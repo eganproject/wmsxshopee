@@ -5,7 +5,6 @@ import { num } from "@/lib/format";
 type Chart = NonNullable<Dashboard["chart"]>;
 
 export function MovementChart({ chart }: { chart: Chart }) {
-  const today = new Date().toISOString().slice(0, 10);
   const height = (value: number) => (value ? Math.max(2, Math.round((value / chart.max) * 1000) / 10) : 0);
 
   return (
@@ -41,7 +40,7 @@ export function MovementChart({ chart }: { chart: Chart }) {
           {chart.days.map((day, i) => (
             <span
               key={day.date}
-              className={clsx("flex-1 tabular-nums", day.date === today && "font-medium text-slate-700", i % 2 === 1 && "max-sm:invisible")}
+              className={clsx("flex-1 tabular-nums", day.today && "font-medium text-slate-700", i % 2 === 1 && "max-sm:invisible")}
             >
               {day.date.slice(8, 10)}/{day.date.slice(5, 7)}
             </span>

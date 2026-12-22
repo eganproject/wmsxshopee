@@ -19,6 +19,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
     Route::get('me', MeController::class)->name('me');
 
+    // Dipanggil browser dari halaman Next.js supaya masa berlaku cookie sesi ikut diperpanjang
+    // (respons /api/* yang dipanggil server Next.js tidak sampai ke browser).
+    Route::get('session', fn () => response()->json(['ok' => true]))->name('session');
+
     // Dashboard terbuka untuk semua user login; tiap panel dicek dashboard.view + hak modulnya di DashboardData.
     Route::get('dashboard', DashboardController::class)->name('dashboard');
 });

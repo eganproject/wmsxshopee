@@ -32,5 +32,6 @@ return [
         'scan-misses.store',
         'mobile.session',
         'mobile.version',
+        'api.session',
     ],
 ];

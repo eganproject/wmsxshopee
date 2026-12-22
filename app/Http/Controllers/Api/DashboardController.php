@@ -63,7 +63,7 @@ class DashboardController extends Controller
                 'in' => $chart['in'],
                 'out' => $chart['out'],
                 'max' => $chart['max'],
-                'days' => $chart['days']->map(fn (array $day) => ['date' => $day['date']->toDateString(), 'label' => $day['date']->translatedFormat('D, d M'), 'in' => $day['in'], 'out' => $day['out']])->values(),
+                'days' => $chart['days']->map(fn (array $day) => ['date' => $day['date']->toDateString(), 'label' => $day['date']->translatedFormat('D, d M'), 'today' => $day['date']->isToday(), 'in' => $day['in'], 'out' => $day['out']])->values(),
                 'url' => $user->can('reports.view')
                     ? route('reports.movements', ['from' => $chart['days']->first()['date']->toDateString(), 'to' => $today, 'warehouse' => $wh])
                     : route('inventory.movements.index'),

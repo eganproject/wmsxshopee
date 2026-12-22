@@ -71,7 +71,7 @@ export type Dashboard = {
     in: number;
     out: number;
     max: number;
-    days: { date: string; label: string; in: number; out: number }[];
+    days: { date: string; label: string; today: boolean; in: number; out: number }[];
     url: string;
     url_label: string;
   } | null;

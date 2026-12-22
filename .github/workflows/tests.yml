@@ -61,6 +61,7 @@ jobs:
       - name: Lint & tipe
         run: |
           npm run lint
+          npx next typegen
           npx tsc --noEmit
 
       - name: Build

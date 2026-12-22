@@ -12,17 +12,17 @@ export class ApiError extends Error {
 }
 
 /**
- * Alamat Laravel untuk dipanggil dari server Next.js. Bawaan: host yang sama dengan
- * request browser (lewat nginx), jadi live & sandbox tidak perlu konfigurasi.
+ * Alamat Laravel untuk dipanggil dari server Next.js, dari env API_URL (wajib).
+ * Sengaja tidak diambil dari header Host/X-Forwarded-* request supaya pengirim
+ * request tidak bisa mengarahkan server ke alamat lain (SSRF / open redirect).
  */
-async function baseUrl(): Promise<string> {
-  if (process.env.API_URL) return process.env.API_URL.replace(/\/$/, "");
+function baseUrl(): string {
+  const url = process.env.API_URL?.replace(/\/$/, "");
+  if (!url) {
+    throw new Error("API_URL belum diisi. Isi alamat Laravel, mis. API_URL=https://optisync.tech (lihat frontend/README.md).");
+  }
 
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "127.0.0.1";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
-
-  return `${proto}://${host}`;
+  return url;
 }
 
 /**
@@ -31,7 +31,7 @@ async function baseUrl(): Promise<string> {
  */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const h = await headers();
-  const base = await baseUrl();
+  const base = baseUrl();
 
   const response = await fetch(`${base}/api${path}`, {
     ...init,

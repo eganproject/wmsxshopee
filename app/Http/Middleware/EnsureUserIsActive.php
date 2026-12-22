@@ -16,8 +16,16 @@ class EnsureUserIsActive
     {
         if ($request->user() && ! $request->user()->is_active) {
             Auth::guard('web')->logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
+
+            // Request API tanpa sesi (mis. token) tidak punya session store.
+            if ($request->hasSession()) {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Akun Anda telah dinonaktifkan. Hubungi administrator.'], 401);
+            }
 
             return redirect()->route('login')
                 ->withErrors(['login' => 'Akun Anda telah dinonaktifkan. Hubungi administrator.']);

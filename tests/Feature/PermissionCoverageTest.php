@@ -38,7 +38,7 @@ class PermissionCoverageTest extends TestCase
         'shopee.settings.edit', 'shopee.shops.index', 'shopee.products.index', 'scan-misses.store',
         'tiktok.settings.edit', 'tiktok.shops.index',
         // API frontend Next.js: profil sendiri; dashboard dicek per panel seperti route web-nya.
-        'api.me', 'api.dashboard',
+        'api.me', 'api.dashboard', 'api.session',
     ];
 
     /** @return list<RouteDefinition> */

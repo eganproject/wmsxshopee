@@ -38,7 +38,7 @@ Set `NEXT_FRONTEND=true` di `.env` Laravel agar menu Dashboard mengarah ke tampi
 
 ```bash
 npm run lint
-npx tsc --noEmit
+npx next typegen && npx tsc --noEmit   # typegen membuat tipe LayoutProps/PageProps
 npm run build
 ```
 
