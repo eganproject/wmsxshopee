@@ -4,6 +4,15 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\Inventory\StockCardController;
 use App\Http\Controllers\Api\Inventory\StockController;
 use App\Http\Controllers\Api\Inventory\StockMovementController;
+use App\Http\Controllers\Api\Master\BundleController as MasterBundleController;
+use App\Http\Controllers\Api\Master\CourierController as MasterCourierController;
+use App\Http\Controllers\Api\Master\LocationController as MasterLocationController;
+use App\Http\Controllers\Api\Master\ProductController as MasterProductController;
+use App\Http\Controllers\Api\Master\RackController as MasterRackController;
+use App\Http\Controllers\Api\Master\SupplierController as MasterSupplierController;
+use App\Http\Controllers\Api\Master\UnitController as MasterUnitController;
+use App\Http\Controllers\Api\Master\WarehouseController as MasterWarehouseController;
+use App\Http\Controllers\Api\Master\ZoneController as MasterZoneController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\Sales\OrderController;
 use App\Http\Controllers\Api\Sales\QcController;
@@ -77,5 +86,31 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::get('stock-card', [StockCardController::class, 'index'])->middleware('can:inventory.view')->name('stock-card.index');
         Route::get('movements', [StockMovementController::class, 'index'])->middleware('can:inventory.view')->name('movements.index');
         Route::get('movements/{movement}', [StockMovementController::class, 'show'])->middleware('can:inventory.view')->name('movements.show');
+    });
+    // Master Data: daftar + form + simpan + hapus, permission sama dengan route web
+    // (zona/rak/lokasi memakai permission gudang; satuan & paket memakai permission produk).
+    Route::prefix('master')->name('master.')->group(function () {
+        Route::delete('zones', [MasterZoneController::class, 'destroyMany'])->middleware('can:warehouses.delete')->name('zones.destroy.bulk');
+
+        $resources = [
+            'warehouses' => [MasterWarehouseController::class, 'warehouses', 'warehouse'],
+            'zones' => [MasterZoneController::class, 'warehouses', 'zone'],
+            'racks' => [MasterRackController::class, 'warehouses', 'rack'],
+            'locations' => [MasterLocationController::class, 'warehouses', 'location'],
+            'couriers' => [MasterCourierController::class, 'couriers', 'courier'],
+            'suppliers' => [MasterSupplierController::class, 'suppliers', 'supplier'],
+            'products' => [MasterProductController::class, 'products', 'product'],
+            'units' => [MasterUnitController::class, 'products', 'unit'],
+            'bundles' => [MasterBundleController::class, 'products', 'bundle'],
+        ];
+
+        foreach ($resources as $uri => [$controller, $permission, $param]) {
+            Route::get($uri, [$controller, 'index'])->middleware("can:{$permission}.view")->name("{$uri}.index");
+            Route::get("{$uri}/form", [$controller, 'form'])->middleware("can:{$permission}.create")->name("{$uri}.form");
+            Route::post($uri, [$controller, 'store'])->middleware("can:{$permission}.create")->name("{$uri}.store");
+            Route::get("{$uri}/{{$param}}/form", [$controller, 'form'])->middleware("can:{$permission}.edit")->name("{$uri}.edit");
+            Route::put("{$uri}/{{$param}}", [$controller, 'update'])->middleware("can:{$permission}.edit")->name("{$uri}.update");
+            Route::delete("{$uri}/{{$param}}", [$controller, 'destroy'])->middleware("can:{$permission}.delete")->name("{$uri}.destroy");
+        }
     });
 });
