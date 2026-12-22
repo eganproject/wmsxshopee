@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\Inventory\DamagedDocumentController as ApiDamagedDocumentController;
+use App\Http\Controllers\Api\Inventory\DamagedStockController as ApiDamagedStockController;
 use App\Http\Controllers\Api\Inventory\GoodsReceiptController as ApiGoodsReceiptController;
 use App\Http\Controllers\Api\Inventory\StockAdjustmentController as ApiStockAdjustmentController;
 use App\Http\Controllers\Api\Inventory\StockCardController;
@@ -118,6 +120,19 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::post('adjustments/{adjustment}/recall', [ApiStockAdjustmentController::class, 'recall'])->middleware('can:adjustments.create')->name('adjustments.recall');
         Route::post('adjustments/{adjustment}/approve', [ApiStockAdjustmentController::class, 'approve'])->middleware('can:adjustments.approve')->name('adjustments.approve');
         Route::post('adjustments/{adjustment}/reject', [ApiStockAdjustmentController::class, 'reject'])->middleware('can:adjustments.approve')->name('adjustments.reject');
+
+        Route::middleware('can:damaged.view')->group(function () {
+            Route::get('damaged', [ApiDamagedStockController::class, 'index'])->name('damaged.index');
+            Route::get('damaged/ledger', [ApiDamagedStockController::class, 'ledger'])->name('damaged.ledger');
+            Route::get('damaged/documents', [ApiDamagedDocumentController::class, 'index'])->name('damaged.documents.index');
+            Route::get('damaged/documents/form', [ApiDamagedDocumentController::class, 'form'])->name('damaged.documents.create');
+            Route::post('damaged/documents', [ApiDamagedDocumentController::class, 'store'])->name('damaged.documents.store');
+            Route::get('damaged/documents/{document}', [ApiDamagedDocumentController::class, 'show'])->name('damaged.documents.show');
+            Route::get('damaged/documents/{document}/form', [ApiDamagedDocumentController::class, 'form'])->name('damaged.documents.edit');
+            Route::put('damaged/documents/{document}', [ApiDamagedDocumentController::class, 'update'])->name('damaged.documents.update');
+            Route::delete('damaged/documents/{document}', [ApiDamagedDocumentController::class, 'destroy'])->name('damaged.documents.destroy');
+            Route::post('damaged/documents/{document}/approve', [ApiDamagedDocumentController::class, 'approve'])->middleware('can:damaged.approve')->name('damaged.documents.approve');
+        });
     });
     // Master Data: daftar + form + simpan + hapus, permission sama dengan route web
     // (zona/rak/lokasi memakai permission gudang; satuan & paket memakai permission produk).

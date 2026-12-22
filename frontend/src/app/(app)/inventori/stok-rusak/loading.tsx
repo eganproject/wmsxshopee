@@ -1,0 +1,10 @@
+export default function Loading() {
+  return (
+    <div className="animate-pulse space-y-4" aria-busy="true" aria-label="Memuat">
+      <div className="h-14 rounded-xl bg-slate-100" />
+      <div className="h-12 rounded-xl bg-slate-100" />
+      <div className="h-20 rounded-xl bg-slate-100" />
+      <div className="h-[32rem] rounded-xl bg-slate-100" />
+    </div>
+  );
+}

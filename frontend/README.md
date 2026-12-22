@@ -91,3 +91,11 @@ proses `next start` dijaga Supervisor (`deploy/supervisor-optisync-web.conf`), n
 - Halaman: `/inventori/penyesuaian` (+ `baru/?warehouse=&variant=`, `[id]/`, `[id]/edit/`). Data dari `GET /api/inventory/adjustments*`; aksi `POST .../submit|recall|approve|reject`, `DELETE`. Pil status di atas daftar memakai `counts` dari API.
 - Backend: `App\Http\Requests\Inventory\StockAdjustmentRequest` + `App\Support\Inventory\Adjustments` dipakai controller Blade dan API; `StockAdjustmentService` tetap satu-satunya yang mengubah status / stok.
 - Form memakai `ResourceForm` (tombol `action=draft|submit`), `LocalSelect`, scan SKU, dan saldo `balances` (`gudang|varian|lokasi`) untuk kolom Stok Sistem / Menjadi.
+
+## Halaman Stok Rusak (fase 3c-2b)
+
+- Halaman: `/inventori/stok-rusak` (saldo per gudang + ringkasan), `/kartu` (kartu stok rusak, `?variant=&warehouse=`), `/dokumen` (+ `baru/?type=&warehouse=&variant=`, `[id]/`, `[id]/edit/`). Data dari `GET /api/inventory/damaged`, `/ledger`, `/documents*`; aksi `POST .../approve`, `DELETE`.
+- Lima jenis dokumen (`intake`, `supplier_return`, `disposal`, `repair`, `assembly`) memakai satu komponen form; kolom tabel mengikuti jenis dan dihitung per tabel supaya sel tetap sejajar. Rakit punya tabel Bahan (sumber stok rusak / stok baik) dan Hasil; semua baris dikirim sebagai satu `items[i]` dengan `role` + `source`.
+- Tombol `Simpan & Setujui` (`action=approve`) menyimpan draft lalu menyetujui; bila stok rusak tidak cukup, API membalas `type: warning` dan mengarahkan ke form edit (draft tetap tersimpan).
+- Backend: `App\Http\Requests\Inventory\DamagedDocumentRequest` + `App\Support\Inventory\DamagedStocks` dipakai controller Blade dan API; `DamagedStockService::deleteDraft` mengunci baris saat menghapus draft.
+- `ResourceForm` menerima `children` berbentuk fungsi `({ errors, busy }) => ...`: error 422 per baris tabel hanya tersedia lewat jalur ini, karena `useFormErrors()` di komponen induk berada di luar provider.

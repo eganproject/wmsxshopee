@@ -97,6 +97,20 @@ class DamagedStockService
     }
 
     /**
+     * Hapus draft dengan kunci baris, supaya tidak balapan dengan persetujuan.
+     *
+     * @throws ValidationException bila dokumen sudah disetujui
+     */
+    public function deleteDraft(DamagedDocument $document): void
+    {
+        DB::transaction(function () use ($document) {
+            $locked = DamagedDocument::whereKey($document->id)->lockForUpdate()->firstOrFail();
+            $this->assertDraft($locked);
+            $locked->delete();
+        }, self::ATTEMPTS);
+    }
+
+    /**
      * Setujui draft: stok rusak & stok baik berubah, dokumen terkunci.
      *
      * @throws ValidationException bila sudah disetujui, atau stok rusak / stok baik tidak cukup
