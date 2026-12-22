@@ -306,10 +306,7 @@ export type OrderDetail = {
     pick_list: string | null;
     shipping_label: string | null;
     shipment: { url: string; label: string; primary: boolean } | null;
-    next:
-      | { kind: "picking" | "qc" | "handover"; label: string; url: string }
-      | { kind: "hand_to_customer"; label: string; url: string; confirm: string }
-      | null;
+    next: { kind: "picking" | "qc" | "handover"; label: string; url: string } | { kind: "hand_to_customer"; label: string; url: string; confirm: string } | null;
     return_create: string | null;
   };
   banners: {
@@ -500,7 +497,16 @@ export type QcLogPage = {
 };
 
 export type QcSubstitutionLog = QcLogPage & {
-  rows: { id: number; at: string; order: QcLogOrder; from: { sku: string | null; name: string | null }; to: { sku: string | null; name: string | null }; qty: number; reason: string; user: string | null }[];
+  rows: {
+    id: number;
+    at: string;
+    order: QcLogOrder;
+    from: { sku: string | null; name: string | null };
+    to: { sku: string | null; name: string | null };
+    qty: number;
+    reason: string;
+    user: string | null;
+  }[];
 };
 
 export type QcManualLog = QcLogPage & {
@@ -519,4 +525,141 @@ export type QcExemptList = {
   urls: { store: string; variants: string };
   rows: { id: number; sku: string | null; name: string | null; reason: string | null; created_at: string | null; creator: string | null; delete_url: string }[];
   pagination: PageInfo;
+};
+
+export type ActivityHistoryData = { more_url: string | null; logs: OrderHistory["logs"] };
+
+export type CreateMenuItem = { label: string; hint: string | null; url: string; icon: string };
+
+export type MovementType = { key: string; label: string; color: string; hint: string | null };
+
+export type StockStatus = { key: "short" | "out" | "low" | "ok"; label: string; color: "rose" | "slate" | "amber" | "emerald"; hint: string };
+
+export type StockVariantRow = {
+  id: number;
+  sku: string;
+  product: string | null;
+  name: string | null;
+  unit: string | null;
+  on_hand: number;
+  location_count: number;
+  reserved: number;
+  reserved_waiting: number;
+  reserved_picked: number;
+  available: number;
+  cartons: string | null;
+  held: number;
+  sellable: number | null;
+  minimum: number | null;
+  status: StockStatus;
+  orders_url: string | null;
+  drafts_url: string | null;
+  location_url: string;
+  card_url: string;
+};
+
+export type StockLocationRow = {
+  id: number;
+  sku: string;
+  product: string;
+  name: string | null;
+  unit: string | null;
+  warehouse: string;
+  location: string | null;
+  qty: number;
+  cartons: string | null;
+  picked: number;
+  free: number;
+  card_url: string;
+};
+
+export type StockBundleRow = {
+  id: number;
+  sku: string;
+  name: string;
+  is_active: boolean;
+  items: { sku: string | null; qty: number; available: number; unit: string | null; limiting: boolean; stock_url: string }[];
+  reserved: number;
+  available: number;
+  sellable: number | null;
+  orders_url: string | null;
+  edit_url: string | null;
+};
+
+type StockBase = {
+  query: Query;
+  filter: string | null;
+  filtered: boolean;
+  search_terms: number;
+  show_sellable: boolean;
+  options: { warehouses: { id: number; code: string; name: string }[]; filters: Option[] };
+  urls: { export: string; blade: string };
+  create_menu: CreateMenuItem[];
+  pagination: PageInfo;
+};
+
+export type StockList =
+  | (StockBase & { mode: "variant"; totals: { skus: number; on_hand: number; reserved: number; available: number; held: number; short: number }; rows: StockVariantRow[] })
+  | (StockBase & { mode: "location"; total_qty: number; rows: StockLocationRow[] })
+  | (StockBase & { mode: "bundle"; rows: StockBundleRow[] });
+
+export type StockCard = {
+  query: Query;
+  from: string;
+  to: string;
+  from_label: string;
+  to_label: string;
+  missing_code: string | null;
+  options: { warehouses: { id: number; code: string; name: string }[]; locations: { id: number; code: string }[] };
+  variant: { id: number; sku: string; barcode: string | null; product: string; name: string | null; label: string; unit: string | null } | null;
+  summary: { opening: number; in: number; out: number; closing: number; carried: number; first_page: boolean } | null;
+  rows: {
+    id: number;
+    date: string;
+    number: string;
+    movement_url: string;
+    type: string;
+    type_label: string;
+    type_color: string;
+    type_hint: string | null;
+    location: string;
+    reference: string | null;
+    in: number;
+    out: number;
+    balance: number;
+  }[];
+  pagination: PageInfo | null;
+  urls: { variants: string };
+  create_menu: CreateMenuItem[];
+};
+
+export type MovementList = {
+  query: Query;
+  filtered: boolean;
+  options: { warehouses: { id: number; code: string; name: string }[]; types: Option[] };
+  rows: { id: number; number: string; date: string; type: MovementType; warehouse: string | null; reference: string | null; items_count: number; creator: string | null; url: string }[];
+  pagination: PageInfo;
+  urls: { export: string };
+  create_menu: CreateMenuItem[];
+};
+
+export type MovementDetail = {
+  movement: {
+    id: number;
+    number: string;
+    type: MovementType;
+    date: string;
+    warehouse: string;
+    reference: string | null;
+    creator: string | null;
+    created_at: string;
+    notes: string | null;
+    signed: boolean;
+    show_from: boolean;
+    show_to: boolean;
+    to_label: string;
+    list_url: string;
+  };
+  items: { no: number; sku: string; product: string; name: string | null; unit: string | null; from: string; to: string; qty: number; notes: string | null }[];
+  history: ActivityHistoryData;
 };

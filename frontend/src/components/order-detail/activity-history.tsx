@@ -3,12 +3,12 @@
 import { useState } from "react";
 import clsx from "clsx";
 import { ChevronDownIcon, ClockIcon } from "@heroicons/react/24/outline";
-import type { OrderDetail } from "@/lib/types";
+import type { ActivityHistoryData } from "@/lib/types";
 import { EventBadge } from "@/components/dashboard/event-badge";
 import { Changes } from "@/components/activity/changes";
 
 /** Riwayat perubahan di bawah halaman detail (x-activity.history). */
-export function ActivityHistory({ history }: { history: OrderDetail["history"] }) {
+export function ActivityHistory({ history }: { history: ActivityHistoryData }) {
   const [open, setOpen] = useState<number | null>(null);
 
   return (

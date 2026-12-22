@@ -11,6 +11,7 @@ use App\Services\OrderSkuResolver;
 use App\Services\SalesOrderService;
 use App\Services\WarehouseSupply;
 use App\Support\Activity;
+use App\Support\ActivityHistory;
 use App\Support\Frontend;
 use App\Support\ShopeeIncome;
 use Illuminate\Support\Collection;
@@ -585,28 +586,9 @@ class OrderDetail
         };
     }
 
-    /**
-     * Riwayat perubahan (x-activity.history): 30 terakhir + tautan "Lihat semua".
-     *
-     * @return array<string, mixed>
-     */
+    /** Riwayat perubahan (x-activity.history): 30 terakhir + tautan "Lihat semua". */
     private function history(SalesOrder $order, User $user): array
     {
-        $logs = $order->activityLogs()->with('user:id,name')->limit(self::HISTORY_LIMIT + 1)->get();
-        $more = $logs->count() > self::HISTORY_LIMIT;
-
-        return [
-            'more_url' => $more && $user->can('activity.view') ? route('admin.activity.index', ['search' => Activity::label($order)]) : null,
-            'logs' => $logs->take(self::HISTORY_LIMIT)->map(fn ($log) => [
-                'id' => $log->id,
-                'event' => $log->event,
-                'event_label' => $log->eventLabel(),
-                'description' => $log->description,
-                'user' => $log->user?->name ?? $log->user_name ?? 'Sistem',
-                'at' => $log->created_at->format('d/m/Y H:i'),
-                'at_full' => $log->created_at->format('d/m/Y H:i:s'),
-                'changes' => $log->hasDiff() ? $log->diffRows() : [],
-            ])->values(),
-        ];
+        return ActivityHistory::for($order, $user, self::HISTORY_LIMIT);
     }
 }

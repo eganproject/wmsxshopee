@@ -10,6 +10,7 @@ use App\Models\WarehouseLocation;
 use App\Rules\AccessibleRecord;
 use App\Services\StockService;
 use App\Support\Barcodes;
+use App\Support\Inventory\MovementList;
 use App\Support\XlsxExport;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,19 +23,7 @@ class StockMovementController extends Controller
 {
     public function index(Request $request): View|BinaryFileResponse
     {
-        $query = StockMovement::query()
-            ->with(['warehouse', 'creator'])
-            ->withCount('items')
-            ->when($request->filled('type'), fn ($query) => $query->where('type', $request->input('type')))
-            ->when($request->filled('warehouse'), fn ($query) => $query->where('warehouse_id', $request->integer('warehouse')))
-            ->when($request->filled('from'), fn ($query) => $query->whereDate('movement_date', '>=', $request->date('from')))
-            ->when($request->filled('to'), fn ($query) => $query->whereDate('movement_date', '<=', $request->date('to')))
-            ->when($request->filled('search'), function ($query) use ($request) {
-                $search = $request->string('search');
-                $query->where(fn ($q) => $q->where('number', 'like', "%{$search}%")->orWhere('reference', 'like', "%{$search}%"));
-            })
-            ->latest('movement_date')
-            ->latest('id');
+        $query = MovementList::query($request);
 
         if ($request->input('export') === 'xlsx') {
             return XlsxExport::download('mutasi-stok-'.now()->format('Ymd-His').'.xlsx',
@@ -44,7 +33,7 @@ class StockMovementController extends Controller
                 ]));
         }
 
-        $movements = $query->paginate(20)->withQueryString();
+        $movements = $query->paginate(MovementList::PER_PAGE)->withQueryString();
 
         return view('inventory.movements.index', [
             'movements' => $movements,

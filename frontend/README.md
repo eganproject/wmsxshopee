@@ -64,3 +64,9 @@ proses `next start` dijaga Supervisor (`deploy/supervisor-optisync-web.conf`), n
 - `/app/qc` antrean + kolom scan resi (auto-scan tanpa Enter, `src/lib/scan.ts`), `/app/qc/[id]` scan barang per pesanan (logika sama dengan `show.blade.php`: SKU / barcode / alias / kode paket, baris tanpa scan, tahan, ganti SKU, selesai otomatis), tab `/app/qc/substitusi`, `/app/qc/hitung-manual`, `/app/qc/scan-ganda`, `/app/qc/tanpa-scan`.
 - API: `App\Http\Controllers\Api\Sales\QcController` dan `QcLogController`; query bersama dengan Blade ada di `App\Support\Sales\QcQueue` dan `QcLogs`.
 - Aksi yang berpindah halaman penuh (tahan, selesai QC) membawa pesan lewat query `notice` + `notice_type` ke `/app/qc`.
+
+## Halaman Inventori (fase 3a)
+
+- `/app/inventori/stok` (mode Per SKU / Per Lokasi / Paket, chip filter status, cari satu atau banyak kode lewat `MultiSearch`), `/app/inventori/kartu-stok` (pilih varian lewat `RemoteSelect` atau scan kode, filter gudang / bin / periode, saldo berjalan), `/app/inventori/mutasi` dan `/app/inventori/mutasi/[id]` (hanya baca).
+- API: `App\Http\Controllers\Api\Inventory\{StockController,StockCardController,StockMovementController}`; query bersama dengan Blade ada di `App\Support\Inventory\{StockList,StockCard,MovementList}`, riwayat aktivitas di `App\Support\ActivityHistory`.
+- Komponen tampilan yang pakai `defaultValue` / state awal dari props diberi `key={JSON.stringify(data.query)}` di page agar form ikut reset saat navigasi klien ke query lain (misalnya Reset atau scan kode).

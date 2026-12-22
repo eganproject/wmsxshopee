@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\Inventory\StockCardController;
+use App\Http\Controllers\Api\Inventory\StockController;
+use App\Http\Controllers\Api\Inventory\StockMovementController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\Sales\OrderController;
 use App\Http\Controllers\Api\Sales\QcController;
@@ -66,5 +69,13 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::post('qc/{order}/hold', [QcController::class, 'hold'])->middleware('can:sales.fulfill')->name('qc.hold');
         Route::post('qc/{order}/release', [QcController::class, 'release'])->middleware('can:sales.fulfill')->name('qc.release');
         Route::post('qc/{order}/substitute', [QcController::class, 'substitute'])->middleware('can:sales.qc_substitute')->name('qc.substitute');
+    });
+
+    // Inventori: permission sama dengan route web inventory.*.
+    Route::prefix('inventory')->name('inventory.')->group(function () {
+        Route::get('stocks', [StockController::class, 'index'])->middleware('can:inventory.view')->name('stocks.index');
+        Route::get('stock-card', [StockCardController::class, 'index'])->middleware('can:inventory.view')->name('stock-card.index');
+        Route::get('movements', [StockMovementController::class, 'index'])->middleware('can:inventory.view')->name('movements.index');
+        Route::get('movements/{movement}', [StockMovementController::class, 'show'])->middleware('can:inventory.view')->name('movements.show');
     });
 });

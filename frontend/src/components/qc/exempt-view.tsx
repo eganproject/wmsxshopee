@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import clsx from "clsx";
 import { FunnelIcon, MagnifyingGlassIcon, NoSymbolIcon, PlusIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { ActionResult, QcExemptList } from "@/lib/types";
 import { clientApi, ClientApiError } from "@/lib/client-api";
@@ -11,10 +10,10 @@ import { withQuery } from "@/lib/query";
 import { useToast } from "@/components/ui/toast";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { RemoteSelect, type RemoteOption } from "@/components/ui/remote-select";
 import { LogPagination } from "./log-tables";
 
 type Pending = { options: ConfirmOptions; url: string };
-type VariantOption = { value: number; text: string };
 
 /** Tab SKU Tanpa Scan: tambah varian (cari lalu pilih), daftar, hapus dengan konfirmasi. */
 export function ExemptView({ data }: { data: QcExemptList }) {
@@ -144,36 +143,10 @@ function SearchForm({ query }: { query: Record<string, string> }) {
 /** Form tambah: ketik SKU / barcode / nama → pilihan varian dari server (pengganti select data-remote di Blade). */
 function AddForm({ data, onAdded }: { data: QcExemptList; onAdded: () => void }) {
   const toast = useToast();
-  const [term, setTerm] = useState("");
-  const [picked, setPicked] = useState<VariantOption | null>(null);
-  const [lookup, setLookup] = useState<{ q: string; rows: VariantOption[] }>({
-    q: "",
-    rows: [],
-  });
+  const [picked, setPicked] = useState<RemoteOption | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reasonRef = useRef<HTMLInputElement>(null);
-  const query = term.trim();
-  const results = picked || query.length < 2 || lookup.q !== query ? [] : lookup.rows;
-  const searching = !picked && query.length >= 2 && lookup.q !== query;
-
-  useEffect(() => {
-    if (picked || query.length < 2) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const rows = await clientApi<VariantOption[]>(`${data.urls.variants}?q=${encodeURIComponent(query)}`, { signal: controller.signal });
-        setLookup({ q: query, rows });
-      } catch (err) {
-        if (!(err instanceof DOMException && err.name === "AbortError")) setLookup({ q: query, rows: [] });
-      }
-    }, 250);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query, picked, data.urls.variants]);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -185,16 +158,9 @@ function AddForm({ data, onAdded }: { data: QcExemptList; onAdded: () => void })
     setSaving(true);
     setError(null);
     try {
-      const result = await clientApi<ActionResult>(data.urls.store, {
-        method: "POST",
-        json: {
-          product_variant_id: picked.value,
-          reason: reasonRef.current?.value.trim() || null,
-        },
-      });
+      const result = await clientApi<ActionResult>(data.urls.store, { method: "POST", json: { product_variant_id: picked.value, reason: reasonRef.current?.value.trim() || null } });
       toast.push(result.type, result.message);
       setPicked(null);
-      setTerm("");
       if (reasonRef.current) reasonRef.current.value = "";
       onAdded();
     } catch (err) {
@@ -206,42 +172,21 @@ function AddForm({ data, onAdded }: { data: QcExemptList; onAdded: () => void })
 
   return (
     <form onSubmit={submit} className="card mb-6 grid gap-4 p-4 md:grid-cols-12 md:items-end" data-testid="exempt-form">
-      <div className="relative md:col-span-6">
+      <div className="md:col-span-6">
         <label htmlFor="exempt-variant" className="form-label">
           Varian <span className="text-rose-500">*</span>
         </label>
-        <input
+        <RemoteSelect
           id="exempt-variant"
-          value={picked ? picked.text : term}
-          onChange={(e) => {
-            setPicked(null);
-            setTerm(e.target.value);
+          url={data.urls.variants}
+          value={picked}
+          onChange={(option) => {
+            setPicked(option);
             setError(null);
           }}
-          autoComplete="off"
-          className={clsx("form-input", picked && "font-medium text-slate-900")}
           placeholder="Ketik SKU, barcode atau nama varian"
+          autoFocusResult={() => reasonRef.current?.focus()}
         />
-        {(results.length > 0 || searching) && (
-          <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-lg" role="listbox">
-            {searching && <li className="px-3 py-2 text-slate-400">Mencari...</li>}
-            {results.map((r) => (
-              <li key={r.value} role="option" aria-selected={false}>
-                <button
-                  type="button"
-                  className="block w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50"
-                  onClick={() => {
-                    setPicked(r);
-                    setTimeout(() => reasonRef.current?.focus(), 0);
-                  }}
-                >
-                  {r.text}
-                </button>
-              </li>
-            ))}
-            {!searching && results.length === 0 && <li className="px-3 py-2 text-slate-400">Tidak ada varian yang cocok.</li>}
-          </ul>
-        )}
       </div>
       <div className="md:col-span-5">
         <label htmlFor="exempt-reason" className="form-label">

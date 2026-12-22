@@ -32,5 +32,9 @@ return [
         'sales.qc.manual' => '/qc/hitung-manual',
         'sales.qc.duplicates' => '/qc/scan-ganda',
         'sales.qc.exempt' => '/qc/tanpa-scan',
+        'inventory.stocks.index' => '/inventori/stok',
+        'inventory.stock-card.index' => '/inventori/kartu-stok',
+        'inventory.movements.index' => '/inventori/mutasi',
+        'inventory.movements.show' => '/inventori/mutasi/{movement}',
     ] : [],
 ];
