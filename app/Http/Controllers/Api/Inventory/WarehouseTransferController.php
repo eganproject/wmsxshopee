@@ -1,0 +1,183 @@
+<?php
+
+namespace App\Http\Controllers\Api\Inventory;
+
+use App\Http\Controllers\Api\Concerns\RespondsForNext;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Inventory\TransferReceiveRequest;
+use App\Http\Requests\Inventory\WarehouseTransferRequest;
+use App\Models\Warehouse;
+use App\Models\WarehouseTransfer;
+use App\Services\WarehouseSupply;
+use App\Services\WarehouseTransferService;
+use App\Support\ActivityHistory;
+use App\Support\Frontend;
+use App\Support\Inventory\Transfers;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/** Transfer Antar Gudang untuk frontend Next.js (/app/inventori/transfer): daftar + saran isi ulang, form, detail, terima, batal. */
+class WarehouseTransferController extends Controller
+{
+    use RespondsForNext;
+
+    public function index(Request $request, WarehouseSupply $supply): JsonResponse
+    {
+        $rows = Transfers::query($request)->paginate(Transfers::PER_PAGE)->withQueryString();
+        $user = $request->user();
+
+        return response()->json([
+            'query' => $this->query($request),
+            'filtered' => Transfers::filtered($request),
+            'options' => [
+                'statuses' => collect(WarehouseTransfer::STATUSES)->map(fn ($meta, $key) => ['value' => $key, 'label' => $meta['label']])->values(),
+                'warehouses' => Warehouse::orderBy('code')->get(['id', 'code', 'name'])->map(fn ($w) => ['id' => $w->id, 'code' => $w->code, 'name' => $w->name]),
+            ],
+            'suggestions' => Transfers::suggestions($supply)->map(fn ($group) => [
+                'warehouse' => ['id' => $group['warehouse']->id, 'code' => $group['warehouse']->code],
+                'supply' => $group['rows']->first()->supply->code,
+                'create_url' => $user->can('inventory.create') ? Frontend::url('inventory.transfers.create', ['suggest' => $group['warehouse']->id]) : null,
+                'rows' => $group['rows']->map(fn ($row) => [
+                    'sku' => $row->variant->sku,
+                    'name' => trim($row->variant->product?->name.' · '.$row->variant->name, ' ·'),
+                    'urgent' => (bool) $row->urgent,
+                    'available' => (int) $row->available,
+                    'transit' => (int) $row->transit,
+                    'min' => $row->min,
+                    'max' => $row->max,
+                    'source_free' => (int) $row->source_free,
+                    'source_free_label' => $row->variant->cartonLabel((int) $row->source_free),
+                    'qty' => (int) $row->qty,
+                    'qty_label' => $row->qty ? $row->variant->cartonLabel((int) $row->qty) : null,
+                ])->values(),
+            ])->values(),
+            'rows' => $rows->getCollection()->map(fn (WarehouseTransfer $t) => [
+                'id' => $t->id,
+                'number' => $t->number,
+                'date' => $t->transfer_date->format('d/m/Y'),
+                'from' => $t->fromWarehouse?->code,
+                'to' => $t->toWarehouse?->code,
+                'qty' => (int) $t->items_sum_qty,
+                'status' => $this->status($t),
+                'creator' => $t->creator?->name,
+                'url' => Frontend::url('inventory.transfers.show', $t),
+            ])->values(),
+            'pagination' => $this->paginated($rows),
+            'urls' => ['create' => Frontend::url('inventory.transfers.create')],
+            'can' => ['create' => $user->can('inventory.create')],
+        ]);
+    }
+
+    public function form(Request $request, WarehouseSupply $supply): JsonResponse
+    {
+        $data = Transfers::formData($request, $supply);
+        $label = fn ($w) => ['id' => $w->id, 'label' => "{$w->code} · {$w->name}"];
+
+        return response()->json([
+            'record' => [
+                'from_warehouse_id' => $data['from'],
+                'to_warehouse_id' => $data['to'],
+                'transfer_date' => now()->toDateString(),
+                'items' => $data['prefill'],
+            ],
+            'held_order' => $data['heldOrder'] ? ['number' => $data['heldOrder']->number, 'url' => Frontend::url('sales.orders.show', $data['heldOrder'])] : null,
+            'options' => [
+                'sources' => $data['sources']->map($label)->values(),
+                'destinations' => $data['destinations']->map($label)->values(),
+                'locations' => $data['locations'],
+                'defaults' => $data['defaults'],
+                'variants' => $data['variants'],
+                'today' => now()->toDateString(),
+            ],
+            'urls' => ['back' => Frontend::url('inventory.transfers.index')],
+        ]);
+    }
+
+    public function store(WarehouseTransferRequest $request, WarehouseTransferService $service): JsonResponse
+    {
+        $data = $request->payload();
+        $transfer = $service->send($data['header'], $data['items'], $request->user()->id);
+
+        return $this->result("Transfer {$transfer->number} dikirim. Stok tercatat dalam perjalanan sampai diterima.", redirect: Frontend::url('inventory.transfers.show', $transfer));
+    }
+
+    public function show(Request $request, WarehouseTransfer $transfer): JsonResponse
+    {
+        Transfers::loadDetail($transfer);
+        $user = $request->user();
+        $receiving = $transfer->isSent() && Transfers::canReceive($transfer) && $user->can('inventory.create');
+        $movementLink = fn ($m) => $m ? ['number' => $m->number, 'url' => Frontend::url('inventory.movements.show', $m)] : null;
+
+        return response()->json([
+            'transfer' => [
+                'id' => $transfer->id,
+                'number' => $transfer->number,
+                'status' => $this->status($transfer),
+                'is_sent' => $transfer->isSent(),
+                'from' => ['id' => $transfer->from_warehouse_id, 'code' => $transfer->fromWarehouse->code, 'name' => $transfer->fromWarehouse->name],
+                'to' => ['id' => $transfer->to_warehouse_id, 'code' => $transfer->toWarehouse->code, 'name' => $transfer->toWarehouse->name],
+                'date' => $transfer->transfer_date->translatedFormat('d F Y'),
+                'reference' => $transfer->reference,
+                'creator' => $transfer->creator?->name,
+                'created_at' => $transfer->created_at->format('d/m/Y H:i'),
+                'receiver' => $transfer->receiver?->name,
+                'received_at' => $transfer->received_at?->format('d/m/Y H:i'),
+                'cancelled_at' => $transfer->cancelled_at?->format('d/m/Y H:i'),
+                'cancel_reason' => $transfer->cancel_reason,
+                'movements' => array_values(array_filter([$movementLink($transfer->outMovement), $movementLink($transfer->inMovement), $movementLink($transfer->returnMovement)])),
+                'notes' => $transfer->notes,
+            ],
+            'items' => $transfer->items->values()->map(fn ($item) => [
+                'id' => $item->id,
+                'sku' => $item->variant->sku,
+                'product' => $item->variant->product->name,
+                'name' => $item->variant->name,
+                'notes' => $item->notes,
+                'unit' => $item->variant->product->unit?->code,
+                'from_location' => $item->fromLocation?->code,
+                'to_location' => $item->toLocation?->code,
+                'to_location_id' => $item->to_location_id,
+                'qty' => (int) $item->qty,
+                'qty_label' => $item->variant->cartonLabel((int) $item->qty),
+                'received_qty' => $item->received_qty,
+                'lost_url' => $item->received_qty !== null && $item->received_qty < $item->qty && $user->can('reports.view')
+                    ? route('reports.lost-items', ['search' => $transfer->number, 'from' => $transfer->transfer_date->toDateString()]) : null,
+            ]),
+            'receiving' => $receiving,
+            'locations' => $receiving ? Transfers::receiveLocations($transfer)->map(fn ($l) => ['id' => $l->id, 'code' => $l->code])->values() : [],
+            'can' => ['cancel' => $transfer->isSent() && Transfers::canCancel($transfer) && $user->can('inventory.create')],
+            'urls' => [
+                'list' => Frontend::url('inventory.transfers.index'),
+                'delivery_note' => route('inventory.transfers.delivery-note', $transfer),
+            ],
+            'history' => ActivityHistory::for($transfer, $user),
+        ]);
+    }
+
+    public function receive(TransferReceiveRequest $request, WarehouseTransfer $transfer, WarehouseTransferService $service): JsonResponse
+    {
+        abort_unless(Transfers::canReceive($transfer), 403);
+
+        $service->receive($transfer, $request->payload(), $request->user()->id);
+
+        return $this->result("Transfer {$transfer->number} diterima, stok masuk ke gudang tujuan.", redirect: Frontend::url('inventory.transfers.show', $transfer));
+    }
+
+    public function cancel(Request $request, WarehouseTransfer $transfer, WarehouseTransferService $service): JsonResponse
+    {
+        abort_unless(Transfers::canCancel($transfer), 403);
+
+        $data = $request->validate(['cancel_reason' => ['nullable', 'string', 'max:255']]);
+        $service->cancel($transfer, $data['cancel_reason'] ?? null, $request->user()->id);
+
+        return $this->result("Transfer {$transfer->number} dibatalkan, stok kembali ke gudang asal.", redirect: Frontend::url('inventory.transfers.show', $transfer));
+    }
+
+    /** @return array{key: string, label: string, color: string, hint: string} */
+    protected function status(WarehouseTransfer $transfer): array
+    {
+        $meta = WarehouseTransfer::STATUSES[$transfer->status] ?? ['label' => $transfer->status, 'color' => 'slate', 'hint' => ''];
+
+        return ['key' => $transfer->status, 'label' => $meta['label'], 'color' => $meta['color'], 'hint' => $meta['hint']];
+    }
+}

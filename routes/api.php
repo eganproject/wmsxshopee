@@ -1,9 +1,11 @@
 <?php
 
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\Inventory\GoodsReceiptController as ApiGoodsReceiptController;
 use App\Http\Controllers\Api\Inventory\StockCardController;
 use App\Http\Controllers\Api\Inventory\StockController;
 use App\Http\Controllers\Api\Inventory\StockMovementController;
+use App\Http\Controllers\Api\Inventory\WarehouseTransferController as ApiWarehouseTransferController;
 use App\Http\Controllers\Api\Master\BundleController as MasterBundleController;
 use App\Http\Controllers\Api\Master\CourierController as MasterCourierController;
 use App\Http\Controllers\Api\Master\LocationController as MasterLocationController;
@@ -86,6 +88,23 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::get('stock-card', [StockCardController::class, 'index'])->middleware('can:inventory.view')->name('stock-card.index');
         Route::get('movements', [StockMovementController::class, 'index'])->middleware('can:inventory.view')->name('movements.index');
         Route::get('movements/{movement}', [StockMovementController::class, 'show'])->middleware('can:inventory.view')->name('movements.show');
+
+        // Penerimaan Barang & Transfer Antar Gudang (fase 3c-1): permission sama dengan rute web.
+        Route::get('receipts', [ApiGoodsReceiptController::class, 'index'])->middleware('can:receipts.view')->name('receipts.index');
+        Route::get('receipts/form', [ApiGoodsReceiptController::class, 'form'])->middleware('can:receipts.create')->name('receipts.create');
+        Route::post('receipts', [ApiGoodsReceiptController::class, 'store'])->middleware('can:receipts.create')->name('receipts.store');
+        Route::get('receipts/{receipt}', [ApiGoodsReceiptController::class, 'show'])->middleware('can:receipts.view')->name('receipts.show');
+        Route::get('receipts/{receipt}/form', [ApiGoodsReceiptController::class, 'form'])->middleware('can:receipts.create')->name('receipts.edit');
+        Route::put('receipts/{receipt}', [ApiGoodsReceiptController::class, 'update'])->middleware('can:receipts.create')->name('receipts.update');
+        Route::post('receipts/{receipt}/receive', [ApiGoodsReceiptController::class, 'receive'])->middleware('can:receipts.receive')->name('receipts.receive');
+        Route::delete('receipts/{receipt}', [ApiGoodsReceiptController::class, 'destroy'])->middleware('can:receipts.delete')->name('receipts.destroy');
+
+        Route::get('transfers', [ApiWarehouseTransferController::class, 'index'])->middleware('can:inventory.view')->name('transfers.index');
+        Route::get('transfers/form', [ApiWarehouseTransferController::class, 'form'])->middleware('can:inventory.create')->name('transfers.create');
+        Route::post('transfers', [ApiWarehouseTransferController::class, 'store'])->middleware('can:inventory.create')->name('transfers.store');
+        Route::get('transfers/{transfer}', [ApiWarehouseTransferController::class, 'show'])->middleware('can:inventory.view')->name('transfers.show');
+        Route::post('transfers/{transfer}/receive', [ApiWarehouseTransferController::class, 'receive'])->middleware('can:inventory.create')->name('transfers.receive');
+        Route::post('transfers/{transfer}/cancel', [ApiWarehouseTransferController::class, 'cancel'])->middleware('can:inventory.create')->name('transfers.cancel');
     });
     // Master Data: daftar + form + simpan + hapus, permission sama dengan route web
     // (zona/rak/lokasi memakai permission gudang; satuan & paket memakai permission produk).

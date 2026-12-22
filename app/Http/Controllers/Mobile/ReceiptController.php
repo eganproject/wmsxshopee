@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Mobile;
 
 use App\Http\Controllers\Inventory\GoodsReceiptController;
+use App\Http\Requests\Inventory\GoodsReceiptRequest;
 use App\Models\GoodsReceipt;
 use App\Services\StockService;
+use App\Support\Inventory\GoodsReceipts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Routing\Redirector;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -44,25 +46,16 @@ class ReceiptController extends GoodsReceiptController
         // Cek hak terima sebelum menyimpan apa pun, supaya tidak tertinggal draft setengah jadi.
         abort_if($request->input('action') === 'receive' && ! $request->user()->can('receipts.receive'), 403, 'Akun ini tidak punya hak menerima barang.');
         $request->merge(['receipt_date' => $request->input('receipt_date', now()->toDateString())]);
-        $data = $this->validated($request);
+        // Aturan validasi yang sama dengan form web, dijalankan atas request HP ini.
+        $validated = GoodsReceiptRequest::createFrom($request, new GoodsReceiptRequest);
+        $validated->setContainer(app())->setRedirector(app(Redirector::class))->validateResolved();
 
-        $receipt = DB::transaction(function () use ($request, $data) {
-            $receipt = GoodsReceipt::create([
-                ...$data['header'],
-                'number' => GoodsReceipt::nextNumber(),
-                'status' => 'draft',
-                'created_by' => $request->user()->id,
-            ]);
-            $receipt->items()->createMany($data['items']);
-            $this->storeAttachment($request, $receipt);
-
-            return $receipt;
-        });
+        $receipt = GoodsReceipts::create($request, $validated->payload());
 
         $received = false;
         if ($request->input('action') === 'receive') {
             try {
-                $this->post($request, $receipt, $stock);
+                GoodsReceipts::post($receipt, $request->user()->id, $stock);
                 $received = true;
             } catch (ValidationException $e) {
                 return response()->json([
@@ -74,7 +67,7 @@ class ReceiptController extends GoodsReceiptController
         }
 
         return response()->json([
-            'message' => $received ? $this->receivedMessage($receipt) : "Draft penerimaan {$receipt->number} tersimpan.",
+            'message' => $received ? GoodsReceipts::receivedMessage($receipt) : "Draft penerimaan {$receipt->number} tersimpan.",
             'number' => $receipt->number,
             'received' => $received,
             'putaway' => $this->putaway($receipt),
@@ -90,9 +83,9 @@ class ReceiptController extends GoodsReceiptController
 
     public function mobileReceive(Request $request, GoodsReceipt $receipt, StockService $stock): JsonResponse
     {
-        $this->post($request, $receipt, $stock);
+        GoodsReceipts::post($receipt, $request->user()->id, $stock);
 
-        return response()->json(['message' => $this->receivedMessage($receipt), 'number' => $receipt->number, 'received' => true]);
+        return response()->json(['message' => GoodsReceipts::receivedMessage($receipt), 'number' => $receipt->number, 'received' => true]);
     }
 
     /**

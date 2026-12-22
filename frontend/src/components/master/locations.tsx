@@ -11,7 +11,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge, STATUS_HINT } from "./master-page";
 import { DeleteButton, EditLink, LabelLink, ListFilters, ListFooter, SelectAllHeader, SelectCell, SelectionBar, StatusSelect, useSelection, WarehouseSelect } from "./list-tools";
-import { ActiveToggle, FormSection, Input, ResourceForm, Select } from "./form";
+import { ActiveToggle, FormSection, Input, ResourceForm, Select } from "@/components/forms/resource-form";
 
 const PATH = "/master/gudang/lokasi";
 const th = "h-8 px-4 py-0 font-normal";
