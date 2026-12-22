@@ -256,3 +256,175 @@ export type BuyerNotes = {
     url: string;
   }[];
 };
+
+/** Hasil aksi satu pesanan: sama dengan aksi massal, ditambah tujuan bila halaman harus berpindah. */
+export type OrderActionResult = ActionResult & { redirect?: string | null };
+
+export type OrderDetailItem = {
+  key: string;
+  number: number | null;
+  kind: "item" | "bundle" | "component";
+  sku: string;
+  product: string;
+  variant: string | null;
+  qty: number;
+  unit: string;
+  per_bundle: number | null;
+  available: number | null;
+  short: boolean;
+  picks: { location: string | null; qty: number }[];
+  price: number | null;
+  subtotal: number | null;
+  notes: string | null;
+};
+
+export type OrderDetail = {
+  order: {
+    id: number;
+    number: string;
+    external_number: string | null;
+    status: string;
+    status_label: string;
+    status_hint: string | null;
+    platform: "shopee" | "tiktok" | null;
+    is_marketplace: boolean;
+    is_outbound: boolean;
+    is_self_pickup: boolean;
+    customer_name: string;
+    channel: string | null;
+    description: string;
+    list_url: string;
+    blade_url: string;
+  };
+  actions: {
+    resync: { url: string; confirm: string } | null;
+    cancel: string | null;
+    delete: string | null;
+    edit: string | null;
+    confirm: string | null;
+    reopen: string | null;
+    pick_list: string | null;
+    shipping_label: string | null;
+    shipment: { url: string; label: string; primary: boolean } | null;
+    next:
+      | { kind: "picking" | "qc" | "handover"; label: string; url: string }
+      | { kind: "hand_to_customer"; label: string; url: string; confirm: string }
+      | null;
+    return_create: string | null;
+  };
+  banners: {
+    qc_skip: {
+      checked: boolean;
+      platform: string;
+      shipped_at: string | null;
+      checker: string | null;
+      checked_at: string | null;
+      note: string | null;
+      check_url: string | null;
+      adjustment_url: string | null;
+    } | null;
+    qc_hold: { reason: string; by: string; at: string | null; qc_url: string | null } | null;
+    substitutions: { qty: number; from: string | null; to: string | null; reason: string; user: string; at: string }[];
+    manual_counts: { qty: number; sku: string | null; reason: string; user: string; source: string; at: string }[];
+    cancel_request: { platform: string; requested: boolean; hold: string; restock: string | null } | null;
+    marketplace: {
+      platform: "shopee" | "tiktok";
+      platform_label: string;
+      external_number: string | null;
+      status_label: string;
+      parts: string[];
+      sync_error: string | null;
+      unmapped: { mapping_url: string | null; has_card: boolean } | null;
+      arrange_hint: boolean;
+    } | null;
+    shortage: { warehouse: string; items: string[]; transfers_url: string | null } | null;
+    cancelled: { at: string | null; reason: string | null } | null;
+    packed: { handover_url: string } | null;
+  };
+  sku_mapping: {
+    platform: "shopee" | "tiktok";
+    platform_label: string;
+    can_map: boolean;
+    map_url: string;
+    lookup_url: string;
+    rows: {
+      mapping_id: number;
+      sku: string;
+      name: string;
+      variation: string | null;
+      qty: number;
+      suggestions: { target: string; label: string }[];
+      create_product_url: string | null;
+    }[];
+  } | null;
+  steps: { key: string; label: string; state: "done" | "current" | "todo" }[] | null;
+  shipment: {
+    method: "pickup" | "dropoff" | null;
+    method_label: string;
+    arranged: string | null;
+    detail: { label: string; value: string; note: string | null; mono: boolean };
+    deadline: { label: string; past: boolean } | null;
+    label_print: string;
+    qc_checker: string | null;
+    packing_photo_url: string | null;
+    handover: { number: string; url: string | null } | null;
+  } | null;
+  info: {
+    order_date: string;
+    channel: string | null;
+    external_number: string | null;
+    warehouse: { code: string; name: string };
+    outbound_purpose: string | null;
+    customer_name: string;
+    customer_phone: string | null;
+    shipping_address: string | null;
+    payment: { method: string | null; status: string | null; status_label: string | null } | null;
+    delivery: { self_pickup: boolean; courier: string | null; service: string | null; tracking_number: string | null; tracking_url: string | null };
+    creator: string | null;
+    created_at: string;
+    timeline: { label: string; at: string }[];
+    movement: { number: string; url: string | null } | null;
+    notes: string | null;
+  };
+  items: {
+    show_availability: boolean;
+    show_picks: boolean;
+    rows: OrderDetailItem[];
+    total_qty: number;
+    subtotal: number;
+    discount: number;
+    shipping_fee: number;
+    grand_total: number;
+  };
+  ship_form: {
+    url: string;
+    couriers: { id: number; name: string }[];
+    courier_id: number | null;
+    courier_service: string | null;
+    tracking_number: string | null;
+  } | null;
+  shopee_income: {
+    final: boolean;
+    sections: { title: string; rows: { label: string; amount: number }[] }[];
+    escrow: number;
+    fees: number;
+    synced_at: string | null;
+    items: { name: string; sku: string; model: string | null; voucher: number; qty: number; original_price: number; discounted_price: number }[];
+    funded: { label: string; amount: number }[];
+  } | null;
+  tiktok_payment: { currency: string; rows: { label: string; amount: number; total: boolean }[] } | null;
+  hint: string;
+  returns: {
+    id: number;
+    number: string;
+    date: string;
+    good: number;
+    damaged: number;
+    missing: number;
+    status: "draft" | "received";
+    status_label: string;
+    status_hint: string;
+    url: string | null;
+  }[];
+  history: { more_url: string | null; logs: OrderHistory["logs"] };
+};

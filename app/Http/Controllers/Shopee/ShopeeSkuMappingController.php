@@ -6,13 +6,12 @@ use App\Http\Controllers\Concerns\ResolvesSkuMappingProblems;
 use App\Http\Controllers\Concerns\ResolvesSkuTarget;
 use App\Http\Controllers\Controller;
 use App\Jobs\RunMarketplaceTask;
-use App\Models\Bundle;
-use App\Models\ProductVariant;
 use App\Models\ShopeeShop;
 use App\Models\ShopeeSkuMapping;
 use App\Services\Shopee\ShopeeCatalog;
 use App\Support\SkuMappingExport;
 use App\Support\SkuMappingProblems;
+use App\Support\SkuTargets;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -156,18 +155,6 @@ class ShopeeSkuMappingController extends Controller
     /** Pilihan target pemetaan untuk Tom Select: varian gudang & paket. */
     public function lookup(Request $request): JsonResponse
     {
-        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], trim($request->string('q')->toString())).'%';
-
-        $variants = ProductVariant::with('product:id,name')
-            ->where(fn (Builder $q) => $q->where('sku', 'like', $like)->orWhere('name', 'like', $like)
-                ->orWhereHas('product', fn (Builder $q) => $q->where('name', 'like', $like)))
-            ->orderBy('sku')->limit(20)->get()
-            ->map(fn (ProductVariant $v) => ['value' => 'variant:'.$v->id, 'text' => $v->displayName()]);
-
-        $bundles = Bundle::where(fn (Builder $q) => $q->where('sku', 'like', $like)->orWhere('name', 'like', $like))
-            ->orderBy('sku')->limit(10)->get()
-            ->map(fn (Bundle $b) => ['value' => 'bundle:'.$b->id, 'text' => 'Paket · '.$b->displayName()]);
-
-        return response()->json($variants->concat($bundles)->values());
+        return response()->json(SkuTargets::lookup($request->string('q')->toString()));
     }
 }

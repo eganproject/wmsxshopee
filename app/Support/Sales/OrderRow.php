@@ -4,6 +4,7 @@ namespace App\Support\Sales;
 
 use App\Models\SalesOrder;
 use App\Models\User;
+use App\Support\Frontend;
 
 /**
  * Satu baris daftar Pesanan untuk frontend Next.js. Isinya mengikuti komponen Blade
@@ -26,7 +27,7 @@ class OrderRow
         $syncIssue = $order->syncIssue();
         $completed = $order->completedTime();
         $qcUnchecked = $order->needsQcSkipCheck();
-        $showUrl = route('sales.orders.show', $order);
+        $showUrl = Frontend::url('sales.orders.show', $order);
 
         return [
             'id' => $order->id,

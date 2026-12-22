@@ -36,7 +36,17 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::post('orders/qc-skip-check', [OrderController::class, 'bulkQcSkipCheck'])->middleware('can:sales.skip_scan')->name('orders.qc-skip-check.bulk');
         Route::post('orders/saved-filters', [SavedFilterController::class, 'store'])->middleware('can:sales.view')->name('orders.saved-filters.store');
         Route::delete('orders/saved-filters/{savedFilter}', [SavedFilterController::class, 'destroy'])->middleware('can:sales.view')->name('orders.saved-filters.destroy');
+        Route::get('orders/{order}', [OrderController::class, 'show'])->middleware('can:sales.view')->name('orders.show');
+        Route::delete('orders/{order}', [OrderController::class, 'destroy'])->middleware('can:sales.delete')->name('orders.destroy');
         Route::get('orders/{order}/history', [OrderController::class, 'history'])->middleware('can:sales.view')->name('orders.history');
+        Route::get('orders/{order}/sku-targets', [OrderController::class, 'skuTargets'])->middleware('can:sales.view')->name('orders.sku-targets');
         Route::post('orders/{order}/resync', [OrderController::class, 'resync'])->middleware('can:sales.confirm')->name('orders.resync');
+        Route::post('orders/{order}/confirm', [OrderController::class, 'confirm'])->middleware('can:sales.confirm')->name('orders.confirm');
+        Route::post('orders/{order}/reopen', [OrderController::class, 'reopen'])->middleware('can:sales.confirm')->name('orders.reopen');
+        Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->middleware('can:sales.cancel')->name('orders.cancel');
+        Route::post('orders/{order}/hand-to-customer', [OrderController::class, 'handToCustomer'])->middleware('can:sales.fulfill')->name('orders.hand-to-customer');
+        Route::post('orders/{order}/ship', [OrderController::class, 'ship'])->middleware('can:sales.skip_scan')->name('orders.ship');
+        Route::post('orders/{order}/qc-skip-check', [OrderController::class, 'qcSkipCheck'])->middleware('can:sales.skip_scan')->name('orders.qc-skip-check');
+        Route::post('orders/{order}/map-sku', [OrderController::class, 'mapSku'])->middleware('can:sales.view')->name('orders.map-sku');
     });
 });
