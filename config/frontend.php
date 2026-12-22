@@ -20,9 +20,11 @@ return [
     'path' => rtrim(env('NEXT_FRONTEND_PATH', '/app'), '/'),
 
     // Route Blade yang sudah punya versi Next.js: nama route => path di bawah "path".
-    // Hanya dipakai bila enabled; menu & /api/me mengarahkan ke sini.
+    // Hanya dipakai bila enabled; menu, /api/me dan tautan di API mengarahkan ke sini.
+    // Placeholder {nama} diisi dari parameter route (App\Support\Frontend::url).
     'pages' => env('NEXT_FRONTEND', false) ? [
         'dashboard' => '',
         'sales.orders.index' => '/pesanan',
+        'sales.orders.show' => '/pesanan/{order}',
     ] : [],
 ];

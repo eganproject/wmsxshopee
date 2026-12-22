@@ -167,7 +167,7 @@ class GlobalSearch
                     $order->order_date?->format('d/m/Y'),
                 ])->filter()->join(' · '),
                 'badge' => $order->statusLabel(),
-                'url' => route('sales.orders.show', $order),
+                'url' => Frontend::url('sales.orders.show', $order),
             ]);
     }
 

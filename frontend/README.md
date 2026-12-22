@@ -15,6 +15,11 @@ jadi tidak ada token yang disimpan di browser.
   `src/components/orders/`. Aksi massal memanggil `/api/sales/...` dari browser (`src/lib/client-api.ts`,
   token CSRF dari cookie XSRF-TOKEN); form yang membuka tab baru (cetak resi, picking list) tetap POST ke route web
   Laravel dengan `_token` dari `/api/me`.
+- `src/app/(app)/pesanan/[id]/page.tsx` – detail Pesanan (`/app/pesanan/{id}`), data dari `/api/sales/orders/{id}`
+  (`App\Support\Sales\OrderDetail`); komponen di `src/components/order-detail/`. Aksi (konfirmasi, ke draft, batal,
+  hapus, serahkan ke pembeli, kirim tanpa serah terima, tandai sudah dicek, petakan SKU) memanggil
+  `/api/sales/orders/{id}/...`; halaman Picking, QC, Atur Pengiriman, Edit masih Blade. Tautan ke detail di API
+  (`Frontend::url('sales.orders.show')`) mengarah ke sini saat `NEXT_FRONTEND=true`.
 - `src/lib/api.ts` – pemanggil API di sisi server: meneruskan cookie sesi, alamat Laravel diambil dari
   host request (`API_URL` hanya untuk pengembangan lokal).
 - `src/app/globals.css` – token warna & kelas komponen disalin dari `resources/css/app.css` supaya

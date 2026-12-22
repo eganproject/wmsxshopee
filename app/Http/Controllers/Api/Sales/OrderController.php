@@ -2,30 +2,41 @@
 
 namespace App\Http\Controllers\Api\Sales;
 
+use App\Http\Controllers\Concerns\ResolvesSkuTarget;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Sales\OrderSavedFilterController;
 use App\Http\Controllers\Sales\SalesOrderController;
 use App\Models\SalesOrder;
+use App\Models\ShopeeSkuMapping;
+use App\Models\TiktokSkuMapping;
 use App\Models\Warehouse;
+use App\Services\AlertService;
+use App\Services\FulfillmentScan;
 use App\Services\MarketplaceOrderRelink;
 use App\Services\SalesOrderService;
 use App\Services\Shopee\ShopeeLogistics;
 use App\Services\Tiktok\TiktokLogistics;
+use App\Support\Frontend;
 use App\Support\Sales\OrderBulkActions;
+use App\Support\Sales\OrderDetail;
 use App\Support\Sales\OrderList;
 use App\Support\Sales\OrderRow;
 use App\Support\Sales\SavedFilters;
+use App\Support\SkuTargets;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Daftar Pesanan untuk frontend Next.js (/app/pesanan). Parameter query sama persis
- * dengan halaman Blade /sales/orders (OrderList), jadi tautan lama tetap berlaku.
+ * Daftar & detail Pesanan untuk frontend Next.js (/app/pesanan). Parameter query daftar
+ * sama persis dengan halaman Blade /sales/orders (OrderList), jadi tautan lama tetap berlaku.
+ * Aksi satu pesanan mengembalikan {type, message, failures, redirect?} seperti aksi massal.
  */
 class OrderController extends Controller
 {
+    use ResolvesSkuTarget;
+
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -125,7 +136,7 @@ class OrderController extends Controller
                     'status_label' => $o->statusLabel(),
                     'platform' => $o->marketplacePlatform(),
                     'warehouse' => $o->warehouse?->code,
-                    'url' => route('sales.orders.show', $o),
+                    'url' => Frontend::url('sales.orders.show', $o),
                 ])->values(),
                 'show_all' => $marketplaceFilter !== 'cancel_requested' || $request->hasAny(['status', 'platform', 'channel', 'courier', 'speed', 'warehouse', 'search']),
             ],
@@ -216,7 +227,7 @@ class OrderController extends Controller
                 'channel' => $order->channel_name ?? 'Manual',
                 'courier' => $order->courier?->name,
                 'note' => $order->buyerNote(),
-                'url' => route('sales.orders.show', $order),
+                'url' => Frontend::url('sales.orders.show', $order),
             ])->values(),
         ]);
     }
@@ -231,7 +242,7 @@ class OrderController extends Controller
                 'number' => $order->number,
                 'channel' => $order->channel_name ?? 'Manual',
                 'external_number' => $order->external_number,
-                'url' => route('sales.orders.show', $order),
+                'url' => Frontend::url('sales.orders.show', $order),
                 'synced_at' => $order->marketplaceSyncedAt()?->format('d/m/Y H:i'),
             ],
             'logs' => $logs->map(fn ($log) => [
@@ -245,6 +256,157 @@ class OrderController extends Controller
                 'changes' => $log->hasDiff() ? $log->diffRows() : [],
             ])->values(),
         ]);
+    }
+
+    public function show(SalesOrder $order, OrderDetail $detail, Request $request): JsonResponse
+    {
+        return response()->json($detail->toArray($order, $request->user()));
+    }
+
+    public function confirm(SalesOrder $order, SalesOrderService $service): JsonResponse
+    {
+        $service->confirm($order);
+
+        return $this->result("Pesanan {$order->number} dikonfirmasi. Stok sudah dicadangkan.");
+    }
+
+    /** Kembali ke draft lalu buka form edit (Blade), sama seperti tombol Ke Draft di halaman lama. */
+    public function reopen(SalesOrder $order, SalesOrderService $service): JsonResponse
+    {
+        $service->reopen($order);
+
+        return $this->result("{$order->number} dikembalikan ke draft. Cadangan stok dilepas sampai dikonfirmasi lagi.", redirect: route('sales.orders.edit', $order));
+    }
+
+    public function cancel(Request $request, SalesOrder $order, SalesOrderService $service): JsonResponse
+    {
+        $data = $request->validate(['cancel_reason' => ['nullable', 'string', 'max:255']], [], ['cancel_reason' => 'alasan batal']);
+
+        $service->cancel($order, $data['cancel_reason'] ?? null);
+
+        return $this->result("Pesanan {$order->number} dibatalkan. Cadangan stok dilepas.");
+    }
+
+    public function destroy(SalesOrder $order): JsonResponse
+    {
+        if (! $order->isEditable()) {
+            throw ValidationException::withMessages(['order' => "{$order->number} bukan draft sehingga tidak bisa dihapus. Batalkan saja pesanannya."]);
+        }
+
+        $order->delete();
+
+        return $this->result("Draft pesanan {$order->number} berhasil dihapus.", redirect: Frontend::url('sales.orders.index', $order->isOutbound() ? ['kind' => 'outbound'] : []));
+    }
+
+    public function handToCustomer(Request $request, SalesOrder $order, SalesOrderService $service): JsonResponse
+    {
+        abort_unless($order->isSelfPickup(), 403, 'Hanya pesanan yang diambil pembeli.');
+
+        $service->ship($order, [], $request->user()->id);
+        $order->refresh()->load('movement');
+
+        return $this->result("Pesanan {$order->number} diserahkan ke {$order->customer_name}. Stok keluar lewat {$order->movement->number}.");
+    }
+
+    /** Form "Kirim tanpa Serah Terima" di halaman detail. */
+    public function ship(Request $request, SalesOrder $order, SalesOrderService $service, FulfillmentScan $scan): JsonResponse
+    {
+        // Sama dengan serah terima scan: paket yang diajukan batal / belum diatur pengirimannya ditahan.
+        $scan->ensureMarketplaceReady($order);
+
+        $data = $request->validate([
+            'courier_id' => ['required', 'integer', Rule::exists('couriers', 'id')->where(fn ($q) => $q->where('is_active', true)->orWhere('id', $order->courier_id))],
+            'courier_service' => ['nullable', 'string', 'max:50'],
+            'tracking_number' => ['required', 'string', 'max:100'],
+        ], [], [
+            'courier_id' => 'kurir',
+            'courier_service' => 'layanan',
+            'tracking_number' => 'nomor resi',
+        ]);
+
+        if ($taken = SalesOrder::trackingUsedBy($data['tracking_number'], $order->id)) {
+            throw ValidationException::withMessages(['tracking_number' => "Nomor resi ini sudah dipakai {$taken}."]);
+        }
+
+        $service->ship($order, [
+            'courier_id' => (int) $data['courier_id'],
+            'courier_service' => $data['courier_service'] ?? null,
+            'tracking_number' => trim($data['tracking_number']),
+        ], $request->user()->id);
+        $order->refresh()->load('movement');
+
+        return $this->result("Pesanan {$order->number} dikirim. Stok keluar lewat {$order->movement->number}.");
+    }
+
+    /** Tandai satu pesanan terlewat QC sudah dicek (banner di halaman detail). */
+    public function qcSkipCheck(Request $request, SalesOrder $order): JsonResponse
+    {
+        $data = $request->validate(['qc_skip_note' => ['nullable', 'string', 'max:255']], [], ['qc_skip_note' => 'catatan']);
+
+        if (! $order->skippedQc()) {
+            throw ValidationException::withMessages(['order' => "{$order->number} tidak terlewat QC; pesanan ini dikirim lewat proses gudang biasa."]);
+        }
+
+        if ($order->qc_skip_checked_at) {
+            throw ValidationException::withMessages(['order' => "{$order->number} sudah dicek oleh {$order->qcSkipChecker?->name} pada {$order->qc_skip_checked_at->format('d/m/Y H:i')}."]);
+        }
+
+        $order->update([
+            'qc_skip_checked_at' => now(),
+            'qc_skip_checked_by' => $request->user()->id,
+            'qc_skip_note' => filled($data['qc_skip_note'] ?? null) ? trim($data['qc_skip_note']) : null,
+        ]);
+        AlertService::forget($request->user());
+
+        return $this->result("Pesanan {$order->number} ditandai sudah dicek.");
+    }
+
+    /** Pilihan produk / paket Optima untuk kartu "SKU belum terhubung" (butuh hak pemetaan toko itu). */
+    public function skuTargets(Request $request, SalesOrder $order): JsonResponse
+    {
+        abort_unless($order->isMarketplace(), 404);
+        abort_unless($request->user()->can($order->marketplacePlatform().'.mapping'), 403);
+
+        return response()->json(SkuTargets::lookup($request->string('q')->toString()));
+    }
+
+    /** Petakan SKU marketplace yang belum terhubung langsung dari halaman detail (OrderSkuMappingController). */
+    public function mapSku(Request $request, SalesOrder $order): JsonResponse
+    {
+        $request->validate(['mapping_id' => ['required', 'integer'], 'target' => ['required', 'string']], [
+            'target.required' => 'Pilih produk / paket Optima untuk SKU ini.',
+        ]);
+
+        if ($order->shopee_shop_id) {
+            abort_unless($request->user()->can('shopee.mapping'), 403);
+            $mapping = ShopeeSkuMapping::where('shopee_shop_id', $order->shopee_shop_id)->findOrFail($request->integer('mapping_id'));
+        } elseif ($order->tiktok_shop_id) {
+            abort_unless($request->user()->can('tiktok.mapping'), 403);
+            $mapping = TiktokSkuMapping::where('tiktok_shop_id', $order->tiktok_shop_id)->findOrFail($request->integer('mapping_id'));
+        } else {
+            abort(404);
+        }
+
+        $mapping->update($this->target($request->input('target')));
+        $sku = $mapping->shopee_sku ?? $mapping->seller_sku ?? 'SKU';
+        $note = $this->relinkOrders();
+
+        $order->refresh();
+        if ($order->hasStatus('draft')) {
+            $problem = $order->shopee_sync_error ?? $order->tiktok_sync_error;
+
+            return $this->result("{$sku} dipetakan.".$note.($problem ? ' Pesanan ini masih draft: '.$problem : ''), $problem ? 'error' : 'success');
+        }
+
+        return $this->result("{$sku} dipetakan.{$note}");
+    }
+
+    /**
+     * Bentuk hasil aksi satu pesanan, sama dengan aksi massal supaya frontend memakai satu penangan.
+     */
+    private function result(string $message, string $type = 'success', ?string $redirect = null): JsonResponse
+    {
+        return response()->json(['type' => $type, 'message' => $message, 'failures' => [], 'redirect' => $redirect]);
     }
 
     public function bulkPick(Request $request, SalesOrderService $service): JsonResponse
