@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import clsx from "clsx";
 import { CheckCircleIcon, ExclamationTriangleIcon, InformationCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
 
-export type ToastType = "success" | "info" | "error";
+export type ToastType = "success" | "info" | "warning" | "error";
 type Toast = { id: number; type: ToastType; message: string; details?: Record<string, string> };
 
 const ToastContext = createContext<{ push: (type: ToastType, message: string, details?: Record<string, string>) => void } | null>(null);
@@ -28,6 +28,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const styles: Record<ToastType, { className: string; Icon: typeof CheckCircleIcon }> = {
     success: { className: "border-emerald-200 bg-emerald-50 text-emerald-800", Icon: CheckCircleIcon },
     info: { className: "border-sky-200 bg-sky-50 text-sky-800", Icon: InformationCircleIcon },
+    warning: { className: "border-amber-200 bg-amber-50 text-amber-800", Icon: ExclamationTriangleIcon },
     error: { className: "border-rose-200 bg-rose-50 text-rose-800", Icon: ExclamationTriangleIcon },
   };
 

@@ -663,3 +663,198 @@ export type MovementDetail = {
   items: { no: number; sku: string; product: string; name: string | null; unit: string | null; from: string; to: string; qty: number; notes: string | null }[];
   history: ActivityHistoryData;
 };
+
+/* ---------- Master Data (fase 3b) ---------- */
+
+export type MasterResult = { type: "success" | "info" | "warning" | "error"; message: string; redirect: string | null };
+
+export type MasterCan = { create: boolean; edit: boolean; delete: boolean };
+
+export type WarehouseOption = { id: number; code: string; name: string; is_active?: boolean };
+
+type MasterList<Row, Extra = object> = {
+  query: Query;
+  filtered: boolean;
+  rows: Row[];
+  pagination: { total: number; per_page: number; current_page: number; last_page: number; from: number | null; to: number | null };
+  can: MasterCan;
+} & Extra;
+
+export type UnitRow = { id: number; code: string; name: string; products_count: number; is_active: boolean; edit_url: string };
+export type UnitList = MasterList<UnitRow, { options: { statuses: Option[] }; urls: { create: string } }>;
+export type UnitForm = { record: { id: number | null; code: string | null; name: string | null; is_active: boolean }; urls: { back: string } };
+
+export type SupplierRow = { id: number; code: string; name: string; contact_name: string | null; phone: string | null; city: string | null; payment_term: string | null; receipts_count: number; is_active: boolean; edit_url: string };
+export type SupplierList = MasterList<SupplierRow, { options: { statuses: Option[] }; urls: { create: string; export: string } }>;
+export type SupplierForm = {
+  record: { id: number | null; code: string | null; name: string | null; contact_name: string | null; phone: string | null; email: string | null; address: string | null; city: string | null; npwp: string | null; payment_term_days: number | null; notes: string | null; is_active: boolean };
+  urls: { back: string };
+};
+
+export type CourierService = { code: string; name: string };
+export type CourierRow = { id: number; code: string; name: string; services: CourierService[]; pickup_cutoff: string | null; contact_name: string | null; contact_phone: string | null; is_active: boolean; edit_url: string };
+export type CourierList = MasterList<CourierRow, { options: { statuses: Option[] }; urls: { create: string; export: string } }>;
+export type CourierForm = {
+  record: { id: number | null; code: string | null; name: string | null; tracking_url: string | null; shopee_logistics_channel_id: string | null; contact_name: string | null; contact_phone: string | null; notes: string | null; pickup_cutoff: string | null; services: CourierService[]; is_active: boolean };
+  urls: { back: string };
+};
+
+export type WarehouseRow = {
+  id: number;
+  code: string;
+  name: string;
+  supply: string | null;
+  location: string | null;
+  pic_name: string | null;
+  phone: string | null;
+  zones_count: number;
+  racks_count: number;
+  locations_count: number;
+  is_active: boolean;
+  zones_url: string;
+  racks_url: string;
+  locations_url: string;
+  edit_url: string;
+};
+export type WarehouseList = MasterList<WarehouseRow, { options: { statuses: Option[] }; urls: { create: string; labels: string } }>;
+export type WarehouseForm = {
+  record: { id: number | null; code: string | null; name: string | null; pic_name: string | null; phone: string | null; address: string | null; city: string | null; province: string | null; postal_code: string | null; supply_warehouse_id: number | null; supply_stock_percent: number; notes: string | null; is_active: boolean };
+  options: { supply: WarehouseOption[] };
+  urls: { back: string };
+};
+
+export type ZoneRow = {
+  id: number;
+  code: string;
+  name: string;
+  warehouse: string;
+  type: string;
+  moving_area: "fast" | "slow" | "dead" | null;
+  moving_area_label: string | null;
+  racks_count: number;
+  sort_order: number | null;
+  is_active: boolean;
+  show_url: string;
+  label_url: string;
+  racks_url: string;
+  add_rack_url: string;
+  edit_url: string;
+};
+export type ZoneList = MasterList<ZoneRow, { options: { warehouses: WarehouseOption[]; types: Option[] }; urls: { create: string; import: string; labels_all: string; labels: string } }>;
+export type ZoneForm = {
+  record: { id: number | null; warehouse_id: number | null; code: string | null; name: string | null; type: string; sort_order: number | null; moving_area: string | null; description: string | null; is_active: boolean };
+  options: { warehouses: WarehouseOption[]; types: Option[]; moving_areas: Option[] };
+  urls: { back: string };
+};
+
+export type RackRow = {
+  id: number;
+  code: string;
+  name: string | null;
+  warehouse: string;
+  zone: string;
+  levels: number;
+  locations_count: number;
+  sort_order: number | null;
+  is_active: boolean;
+  show_url: string;
+  label_url: string;
+  locations_url: string;
+  add_location_url: string;
+  edit_url: string;
+};
+export type RackList = MasterList<RackRow, { options: { warehouses: WarehouseOption[]; zones: { id: number; label: string }[] }; urls: { create: string; import: string; labels_all: string; labels: string } }>;
+export type RackForm = {
+  record: { id: number | null; warehouse_zone_id: number | null; code: string | null; name: string | null; levels: number; sort_order: number | null; description: string | null; is_active: boolean; locations_count: number };
+  options: { zones: { id: number; group: string; label: string }[] };
+  urls: { back: string };
+};
+
+export type LocationRow = { id: number; code: string; path: string; level: number | null; position: number | null; type: string; capacity: string | null; is_active: boolean; label_url: string; edit_url: string };
+export type LocationList = MasterList<
+  LocationRow,
+  {
+    options: { warehouses: WarehouseOption[]; racks: { id: number; label: string }[]; statuses: Option[] };
+    urls: { create: string; import: string; export: string; labels_all: string | null; labels: string; quick_print: string };
+    quick_print: { fields: Record<string, string | number>; per_sheet: number };
+  }
+>;
+export type LocationForm = {
+  record: { id: number | null; warehouse_rack_id: number | null; code: string | null; level: number | null; position: number | null; type: string; max_qty: number | null; max_weight_kg: number | null; is_active: boolean };
+  options: { racks: { id: number; group: string; label: string; levels: number }[]; types: Option[] };
+  urls: { back: string };
+};
+
+export type ProductRow = {
+  id: number;
+  sku: string;
+  name: string;
+  image: string | null;
+  category: string | null;
+  brand: string | null;
+  has_variants: boolean;
+  variants_count: number;
+  unit: string | null;
+  is_active: boolean;
+  label_url: string;
+  edit_url: string;
+};
+export type ProductList = MasterList<
+  ProductRow,
+  { options: { categories: string[]; statuses: Option[] }; urls: { create: string; export: string; labels: string; bulk_update: string | null; import: string | null; barcodes: string } }
+>;
+export type ProductVariantForm = {
+  id: number | null;
+  sku: string | null;
+  name: string | null;
+  barcode: string | null;
+  weight_gram: number | null;
+  length_cm: string | null;
+  width_cm: string | null;
+  height_cm: string | null;
+  min_stock: number | null;
+  pcs_per_carton: number | null;
+  is_active: boolean;
+};
+export type ProductForm = {
+  record: {
+    id: number | null;
+    sku: string | null;
+    name: string | null;
+    category: string | null;
+    brand: string | null;
+    unit_id: number | null;
+    description: string | null;
+    notes: string | null;
+    has_variants: boolean;
+    is_active: boolean;
+    variants: ProductVariantForm[];
+    images: { id: number; url: string; is_primary: boolean }[];
+  };
+  options: { units: { id: number; label: string }[]; categories: string[]; max_images: number };
+  return_order: { id: number; number: string } | null;
+  urls: { back: string };
+};
+
+export type BundleRow = {
+  id: number;
+  sku: string;
+  name: string;
+  barcode: string | null;
+  items: { qty: number; sku: string | null; name: string | null }[];
+  price: number;
+  available: number;
+  is_active: boolean;
+  label_url: string;
+  edit_url: string;
+};
+export type BundleList = MasterList<
+  BundleRow,
+  { warehouse: { id: number; code: string } | null; options: { warehouses: WarehouseOption[]; statuses: Option[] }; urls: { create: string; export: string; labels: string; import: string | null } }
+>;
+export type BundleForm = {
+  record: { id: number | null; sku: string | null; name: string | null; barcode: string | null; description: string | null; price: number | null; is_active: boolean; items: { product_variant_id: number; qty: number }[] };
+  options: { variants: { id: number; label: string }[] };
+  map: string | null;
+  urls: { back: string };
+};

@@ -70,3 +70,11 @@ proses `next start` dijaga Supervisor (`deploy/supervisor-optisync-web.conf`), n
 - `/app/inventori/stok` (mode Per SKU / Per Lokasi / Paket, chip filter status, cari satu atau banyak kode lewat `MultiSearch`), `/app/inventori/kartu-stok` (pilih varian lewat `RemoteSelect` atau scan kode, filter gudang / bin / periode, saldo berjalan), `/app/inventori/mutasi` dan `/app/inventori/mutasi/[id]` (hanya baca).
 - API: `App\Http\Controllers\Api\Inventory\{StockController,StockCardController,StockMovementController}`; query bersama dengan Blade ada di `App\Support\Inventory\{StockList,StockCard,MovementList}`, riwayat aktivitas di `App\Support\ActivityHistory`.
 - Komponen tampilan yang pakai `defaultValue` / state awal dari props diberi `key={JSON.stringify(data.query)}` di page agar form ikut reset saat navigasi klien ke query lain (misalnya Reset atau scan kode).
+
+## Halaman Master Data (fase 3b)
+
+- Halaman: `/master/produk` (+ `paket`, `satuan`), `/master/gudang` (+ `zona`, `rak`, `lokasi`), `/master/supplier`, `/master/kurir`; masing-masing punya `baru/` dan `[id]/edit/`. Data dari `GET /api/master/{resource}`, form dari `GET /api/master/{resource}/form` dan `GET /api/master/{resource}/{id}/form` (`src/lib/master.ts`).
+- Backend: `App\Http\Requests\Master\*Request` (validasi + `payload()`) dan `App\Support\Master\*` dipakai bersama controller Blade dan controller API, jadi aturan bisnis (penjaga hapus, siklus gudang cadangan, varian terkunci, batas gambar) hanya ada satu.
+- Form (`src/components/master/form.tsx`): `ResourceForm` mengirim `FormData` (`_method=PUT` untuk ubah), menampilkan galat 422 per field + ringkasan, lalu mengikuti `redirect` dari API (`/app/...` = navigasi client-side, lainnya muat penuh). Nama field bersarang memakai format PHP (`variants[0][sku]`, `services[1][code]`, `items[0][qty]`), kunci galat memakai titik (`variants.0.sku`).
+- Tautan dari API (`edit_url`, `urls.create`, dll.) dirender lewat `AppLink` (`src/components/ui/app-link.tsx`): awalan `/app` dilepas untuk `next/link` supaya tidak jadi `/app/app/...`; URL Blade tetap `<a href>`.
+- Masih Blade: impor Excel, Update Massal produk, halaman Barcode, cetak label, isi zona/rak (`/areas/...`). Tombol-tombolnya ada di halaman Next.js sebagai tautan biasa.

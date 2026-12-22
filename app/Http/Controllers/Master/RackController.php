@@ -3,39 +3,23 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Master\RackRequest;
 use App\Models\Warehouse;
 use App\Models\WarehouseRack;
-use App\Models\WarehouseZone;
-use App\Rules\AccessibleRecord;
-use App\Support\RackBins;
+use App\Support\Frontend;
+use App\Support\Master\Racks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class RackController extends Controller
 {
     public function index(Request $request): View
     {
-        $racks = WarehouseRack::query()
-            ->with('zone.warehouse')
-            ->withCount('locations')
-            ->when($request->filled('warehouse'), fn ($query) => $query->whereHas('zone', fn ($q) => $q->where('warehouse_id', $request->integer('warehouse'))))
-            ->when($request->filled('zone'), fn ($query) => $query->where('warehouse_zone_id', $request->integer('zone')))
-            ->when($request->filled('search'), function ($query) use ($request) {
-                $search = $request->string('search');
-                $query->where(fn ($q) => $q->where('code', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%"));
-            })
-            ->orderBy('warehouse_zone_id')
-            ->orderBy('code')
-            ->paginate(15)
-            ->withQueryString();
-
         return view('master.racks.index', [
-            'racks' => $racks,
+            'racks' => Racks::query($request)->paginate(Racks::PER_PAGE)->withQueryString(),
             'warehouses' => Warehouse::orderBy('code')->get(),
-            'zones' => $this->zoneOptions(),
+            'zones' => Racks::zoneOptions(),
         ]);
     }
 
@@ -48,17 +32,12 @@ class RackController extends Controller
         ])));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(RackRequest $request): RedirectResponse
     {
-        $data = $this->validated($request);
+        $rack = new WarehouseRack;
+        $created = Racks::save($rack, $request->payload());
 
-        [$rack, $created] = DB::transaction(function () use ($data) {
-            $rack = WarehouseRack::create($data['rack']);
-
-            return [$rack, $data['positions'] ? RackBins::generate($rack, $data['positions']) : 0];
-        });
-
-        return redirect()->route('master.racks.index', ['zone' => $rack->warehouse_zone_id])
+        return redirect()->to(Frontend::url('master.racks.index', ['zone' => $rack->warehouse_zone_id]))
             ->with('success', "Rak {$rack->code} berhasil ditambahkan".($created ? " beserta {$created} lokasi bin." : '.'));
     }
 
@@ -67,84 +46,29 @@ class RackController extends Controller
         return view('master.racks.edit', $this->formData($rack->loadCount('locations')));
     }
 
-    public function update(Request $request, WarehouseRack $rack): RedirectResponse
+    public function update(RackRequest $request, WarehouseRack $rack): RedirectResponse
     {
-        $data = $this->validated($request, $rack);
-        $newZone = WarehouseZone::find($data['rack']['warehouse_zone_id']);
+        $data = $request->payload();
 
-        if ($newZone->warehouse_id !== $rack->zone->warehouse_id && $rack->locations()->exists()) {
-            return back()->withInput()->with('error', 'Rak yang sudah memiliki lokasi bin tidak bisa dipindah ke gudang lain.');
+        if ($reason = Racks::updateBlocker($rack, $data)) {
+            return back()->withInput()->with('error', $reason);
         }
 
-        $created = DB::transaction(function () use ($data, $rack) {
-            $rack->update($data['rack']);
-            $rack->load('zone');
+        $created = Racks::save($rack, $data);
 
-            return $data['positions'] ? RackBins::generate($rack, $data['positions']) : 0;
-        });
-
-        return redirect()->route('master.racks.index', ['zone' => $rack->warehouse_zone_id])
+        return redirect()->to(Frontend::url('master.racks.index', ['zone' => $rack->warehouse_zone_id]))
             ->with('success', "Rak {$rack->code} berhasil diperbarui".($created ? " dan {$created} lokasi bin baru dibuat." : '.'));
     }
 
     public function destroy(WarehouseRack $rack): RedirectResponse
     {
-        if ($rack->locations()->exists()) {
-            return back()->with('error', "Rak {$rack->code} masih memiliki lokasi bin. Hapus lokasi terlebih dahulu atau nonaktifkan rak.");
+        if ($reason = Racks::blocker($rack)) {
+            return back()->with('error', $reason);
         }
 
         $rack->delete();
 
         return back()->with('success', "Rak {$rack->code} berhasil dihapus.");
-    }
-
-    /**
-     * @return array{rack: array<string, mixed>, positions: int}
-     */
-    private function validated(Request $request, ?WarehouseRack $rack = null): array
-    {
-        $request->merge(['code' => strtoupper(trim((string) $request->input('code')))]);
-
-        // Kode rak unik per gudang, karena menjadi awalan kode lokasi bin.
-        $zone = WarehouseZone::find($request->integer('warehouse_zone_id'));
-        $sameWarehouseZones = $zone ? WarehouseZone::where('warehouse_id', $zone->warehouse_id)->pluck('id') : collect();
-
-        $data = $request->validate([
-            'warehouse_zone_id' => ['required', 'integer', Rule::exists('warehouse_zones', 'id'), new AccessibleRecord(WarehouseZone::class)],
-            'code' => ['required', 'string', 'alpha_dash', 'max:20',
-                Rule::unique('warehouse_racks')->whereIn('warehouse_zone_id', $sameWarehouseZones->all())->ignore($rack)],
-            'name' => ['nullable', 'string', 'max:255'],
-            'levels' => ['required', 'integer', 'min:1', 'max:50'],
-            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
-            'is_active' => ['nullable', 'boolean'],
-            'description' => ['nullable', 'string', 'max:1000'],
-            'generate_locations' => ['nullable', 'boolean'],
-            'positions' => ['nullable', 'required_if_accepted:generate_locations', 'integer', 'min:1', 'max:100'],
-        ], [
-            'code.unique' => 'Kode rak sudah dipakai di gudang ini.',
-        ], [
-            'warehouse_zone_id' => 'zona',
-            'code' => 'kode rak',
-            'name' => 'nama rak',
-            'levels' => 'jumlah level',
-            'sort_order' => 'urutan jalur',
-            'description' => 'keterangan',
-            'positions' => 'jumlah bin per level',
-        ]);
-
-        return [
-            'rack' => [
-                ...collect($data)->only(['warehouse_zone_id', 'code', 'name', 'levels', 'description'])->all(),
-                'sort_order' => $data['sort_order'] ?? null,
-                'is_active' => $data['is_active'] ?? false,
-            ],
-            'positions' => ! empty($data['generate_locations']) ? (int) $data['positions'] : 0,
-        ];
-    }
-
-    private function zoneOptions()
-    {
-        return WarehouseZone::with('warehouse')->orderBy('warehouse_id')->orderBy('code')->get();
     }
 
     /**
@@ -154,7 +78,7 @@ class RackController extends Controller
     {
         return [
             'rack' => $rack,
-            'zones' => $this->zoneOptions(),
+            'zones' => Racks::zoneOptions(),
         ];
     }
 }
