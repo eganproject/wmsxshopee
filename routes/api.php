@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\Master\UnitController as MasterUnitController;
 use App\Http\Controllers\Api\Master\WarehouseController as MasterWarehouseController;
 use App\Http\Controllers\Api\Master\ZoneController as MasterZoneController;
 use App\Http\Controllers\Api\MeController;
+use App\Http\Controllers\Api\ReportController as ApiReportController;
 use App\Http\Controllers\Api\Sales\OrderController;
 use App\Http\Controllers\Api\Sales\QcController;
 use App\Http\Controllers\Api\Sales\QcLogController;
@@ -88,6 +89,11 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
     });
 
     // Inventori: permission sama dengan route web inventory.*.
+    Route::prefix('reports')->name('reports.')->middleware('can:reports.view')->group(function () {
+        Route::get('/', [ApiReportController::class, 'index'])->name('index');
+        Route::get('{report}', [ApiReportController::class, 'show'])->name('show');
+    });
+
     Route::prefix('inventory')->name('inventory.')->group(function () {
         Route::get('stocks', [StockController::class, 'index'])->middleware('can:inventory.view')->name('stocks.index');
         Route::get('stock-card', [StockCardController::class, 'index'])->middleware('can:inventory.view')->name('stock-card.index');

@@ -1500,3 +1500,73 @@ export type SkuSettingsPage = {
   urls: { import: string };
   can: { edit: boolean };
 };
+
+/* ---------- Laporan (fase 4a) ---------- */
+
+export type ReportTone = "rose" | "amber" | "emerald" | "sky" | "muted" | null;
+
+/** Satu sel tabel laporan: teks + hiasan opsional, dirender komponen yang sama untuk semua laporan. */
+export type ReportCell = {
+  text: string;
+  sub?: string | null;
+  tone?: ReportTone;
+  mono?: boolean;
+  bold?: boolean;
+  href?: string | null;
+  title?: string | null;
+  unit?: string | null;
+  prefix?: string | null;
+  truncate?: boolean;
+  badge?: { label: string; color: string };
+  link?: { label: string; href: string | null };
+  action?: { href: string; title: string } | null;
+};
+
+export type ReportFilter = {
+  type: "search" | "select" | "date" | "number" | "check";
+  name: string;
+  value: string | boolean;
+  placeholder?: string;
+  label?: string;
+  options?: { value: string; text: string }[];
+  width?: string;
+  clears?: string[];
+  max?: string | number | null;
+  min?: number;
+  prefix?: string;
+  suffix?: string;
+};
+
+export type ReportCard = {
+  label: string;
+  value: string;
+  hint?: string | null;
+  tone?: string | null;
+  sub?: string | null;
+  unit?: string | null;
+  href?: string | null;
+  active?: boolean;
+  link?: { label: string; href: string } | null;
+  info?: boolean;
+  small?: boolean;
+};
+
+export type ReportColumn = { key: string; label: string; align?: "right"; hint?: string };
+export type ReportTab = { key: string; label: string; icon: string; href: string };
+export type ReportMenuItem = { key: string; label: string; description: string; icon: string; href: string };
+export type ReportIndex = { groups: { heading: string; items: ReportMenuItem[] }[] };
+
+export type ReportPage = {
+  report: { key: string; title: string; icon: string; description: string; note: string | null; submit_label: string };
+  tabs: ReportTab[];
+  actions: { label: string; icon: string; href: string }[];
+  filters: ReportFilter[];
+  filtered: boolean;
+  cards: ReportCard[];
+  columns: ReportColumn[];
+  rows: Record<string, ReportCell>[];
+  pagination: Pagination;
+  empty: { title: string; description: string };
+  query: Query;
+  urls: { export: string; index: string };
+};
