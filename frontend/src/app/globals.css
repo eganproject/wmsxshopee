@@ -1,0 +1,159 @@
+@import "tailwindcss";
+
+/*
+ * Token warna & komponen disalin dari resources/css/app.css (Blade) supaya halaman Next.js
+ * dan halaman Blade terlihat sama persis, termasuk mode gelap (kelas .dark di <html>).
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+    "Noto Color Emoji";
+
+  --color-brand-50: #fff4f1;
+  --color-brand-100: #ffe5dd;
+  --color-brand-200: #ffcbbb;
+  --color-brand-300: #ffa58b;
+  --color-brand-400: #fb7550;
+  --color-brand-500: #ee4d2d;
+  --color-brand-600: #d73a1c;
+  --color-brand-700: #b42e15;
+  --color-brand-800: #942917;
+  --color-brand-900: #7a2719;
+
+  --color-slate-50: oklch(0.979 0 0);
+  --color-slate-100: oklch(0.955 0 0);
+  --color-slate-200: oklch(0.913 0 0);
+  --color-slate-300: oklch(0.83 0 0);
+  --color-slate-400: oklch(0.683 0 0);
+  --color-slate-500: oklch(0.586 0 0);
+  --color-slate-600: oklch(0.5 0 0);
+  --color-slate-700: oklch(0.439 0 0);
+  --color-slate-800: oklch(0.341 0 0);
+  --color-slate-900: oklch(0.205 0 0);
+  --color-slate-950: oklch(0.168 0 0);
+}
+
+@layer base {
+  body {
+    letter-spacing: 0.02em;
+    overflow-wrap: break-word;
+  }
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant collapsed (&:where(.sidebar-collapsed *));
+
+@layer base {
+  .dark {
+    color-scheme: dark;
+
+    --color-white: oklch(0.205 0 0);
+    --color-slate-50: oklch(0.18 0 0);
+    --color-slate-100: oklch(0.255 0 0);
+    --color-slate-200: oklch(0.3 0 0);
+    --color-slate-300: oklch(0.4 0 0);
+    --color-slate-400: oklch(0.55 0 0);
+    --color-slate-500: oklch(0.66 0 0);
+    --color-slate-600: oklch(0.74 0 0);
+    --color-slate-700: oklch(0.82 0 0);
+    --color-slate-800: oklch(0.89 0 0);
+    --color-slate-900: oklch(0.95 0 0);
+    --color-slate-950: oklch(0.98 0 0);
+
+    --color-emerald-50: oklch(0.27 0.052 162);
+    --color-emerald-100: oklch(0.3 0.068 162);
+    --color-emerald-200: oklch(0.38 0.083 162);
+    --color-emerald-600: oklch(0.74 0.12 162);
+    --color-emerald-700: oklch(0.8 0.105 162);
+    --color-emerald-800: oklch(0.86 0.09 162);
+    --color-emerald-900: oklch(0.91 0.08 162);
+    --color-rose-50: oklch(0.27 0.07 16);
+    --color-rose-100: oklch(0.3 0.09 16);
+    --color-rose-200: oklch(0.38 0.11 16);
+    --color-rose-600: oklch(0.74 0.16 16);
+    --color-rose-700: oklch(0.8 0.14 16);
+    --color-rose-800: oklch(0.86 0.12 16);
+    --color-rose-900: oklch(0.91 0.105 16);
+    --color-amber-50: oklch(0.27 0.056 70);
+    --color-amber-100: oklch(0.3 0.072 70);
+    --color-amber-200: oklch(0.38 0.088 70);
+    --color-amber-600: oklch(0.74 0.128 70);
+    --color-amber-700: oklch(0.8 0.112 70);
+    --color-amber-800: oklch(0.86 0.096 70);
+    --color-amber-900: oklch(0.91 0.084 70);
+    --color-sky-50: oklch(0.27 0.049 235);
+    --color-sky-100: oklch(0.3 0.063 235);
+    --color-sky-200: oklch(0.38 0.077 235);
+    --color-sky-600: oklch(0.74 0.112 235);
+    --color-sky-700: oklch(0.8 0.098 235);
+    --color-sky-800: oklch(0.86 0.084 235);
+    --color-sky-900: oklch(0.91 0.073 235);
+    --color-violet-50: oklch(0.27 0.07 292);
+    --color-violet-100: oklch(0.3 0.09 292);
+    --color-violet-200: oklch(0.38 0.11 292);
+    --color-violet-600: oklch(0.74 0.16 292);
+    --color-violet-700: oklch(0.8 0.14 292);
+    --color-violet-800: oklch(0.86 0.12 292);
+    --color-violet-900: oklch(0.91 0.105 292);
+    --color-brand-50: oklch(0.27 0.066 35);
+    --color-brand-100: oklch(0.3 0.086 35);
+    --color-brand-200: oklch(0.38 0.105 35);
+    --color-brand-600: oklch(0.74 0.152 35);
+    --color-brand-700: oklch(0.8 0.133 35);
+    --color-brand-800: oklch(0.86 0.114 35);
+    --color-brand-900: oklch(0.91 0.098 35);
+  }
+}
+
+@utility btn {
+  @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap transition
+    focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60
+    [&>svg]:size-4;
+}
+@utility btn-primary {
+  @apply btn bg-slate-900 text-white hover:bg-slate-800 active:bg-slate-700;
+}
+@utility btn-secondary {
+  @apply btn bg-slate-100 text-slate-900 hover:bg-slate-200 active:bg-slate-300;
+}
+@utility btn-danger {
+  @apply btn bg-rose-600 text-[#fff] hover:bg-rose-700 dark:bg-rose-700 dark:hover:bg-rose-600;
+}
+@utility btn-icon {
+  @apply inline-flex size-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900
+    focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 [&>svg]:size-4;
+}
+@utility form-label {
+  @apply mb-1.5 block text-xs text-slate-500;
+}
+@utility form-input {
+  @apply block min-h-8 w-full rounded-lg border border-transparent bg-slate-100 px-2.5 py-1.5 text-sm leading-5 text-slate-900
+    placeholder:text-slate-400 hover:bg-slate-200/70 focus:border-slate-300 focus:bg-white focus:shadow-sm focus:outline-none
+    disabled:bg-slate-50 disabled:text-slate-500;
+}
+@utility card {
+  @apply rounded-xl border border-slate-200 bg-white;
+}
+
+/* Scroll menu sidebar: thumb tipis, tersembunyi sampai disorot (sama dengan Blade). */
+.sidebar-scroll {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background-color: transparent;
+}
+.sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklch, var(--color-slate-400) 35%, transparent);
+}
+@media (min-width: 64rem) {
+  .sidebar-collapsed .sidebar-scroll::-webkit-scrollbar {
+    display: none;
+  }
+}

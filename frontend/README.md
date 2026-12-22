@@ -1,0 +1,51 @@
+# Frontend Optima (Next.js)
+
+Tampilan baru Optima yang dibangun bertahap menggantikan halaman Blade. Dilayani di awalan URL
+`/app` (basePath) oleh proses Node, sedangkan login, `/api/*`, halaman Blade yang belum pindah dan
+halaman mobile `/m` tetap dilayani Laravel. Satu domain, satu cookie sesi (Laravel Sanctum mode SPA),
+jadi tidak ada token yang disimpan di browser.
+
+## Struktur
+
+- `src/app/(app)/layout.tsx` – kerangka halaman: memanggil `/api/me` (profil, hak akses, menu) lalu
+  merender sidebar + topbar (`src/components/app-shell.tsx`). Sesi habis → dialihkan ke halaman login
+  Laravel dengan `?redirect=` kembali ke halaman semula.
+- `src/app/(app)/page.tsx` – Dashboard (`/app`), data dari `/api/dashboard`.
+- `src/lib/api.ts` – pemanggil API di sisi server: meneruskan cookie sesi, alamat Laravel diambil dari
+  host request (`API_URL` hanya untuk pengembangan lokal).
+- `src/app/globals.css` – token warna & kelas komponen disalin dari `resources/css/app.css` supaya
+  tampilan dan mode gelap sama persis dengan Blade (kunci `localStorage` `theme` & `sidebar` juga sama).
+- `src/components/icon.tsx` – peta nama ikon Laravel (`heroicon-o-...`) ke `@heroicons/react`.
+
+Halaman mana yang sudah pindah diatur di Laravel (`config/frontend.php`, `pages`): menu sidebar Blade dan
+`/api/me` otomatis mengarah ke `/app/...` untuk route yang terdaftar, selama `NEXT_FRONTEND=true`.
+
+## Pengembangan lokal (Laragon)
+
+```bash
+cd frontend
+npm install
+cp .env.example .env.local      # isi API_URL=http://wmsxshopee.test
+npm run dev                     # http://localhost:3000/app
+```
+
+Karena cookie sesi milik domain `wmsxshopee.test`, buka lewat domain itu: tambahkan ke konfigurasi
+nginx/Apache Laragon site `wmsxshopee.test` blok `location /app` dari `deploy/nginx-nextjs.conf`
+(Apache: `ProxyPass /app http://127.0.0.1:3000/app`), lalu buka `http://wmsxshopee.test/app`.
+Set `NEXT_FRONTEND=true` di `.env` Laravel agar menu Dashboard mengarah ke tampilan baru.
+
+## Pemeriksaan sebelum PR
+
+```bash
+npm run lint
+npx next typegen && npx tsc --noEmit   # typegen membuat tipe LayoutProps/PageProps
+npm run build
+```
+
+CI (`.github/workflows/tests.yml`, job `frontend`) menjalankan ketiganya.
+
+## Produksi (VPS)
+
+Lihat `docs/OPERASIONAL-VPS.md` §5: Node.js 22, `npm ci && npm run build` di folder ini saat deploy,
+proses `next start` dijaga Supervisor (`deploy/supervisor-optisync-web.conf`), nginx meneruskan `/app`
+(`deploy/nginx-nextjs.conf`), lalu `NEXT_FRONTEND=true` di `.env` Laravel.

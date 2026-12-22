@@ -45,7 +45,7 @@
     <aside class="fixed inset-y-0 left-0 z-50 flex w-60 -translate-x-full flex-col border-r border-slate-200 bg-slate-50 p-2 transition-[transform,width] duration-200 lg:translate-x-0 lg:collapsed:w-14"
            :class="sidebarOpen && 'translate-x-0'" x-data="sidebarTips">
         <div class="flex items-center justify-between gap-2 px-1.5 pt-1 pb-2 lg:collapsed:justify-center lg:collapsed:px-0">
-            <a href="{{ route('dashboard') }}" class="flex min-w-0 items-center gap-2 rounded-lg p-1 hover:bg-slate-100" data-tip="Dashboard">
+            <a href="{{ \App\Support\Frontend::url('dashboard') }}" class="flex min-w-0 items-center gap-2 rounded-lg p-1 hover:bg-slate-100" data-tip="Dashboard">
                 <x-app-logo class="size-7 shrink-0" />
                 <span class="min-w-0 leading-tight lg:collapsed:hidden">
                     <span class="block truncate text-sm font-medium text-slate-900">{{ config('app.name') }}</span>
@@ -63,7 +63,7 @@
                     @if ($entry['type'] === 'link')
                         @php($active = request()->routeIs($entry['active']))
                         <li>
-                            <a href="{{ route($entry['route']) }}" data-tip="{{ $entry['label'] }}"@if ($active) aria-current="page"@endif
+                            <a href="{{ \App\Support\Frontend::url($entry['route']) }}" data-tip="{{ $entry['label'] }}"@if ($active) aria-current="page"@endif
                                @class([
                                    'flex h-7 items-center gap-2 rounded-lg px-2 text-[13px] whitespace-nowrap transition lg:collapsed:justify-center lg:collapsed:px-0',
                                    'bg-white font-medium text-slate-900 shadow-sm ring-1 ring-slate-200' => $active,
@@ -94,7 +94,7 @@
                                 @foreach ($entry['items'] as $item)
                                     @php($active = request()->routeIs($item['active']))
                                     <li>
-                                        <a href="{{ route($item['route']) }}"@if ($active) aria-current="page"@endif
+                                        <a href="{{ \App\Support\Frontend::url($item['route']) }}"@if ($active) aria-current="page"@endif
                                            @class([
                                                'flex h-7 items-center gap-2 rounded-lg px-2 text-[13px] whitespace-nowrap transition',
                                                'bg-white font-medium text-slate-900 shadow-sm ring-1 ring-slate-200' => $active,

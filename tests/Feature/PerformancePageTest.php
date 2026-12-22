@@ -8,7 +8,6 @@ use App\Models\SlowRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
-use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class PerformancePageTest extends TestCase
@@ -117,7 +116,7 @@ class PerformancePageTest extends TestCase
         $this->get('/admin/performance?route=inventory')->assertOk()->assertDontSee('sales.orders.index');
 
         $staff = User::factory()->create();
-        $staff->assignRole(Role::findByName('Staff Gudang'));
+        $staff->assignRole('Staff Gudang');
         $this->actingAs($staff)->get('/admin/performance')->assertForbidden();
         $this->get('/settings')->assertOk()->assertDontSee('Performa Halaman');
     }

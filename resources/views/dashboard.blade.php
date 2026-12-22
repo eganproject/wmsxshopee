@@ -10,6 +10,9 @@
             <p class="text-sm text-slate-500">{{ now()->translatedFormat('l, d F Y') }}</p>
             <h1 class="mt-1 text-xl font-semibold tracking-normal text-slate-900">Halo, {{ auth()->user()->name }} 👋</h1>
             <p class="mt-1 text-sm text-slate-500">Ringkasan operasional {{ config('app.name') }} hari ini.</p>
+            @if ($next = \App\Support\Frontend::pathFor('dashboard'))
+                <a href="{{ $next }}" class="mt-2 inline-flex items-center gap-1 text-sm text-brand-600 hover:underline" data-testid="next-dashboard-link"><x-heroicon-o-sparkles class="size-4" /> Coba tampilan dashboard baru</a>
+            @endif
         </div>
         <form method="GET" class="flex items-center gap-2">
             <select name="warehouse" class="form-input sm:w-56" onchange="this.form.submit()" aria-label="Filter gudang">

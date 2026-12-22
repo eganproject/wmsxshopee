@@ -1,0 +1,87 @@
+import type { ComponentType, SVGProps } from "react";
+import {
+  AdjustmentsHorizontalIcon,
+  ArchiveBoxIcon,
+  ArrowPathIcon,
+  ArrowUturnLeftIcon,
+  ArrowsRightLeftIcon,
+  BellAlertIcon,
+  BellIcon,
+  BoltIcon,
+  BuildingOffice2Icon,
+  BuildingStorefrontIcon,
+  ChartBarIcon,
+  CheckBadgeIcon,
+  CheckCircleIcon,
+  CircleStackIcon,
+  ClipboardDocumentCheckIcon,
+  ClipboardDocumentListIcon,
+  ClockIcon,
+  Cog6ToothIcon,
+  CubeIcon,
+  DevicePhoneMobileIcon,
+  DocumentChartBarIcon,
+  DocumentDuplicateIcon,
+  ExclamationTriangleIcon,
+  HomeIcon,
+  InboxArrowDownIcon,
+  KeyIcon,
+  PaperAirplaneIcon,
+  QrCodeIcon,
+  QuestionMarkCircleIcon,
+  ShieldCheckIcon,
+  ShoppingCartIcon,
+  Squares2X2Icon,
+  TruckIcon,
+  UserCircleIcon,
+  UsersIcon,
+  ViewfinderCircleIcon,
+} from "@heroicons/react/24/outline";
+
+type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
+
+/** Nama ikon dari Laravel (blade-heroicons "heroicon-o-...") ke komponen @heroicons/react. */
+const icons: Record<string, IconComponent> = {
+  "adjustments-horizontal": AdjustmentsHorizontalIcon,
+  "archive-box": ArchiveBoxIcon,
+  "arrow-path": ArrowPathIcon,
+  "arrow-uturn-left": ArrowUturnLeftIcon,
+  "arrows-right-left": ArrowsRightLeftIcon,
+  "bell-alert": BellAlertIcon,
+  bell: BellIcon,
+  bolt: BoltIcon,
+  "building-office-2": BuildingOffice2Icon,
+  "building-storefront": BuildingStorefrontIcon,
+  "chart-bar": ChartBarIcon,
+  "check-badge": CheckBadgeIcon,
+  "check-circle": CheckCircleIcon,
+  "circle-stack": CircleStackIcon,
+  "clipboard-document-check": ClipboardDocumentCheckIcon,
+  "clipboard-document-list": ClipboardDocumentListIcon,
+  clock: ClockIcon,
+  "cog-6-tooth": Cog6ToothIcon,
+  cube: CubeIcon,
+  "device-phone-mobile": DevicePhoneMobileIcon,
+  "document-chart-bar": DocumentChartBarIcon,
+  "document-duplicate": DocumentDuplicateIcon,
+  "exclamation-triangle": ExclamationTriangleIcon,
+  home: HomeIcon,
+  "inbox-arrow-down": InboxArrowDownIcon,
+  key: KeyIcon,
+  "paper-airplane": PaperAirplaneIcon,
+  "qr-code": QrCodeIcon,
+  "shield-check": ShieldCheckIcon,
+  "shopping-cart": ShoppingCartIcon,
+  "squares-2x2": Squares2X2Icon,
+  truck: TruckIcon,
+  "user-circle": UserCircleIcon,
+  users: UsersIcon,
+  "viewfinder-circle": ViewfinderCircleIcon,
+};
+
+export function Icon({ name, className }: { name: string; className?: string }) {
+  const key = name.replace(/^heroicon-[os]-/, "");
+  const Component = icons[key] ?? QuestionMarkCircleIcon;
+
+  return <Component className={className} aria-hidden="true" />;
+}

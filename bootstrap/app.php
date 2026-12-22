@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\ForceJsonResponse;
 use App\Http\Middleware\IdempotentRequest;
 use App\Http\Middleware\RecordRequestTiming;
 use App\Support\DatabaseConflict;
@@ -16,6 +17,7 @@ use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
@@ -26,6 +28,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // Shopee mengirim push tanpa token CSRF; keasliannya dicek lewat tanda tangan.
         // Pengukuran performa halaman (Pengaturan → Performa Halaman); mencatat setelah respons terkirim.
         $middleware->web(append: [RecordRequestTiming::class]);
+        $middleware->api(prepend: [ForceJsonResponse::class], append: [RecordRequestTiming::class]);
+
+        // API frontend Next.js memakai cookie sesi yang sama (Sanctum mode SPA, satu domain).
+        $middleware->statefulApi();
 
         $middleware->validateCsrfTokens(except: ['shopee/webhook', 'tiktok/webhook']);
 

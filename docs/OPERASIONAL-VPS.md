@@ -101,3 +101,37 @@ Cara membaca: urutkan **Total waktu** untuk halaman yang paling banyak memakan s
 dibuka walau per request cepat), **Rata-rata** untuk halaman yang memang lambat, dan buka URL di
 daftar **Request lambat terakhir** untuk mengulang filter yang bermasalah. Angka ini hanya waktu
 PHP + database; waktu Shopee/TikTok ikut terhitung bila request menunggu API mereka.
+
+## 5. Frontend Next.js (`/app`)
+
+Sejak fase 1 migrasi (Desember 2026) tampilan baru dibangun di folder `frontend/` (Next.js) dan
+dilayani di `https://optisync.tech/app/...`. Laravel tetap menangani login, `/api/*`, semua halaman
+Blade yang belum dipindah dan halaman mobile `/m`. Keduanya memakai cookie sesi yang sama.
+
+Selama `NEXT_FRONTEND` belum `true`, tidak ada tautan ke `/app` dan server yang belum menjalankan
+Node tidak terpengaruh. Urutan pemasangan (live dulu di sandbox `test.optisync.tech`, port 3001):
+
+1. **Node.js 22 LTS** (sekali saja):
+   ```bash
+   curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y nodejs
+   node -v && free -m   # butuh sekitar 1 GB RAM bebas saat build, 200-400 MB saat jalan
+   ```
+2. **Build** setelah `git pull` (tambahkan ke `deploy.sh` setelah `npm run build` Laravel):
+   ```bash
+   cd frontend && npm ci && npm run build && cd ..
+   chown -R www-data:www-data frontend/.next
+   ```
+3. **Supervisor**: salin `deploy/supervisor-optisync-web.conf` ke `/etc/supervisor/conf.d/`, sesuaikan
+   `directory`, `PORT` dan `API_URL` (sandbox: `optisync-test`, 3001, `https://test.optisync.tech`), lalu
+   `supervisorctl reread && supervisorctl update && supervisorctl status`. Setiap deploy berikutnya:
+   `supervisorctl restart optisync-web`.
+4. **nginx**: tempel isi `deploy/nginx-nextjs.conf` ke blok `server` site (sebelum `location /` dan
+   `location ~ \.php$`), ganti port untuk sandbox, lalu `nginx -t && systemctl reload nginx`.
+   Cek: `curl -I https://optisync.tech/app` harus 307 ke `/login?redirect=%2Fapp` (belum login).
+5. **Nyalakan**: di `.env` Laravel `NEXT_FRONTEND=true`, `php artisan config:cache`. Menu Dashboard
+   dan tautan "Coba tampilan dashboard baru" kini mengarah ke `/app`. Untuk kembali ke Blade cukup
+   `NEXT_FRONTEND=false` + `config:cache`; proses Node boleh dibiarkan.
+
+Bila `/app` menjawab 502: proses Node mati (`supervisorctl status optisync-web`, log di
+`/var/log/supervisor/optisync-web-error.log`). Halaman Blade tetap jalan. Catatan performa halaman
+(§4) juga mencatat `/api/*` dengan nama route `api.*`.
