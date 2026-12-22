@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\Inventory\GoodsReceiptController as ApiGoodsReceiptController;
+use App\Http\Controllers\Api\Inventory\StockAdjustmentController as ApiStockAdjustmentController;
 use App\Http\Controllers\Api\Inventory\StockCardController;
 use App\Http\Controllers\Api\Inventory\StockController;
 use App\Http\Controllers\Api\Inventory\StockMovementController;
@@ -105,6 +106,18 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::get('transfers/{transfer}', [ApiWarehouseTransferController::class, 'show'])->middleware('can:inventory.view')->name('transfers.show');
         Route::post('transfers/{transfer}/receive', [ApiWarehouseTransferController::class, 'receive'])->middleware('can:inventory.create')->name('transfers.receive');
         Route::post('transfers/{transfer}/cancel', [ApiWarehouseTransferController::class, 'cancel'])->middleware('can:inventory.create')->name('transfers.cancel');
+
+        Route::get('adjustments', [ApiStockAdjustmentController::class, 'index'])->middleware('can:adjustments.view')->name('adjustments.index');
+        Route::get('adjustments/form', [ApiStockAdjustmentController::class, 'form'])->middleware('can:adjustments.create')->name('adjustments.create');
+        Route::post('adjustments', [ApiStockAdjustmentController::class, 'store'])->middleware('can:adjustments.create')->name('adjustments.store');
+        Route::get('adjustments/{adjustment}', [ApiStockAdjustmentController::class, 'show'])->middleware('can:adjustments.view')->name('adjustments.show');
+        Route::get('adjustments/{adjustment}/form', [ApiStockAdjustmentController::class, 'form'])->middleware('can:adjustments.create')->name('adjustments.edit');
+        Route::put('adjustments/{adjustment}', [ApiStockAdjustmentController::class, 'update'])->middleware('can:adjustments.create')->name('adjustments.update');
+        Route::delete('adjustments/{adjustment}', [ApiStockAdjustmentController::class, 'destroy'])->middleware('can:adjustments.create')->name('adjustments.destroy');
+        Route::post('adjustments/{adjustment}/submit', [ApiStockAdjustmentController::class, 'submit'])->middleware('can:adjustments.create')->name('adjustments.submit');
+        Route::post('adjustments/{adjustment}/recall', [ApiStockAdjustmentController::class, 'recall'])->middleware('can:adjustments.create')->name('adjustments.recall');
+        Route::post('adjustments/{adjustment}/approve', [ApiStockAdjustmentController::class, 'approve'])->middleware('can:adjustments.approve')->name('adjustments.approve');
+        Route::post('adjustments/{adjustment}/reject', [ApiStockAdjustmentController::class, 'reject'])->middleware('can:adjustments.approve')->name('adjustments.reject');
     });
     // Master Data: daftar + form + simpan + hapus, permission sama dengan route web
     // (zona/rak/lokasi memakai permission gudang; satuan & paket memakai permission produk).
