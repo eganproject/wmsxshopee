@@ -11,8 +11,7 @@ const TABS: { key: InventoryTab; label: string; href: string; external?: boolean
   { key: "stocks", label: "Stok", href: "/inventori/stok", icon: ArchiveBoxIcon },
   { key: "card", label: "Kartu Stok", href: "/inventori/kartu-stok", icon: DocumentChartBarIcon },
   { key: "movements", label: "Mutasi Stok", href: "/inventori/mutasi", icon: ArrowsRightLeftIcon },
-  // SKU per Gudang masih Blade (form ubah massal + impor).
-  { key: "settings", label: "SKU per Gudang", href: "/inventory/sku-settings", external: true, icon: AdjustmentsHorizontalIcon },
+  { key: "settings", label: "SKU per Gudang", href: "/inventori/sku-gudang", icon: AdjustmentsHorizontalIcon },
 ];
 
 /** Navigasi tab inventori (padanan x-inventory.tabs). */

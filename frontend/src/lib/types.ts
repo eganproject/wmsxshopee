@@ -1389,3 +1389,114 @@ export type DamagedDocumentDetail = {
   urls: { list: string; edit: string };
   history: ActivityHistoryData;
 };
+
+// ---- Stock Opname, Transfer Lokasi manual, SKU per Gudang (fase 3c-3) ----
+export type CountRow = {
+  id: number;
+  number: string;
+  date: string;
+  warehouse: string | null;
+  scope: string;
+  counted: number;
+  lines: number;
+  creator: string | null;
+  status: DocStatus;
+  is_draft: boolean;
+  url: string;
+  sheet_url: string;
+};
+export type CountList = {
+  query: Query;
+  filtered: boolean;
+  options: { statuses: Option[]; warehouses: DamagedWarehouse[] };
+  rows: CountRow[];
+  pagination: Pagination;
+  urls: { export: string };
+  can: { create: boolean };
+};
+export type CountNewForm = {
+  record: { warehouse_id: number | null; count_date: string };
+  options: { warehouses: { id: number; label: string }[]; zones: { id: number; warehouse_id: number; text: string }[]; scopes: Option[]; today: string; example_number: string };
+  urls: { back: string };
+};
+export type CountLine = {
+  id: number | null;
+  product_variant_id: number | string;
+  sku?: string;
+  barcode?: string | null;
+  label?: string;
+  unit?: string | null;
+  warehouse_location_id: number | string | null;
+  location_code?: string | null;
+  system_qty?: number;
+  current_qty?: number;
+  counted_qty: number | string | null;
+  target_location_id: number | string | null;
+  notes: string | null;
+};
+export type CountVariant = { id: number; sku: string; barcode: string | null; aliases: string[]; label: string; unit: string | null };
+export type CountDetail = {
+  count: {
+    id: number;
+    number: string;
+    status: DocStatus;
+    is_draft: boolean;
+    date: string;
+    warehouse: DamagedWarehouse;
+    scope: string;
+    notes: string | null;
+    creator: string | null;
+    created_at: string;
+    poster: string | null;
+    posted_at: string | null;
+    movement: { number: string; url: string | null } | null;
+    summary: { total: number; counted: number; plus: number; minus: number };
+  };
+  can: { edit: boolean; post: boolean; delete: boolean };
+  urls: { list: string; sheet: string; sheet_with_system: string };
+  /** Hanya saat draft. */
+  sheet?: { lines: CountLine[]; scope_locations: { id: number; code: string }[]; bins: { id: number; code: string }[]; allow_unbinned: boolean; variants: CountVariant[] };
+  /** Hanya saat sudah diposting. */
+  items?: {
+    no: number;
+    location: string | null;
+    sku: string;
+    product: string;
+    name: string | null;
+    unit: string | null;
+    system_qty: number;
+    counted_qty: number | null;
+    variance: number | null;
+    target: string | null;
+    notes: string | null;
+  }[];
+};
+export type ManualMovementForm = {
+  type: string;
+  meta: { label: string; hint: string };
+  record: { warehouse_id: number | null; movement_date: string };
+  options: { warehouses: { id: number; label: string }[]; locations: LocationOption[]; variants: VariantOption[]; today: string };
+  urls: { back: string };
+};
+export type SkuSettingBin = { location_id: string; capacity: string };
+export type SkuSettingRow = {
+  id: number;
+  sku: string;
+  label: string;
+  qty: number;
+  carton_label: string | null;
+  bins_now: string[];
+  fixed: SkuSettingBin[];
+  min_qty: number | null;
+  max_qty: number | null;
+  min_default: number | null;
+};
+export type SkuSettingsPage = {
+  query: Query;
+  warehouse: { id: number; code: string; name: string; has_supply: boolean } | null;
+  options: { warehouses: { id: number; label: string }[]; locations: { value: string; text: string }[]; filters: Option[] };
+  rows: SkuSettingRow[];
+  pagination: Pagination;
+  urls: { import: string };
+  can: { edit: boolean };
+};

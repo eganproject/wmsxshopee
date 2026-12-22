@@ -60,11 +60,11 @@ class StockController extends Controller
         $items = [];
         if ($user->can('inventory.create')) {
             foreach (StockMovement::MANUAL_TYPES as $type) {
-                $items[] = ['label' => StockMovement::TYPES[$type]['label'], 'hint' => null, 'url' => route('inventory.movements.create', ['type' => $type]), 'icon' => StockMovement::TYPES[$type]['icon']];
+                $items[] = ['label' => StockMovement::TYPES[$type]['label'], 'hint' => null, 'url' => Frontend::url('inventory.movements.create', ['type' => $type]), 'icon' => StockMovement::TYPES[$type]['icon']];
             }
         }
         if ($user->can('adjustments.create')) {
-            $items[] = ['label' => 'Penyesuaian', 'hint' => 'Perlu approval sebelum stok berubah', 'url' => route('inventory.adjustments.create'), 'icon' => 'heroicon-o-adjustments-horizontal'];
+            $items[] = ['label' => 'Penyesuaian', 'hint' => 'Perlu approval sebelum stok berubah', 'url' => Frontend::url('inventory.adjustments.create'), 'icon' => 'heroicon-o-adjustments-horizontal'];
         }
         if ($user->can('inventory.create')) {
             $items[] = ['label' => 'Impor Stok Awal (Excel)', 'hint' => null, 'url' => route('inventory.opening-stock.create'), 'icon' => 'heroicon-o-arrow-up-tray'];
