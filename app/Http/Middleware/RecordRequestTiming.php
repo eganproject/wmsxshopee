@@ -27,6 +27,9 @@ class RecordRequestTiming
 
     private bool $listening = false;
 
+    /** true hanya antara handle() dan terminate() request yang sama. */
+    private bool $measuring = false;
+
     public function handle(Request $request, Closure $next): Response
     {
         if (! config('performance.enabled')) {
@@ -36,6 +39,7 @@ class RecordRequestTiming
         $this->startedAt = defined('LARAVEL_START') ? LARAVEL_START : microtime(true);
         $this->queryCount = 0;
         $this->dbMs = 0;
+        $this->measuring = true;
 
         // Didaftarkan sekali per proses (middleware ini singleton, lihat AppServiceProvider).
         if (! $this->listening) {
@@ -51,6 +55,13 @@ class RecordRequestTiming
 
     public function terminate(Request $request, Response $response): void
     {
+        // handle() tidak selalu jalan: middleware sebelumnya (CSRF 419, throttle 429, auth)
+        // bisa memutus pipeline, tetapi terminate() tetap dipanggil. Tanpa titik awal, lewati.
+        if (! $this->measuring) {
+            return;
+        }
+        $this->measuring = false;
+
         if (! config('performance.enabled') || ! $request->user() || $request->route() === null) {
             return;
         }
@@ -86,7 +97,7 @@ class RecordRequestTiming
                 SlowRequest::query()->create([
                     'route' => $route,
                     'method' => $request->method(),
-                    'url' => Str::limit($request->fullUrl(), 990, ''),
+                    'url' => self::redactedUrl($request),
                     'duration_ms' => $durationMs,
                     'db_ms' => $dbMs,
                     'query_count' => $queries,
@@ -100,5 +111,22 @@ class RecordRequestTiming
             // Pengukuran tidak boleh mengganggu aplikasi (mis. tabel belum dimigrasi).
             report($e);
         }
+    }
+
+    /**
+     * URL lengkap dengan filternya (supaya bisa diulang), tetapi nilai kolom pencarian bebas
+     * (nama pembeli, nomor HP, nomor pesanan) disamarkan karena halaman performa bisa
+     * dibuka user yang tidak berhak melihat data itu.
+     */
+    public static function redactedUrl(Request $request): string
+    {
+        $redact = config('performance.redact', []);
+        $query = collect($request->query())
+            ->map(fn ($value, $key) => in_array($key, $redact, true) && $value !== null && $value !== '' ? '***' : $value)
+            ->all();
+
+        $url = $request->url().($query ? '?'.http_build_query($query) : '');
+
+        return Str::limit($url, 990, '');
     }
 }

@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\RecordRequestTiming;
 use App\Models\PageTimingStat;
 use App\Models\SlowRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -51,6 +53,34 @@ class PerformancePageTest extends TestCase
         $this->assertStringEndsWith('/settings?days=7', $slow->url);
         $this->assertSame($this->superAdmin()->id, $slow->user_id);
         $this->assertSame(1, PageTimingStat::where('route', 'settings')->value('slow_hits'));
+    }
+
+    public function test_free_text_search_values_are_redacted_in_slow_request_urls(): void
+    {
+        config(['performance.slow_ms' => 0]);
+        $this->actingAs($this->superAdmin());
+
+        $this->get('/sales/orders?status=packed&search=0812345678&per_page=50')->assertOk();
+
+        $url = SlowRequest::where('route', 'sales.orders.index')->value('url');
+        $this->assertStringContainsString('status=packed', $url);
+        $this->assertStringContainsString('per_page=50', $url);
+        $this->assertStringContainsString('search=%2A%2A%2A', $url);
+        $this->assertStringNotContainsString('0812345678', $url);
+    }
+
+    public function test_terminate_without_handle_records_nothing(): void
+    {
+        // Pipeline diputus sebelum middleware ini (mis. token CSRF kedaluwarsa → 419):
+        // Laravel tetap memanggil terminate(), yang tidak boleh mencatat durasi palsu.
+        $request = Request::create('/dashboard');
+        $request->setUserResolver(fn () => $this->superAdmin());
+        $request->setRouteResolver(fn () => app('router')->getRoutes()->getByName('dashboard'));
+
+        app(RecordRequestTiming::class)->terminate($request, response('', 419));
+
+        $this->assertSame(0, PageTimingStat::count());
+        $this->assertSame(0, SlowRequest::count());
     }
 
     public function test_guests_excluded_routes_and_disabled_setting_are_not_recorded(): void

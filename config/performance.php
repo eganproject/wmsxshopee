@@ -23,6 +23,9 @@ return [
     // Lama simpan catatan request lambat (hari); ringkasan harian disimpan 2x lebih lama.
     'keep_days' => (int) env('PERF_KEEP_DAYS', 30),
 
+    // Parameter URL yang nilainya disamarkan di daftar request lambat (isi pencarian bebas).
+    'redact' => ['q', 'search', 'keyword', 'customer', 'phone', 'login', 'email'],
+
     // Route yang tidak dicatat: polling ringan yang jumlahnya besar dan tidak menarik.
     'exclude' => [
         'notifications.read',
