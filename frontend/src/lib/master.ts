@@ -18,3 +18,14 @@ export const loadMasterForm = cache(async <T>(resource: string, id?: string, par
 export async function loadMasterList<T>(resource: string, params: Record<string, string | string[] | undefined>): Promise<T> {
   return apiFetch<T>(`/master/${resource}${toQuery(params)}`);
 }
+
+/** Detail / form dokumen dari path API apa pun; id non-angka atau 404 → halaman tidak ditemukan. */
+export const loadDoc = cache(async <T>(path: string, id?: string): Promise<T> => {
+  if (id !== undefined && !/^\d+$/.test(id)) notFound();
+  try {
+    return await apiFetch<T>(path);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) notFound();
+    throw err;
+  }
+});

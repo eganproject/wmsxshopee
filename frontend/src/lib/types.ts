@@ -672,11 +672,13 @@ export type MasterCan = { create: boolean; edit: boolean; delete: boolean };
 
 export type WarehouseOption = { id: number; code: string; name: string; is_active?: boolean };
 
+export type Pagination = { total: number; per_page: number; current_page: number; last_page: number; from: number | null; to: number | null };
+
 type MasterList<Row, Extra = object> = {
   query: Query;
   filtered: boolean;
   rows: Row[];
-  pagination: { total: number; per_page: number; current_page: number; last_page: number; from: number | null; to: number | null };
+  pagination: Pagination;
   can: MasterCan;
 } & Extra;
 
@@ -857,4 +859,128 @@ export type BundleForm = {
   options: { variants: { id: number; label: string }[] };
   map: string | null;
   urls: { back: string };
+};
+
+/* ---------- Dokumen Inventori (fase 3c) ---------- */
+
+export type DocStatus = { key: string; label: string; color: "slate" | "emerald" | "amber" | "rose" | string; hint: string };
+
+export type VariantOption = { id: number; sku: string; barcode: string | null; aliases: string[]; label: string; per?: number | null };
+export type LocationOption = { id: number; warehouse_id: number; code: string; active?: boolean };
+
+export type ReceiptRow = {
+  id: number;
+  number: string;
+  date: string;
+  supplier: string | null;
+  reference: string | null;
+  warehouse: string | null;
+  received: number;
+  damaged: number;
+  status: DocStatus;
+  is_draft: boolean;
+  url: string;
+  edit_url: string;
+};
+export type ReceiptList = {
+  query: Query;
+  filtered: boolean;
+  options: { statuses: Option[]; suppliers: { id: number; name: string }[]; warehouses: { id: number; code: string; name: string }[] };
+  rows: ReceiptRow[];
+  pagination: Pagination;
+  urls: { create: string; export: string };
+  can: { create: boolean };
+};
+export type ReceiptItemInput = { product_variant_id: string; warehouse_location_id: string; qty_ordered: string; qty_received: string; qty_damaged: string; notes: string };
+export type ReceiptForm = {
+  locked: boolean;
+  message?: string;
+  redirect?: string;
+  record: {
+    id: number | null;
+    number: string | null;
+    example_number: string;
+    supplier_id: number | null;
+    warehouse_id: number | null;
+    receipt_date: string;
+    supplier_reference: string | null;
+    notes: string | null;
+    attachment_url: string | null;
+    items: ReceiptItemInput[];
+  };
+  options: { suppliers: { id: number; label: string }[]; warehouses: { id: number; label: string }[]; locations: LocationOption[]; variants: VariantOption[]; defaults: [number, number, [number, number | null][]][]; today: string };
+  can: { receive: boolean };
+  urls: { back: string; list: string };
+};
+export type ReceiptDetail = {
+  receipt: {
+    id: number;
+    number: string;
+    status: DocStatus;
+    is_draft: boolean;
+    date: string;
+    supplier: { name: string; code: string };
+    warehouse: { id: number; code: string; name: string };
+    reference: string | null;
+    attachment: { url: string; label: string } | null;
+    creator: string | null;
+    created_at: string;
+    receiver: string | null;
+    received_at: string | null;
+    movement: { number: string; url: string | null } | null;
+    damaged_url: string | null;
+    notes: string | null;
+    totals: { ordered: number; received: number; damaged: number };
+    has_ordered: boolean;
+  };
+  items: { no: number; sku: string; product: string; name: string | null; unit: string | null; qty_ordered: number | null; qty_received: number; qty_damaged: number; variance: number | null; location: string | null; notes: string | null }[];
+  can: { edit: boolean; delete: boolean; receive: boolean };
+  urls: { list: string; edit: string };
+  history: ActivityHistoryData;
+};
+
+export type TransferSuggestionRow = { sku: string; name: string; urgent: boolean; available: number; transit: number; min: number | null; max: number | null; source_free: number; source_free_label: string | null; qty: number; qty_label: string | null };
+export type TransferRow = { id: number; number: string; date: string; from: string | null; to: string | null; qty: number; status: DocStatus; creator: string | null; url: string };
+export type TransferList = {
+  query: Query;
+  filtered: boolean;
+  options: { statuses: Option[]; warehouses: { id: number; code: string; name: string }[] };
+  suggestions: { warehouse: { id: number; code: string }; supply: string; create_url: string | null; rows: TransferSuggestionRow[] }[];
+  rows: TransferRow[];
+  pagination: Pagination;
+  urls: { create: string };
+  can: { create: boolean };
+};
+export type TransferItemInput = { product_variant_id: string; from_location_id: string; to_location_id: string; qty: string | number; notes: string };
+export type TransferForm = {
+  record: { from_warehouse_id: number | null; to_warehouse_id: number | null; transfer_date: string; items: TransferItemInput[] };
+  held_order: { number: string; url: string } | null;
+  options: { sources: { id: number; label: string }[]; destinations: { id: number; label: string }[]; locations: LocationOption[]; defaults: [number, number, [number, number | null][]][]; variants: VariantOption[]; today: string };
+  urls: { back: string };
+};
+export type TransferDetail = {
+  transfer: {
+    id: number;
+    number: string;
+    status: DocStatus;
+    is_sent: boolean;
+    from: { id: number; code: string; name: string };
+    to: { id: number; code: string; name: string };
+    date: string;
+    reference: string | null;
+    creator: string | null;
+    created_at: string;
+    receiver: string | null;
+    received_at: string | null;
+    cancelled_at: string | null;
+    cancel_reason: string | null;
+    movements: { number: string; url: string }[];
+    notes: string | null;
+  };
+  items: { id: number; sku: string; product: string; name: string | null; notes: string | null; unit: string | null; from_location: string | null; to_location: string | null; to_location_id: number | null; qty: number; qty_label: string | null; received_qty: number | null; lost_url: string | null }[];
+  receiving: boolean;
+  locations: { id: number; code: string }[];
+  can: { cancel: boolean };
+  urls: { list: string; delivery_note: string };
+  history: ActivityHistoryData;
 };

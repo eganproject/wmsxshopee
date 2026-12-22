@@ -78,3 +78,10 @@ proses `next start` dijaga Supervisor (`deploy/supervisor-optisync-web.conf`), n
 - Form (`src/components/master/form.tsx`): `ResourceForm` mengirim `FormData` (`_method=PUT` untuk ubah), menampilkan galat 422 per field + ringkasan, lalu mengikuti `redirect` dari API (`/app/...` = navigasi client-side, lainnya muat penuh). Nama field bersarang memakai format PHP (`variants[0][sku]`, `services[1][code]`, `items[0][qty]`), kunci galat memakai titik (`variants.0.sku`).
 - Tautan dari API (`edit_url`, `urls.create`, dll.) dirender lewat `AppLink` (`src/components/ui/app-link.tsx`): awalan `/app` dilepas untuk `next/link` supaya tidak jadi `/app/app/...`; URL Blade tetap `<a href>`.
 - Masih Blade: impor Excel, Update Massal produk, halaman Barcode, cetak label, isi zona/rak (`/areas/...`). Tombol-tombolnya ada di halaman Next.js sebagai tautan biasa.
+
+## Halaman Dokumen Inventori (fase 3c-1)
+
+- Halaman: `/inventori/penerimaan` (+ `baru/`, `[id]/`, `[id]/edit/`) dan `/inventori/transfer` (+ `baru/`, `[id]/`). Data dari `GET /api/inventory/receipts*` dan `GET /api/inventory/transfers*`; aksi lewat `POST .../receive`, `POST .../cancel`, `DELETE` dengan balasan `{type,message,redirect}`. Form edit penerimaan yang sudah diterima membalas `locked: true`, halaman langsung `redirect` ke detail.
+- Backend: `App\Http\Requests\Inventory\{GoodsReceiptRequest,WarehouseTransferRequest,TransferReceiveRequest}` (validasi + `payload()`) dan `App\Support\Inventory\{GoodsReceipts,Transfers}` dipakai bersama controller Blade, controller mobile, dan controller API. Trait `Api\Concerns\RespondsForNext` menyeragamkan balasan.
+- Form dokumen memakai `ResourceForm` (`src/components/forms/resource-form.tsx`, prop `footer` untuk tombol Simpan Draft / Simpan & Terima lewat `name="action"`), `LocalSelect` (combobox varian tanpa request), dan `src/lib/fixed-bins.ts` (port `fixed-bins.js`: bin utama penuh → sisa ke bin cadangan). Scan SKU / barcode, Input Banyak (pilih / tempel dari Excel), dan terima transfer dengan kekurangan (barang hilang) sudah dicoba E2E.
+- Surat jalan transfer (`inventory.transfers.delivery-note`) tetap Blade (halaman cetak).

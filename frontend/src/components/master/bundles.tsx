@@ -12,7 +12,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge, STATUS_HINT } from "./master-page";
 import { DeleteButton, EditLink, LabelLink, ListFilters, ListFooter, SelectAllHeader, SelectCell, SelectionBar, StatusSelect, useSelection } from "./list-tools";
-import { ActiveToggle, FormSection, GroupErrors, Input, ResourceForm, Textarea, useFormErrors } from "./form";
+import { ActiveToggle, FormSection, GroupErrors, Input, ResourceForm, Textarea, useFormErrors } from "@/components/forms/resource-form";
 
 const PATH = "/master/produk/paket";
 

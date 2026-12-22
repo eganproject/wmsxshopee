@@ -9,7 +9,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge, STATUS_HINT } from "./master-page";
 import { DeleteButton, EditLink, ListFilters, ListFooter, StatusSelect } from "./list-tools";
-import { ActiveToggle, FormSection, Input, ResourceForm, Select, Textarea } from "./form";
+import { ActiveToggle, FormSection, Input, ResourceForm, Select, Textarea } from "@/components/forms/resource-form";
 
 const PATH = "/master/gudang";
 const th = "h-8 px-4 py-0 font-normal";

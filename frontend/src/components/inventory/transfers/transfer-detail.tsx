@@ -1,0 +1,306 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import clsx from "clsx";
+import { ArrowLeftIcon, InboxArrowDownIcon, PrinterIcon, XCircleIcon } from "@heroicons/react/24/outline";
+import type { MasterResult, TransferDetail } from "@/lib/types";
+import { clientApi, ClientApiError } from "@/lib/client-api";
+import { num } from "@/lib/format";
+import { Hint } from "@/components/ui/hint";
+import { AppLink } from "@/components/ui/app-link";
+import { useToast } from "@/components/ui/toast";
+import { ActivityHistory } from "@/components/order-detail/activity-history";
+import { DocStatusBadge, InfoCell } from "../doc-shared";
+
+const th = "h-8 px-4 py-0 font-normal";
+
+export function TransferDetailView({ data }: { data: TransferDetail }) {
+  const { transfer: t, items } = data;
+  const router = useRouter();
+  const toast = useToast();
+  const [, startTransition] = useTransition();
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [received, setReceived] = useState<Record<number, { qty: string; loc: string }>>(() =>
+    Object.fromEntries(items.map((i) => [i.id, { qty: String(i.qty), loc: i.to_location_id ? String(i.to_location_id) : "" }])),
+  );
+
+  const send = async (url: string, body: Record<string, unknown>) => {
+    setBusy(true);
+    setErrors({});
+    try {
+      const result = await clientApi<MasterResult>(url, { method: "POST", json: body });
+      toast.push(result.type, result.message);
+      setCancelOpen(false);
+      startTransition(() => router.refresh());
+    } catch (err) {
+      if (err instanceof ClientApiError && err.status === 422) {
+        setErrors(err.errors);
+        toast.push("error", Object.values(err.errors).flat()[0] ?? "Periksa isian.");
+      } else toast.push("error", err instanceof Error ? err.message : "Gagal memproses.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const receive = () =>
+    send(`/api/inventory/transfers/${t.id}/receive`, { items: Object.fromEntries(Object.entries(received).map(([id, v]) => [id, { received_qty: v.qty, to_location_id: v.loc }])) });
+  const total = items.reduce((s, i) => s + i.qty, 0);
+  const totalReceived = items.reduce((s, i) => s + (i.received_qty ?? 0), 0);
+
+  return (
+    <>
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900" data-testid="transfer-number">
+            {t.number}
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-500">
+            {t.from.code} → {t.to.code}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <AppLink href={data.urls.list} className="btn-secondary">
+            <ArrowLeftIcon className="size-5" /> Kembali
+          </AppLink>
+          <a href={data.urls.delivery_note} target="_blank" rel="noreferrer" className="btn-secondary">
+            <PrinterIcon className="size-5" /> Cetak Surat Jalan
+          </a>
+          {data.can.cancel && (
+            <button type="button" className="btn-secondary text-rose-600" onClick={() => setCancelOpen(true)}>
+              <XCircleIcon className="size-5" /> Batalkan
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="card mb-6 grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
+        <InfoCell label="Status">
+          <DocStatusBadge status={t.status} />
+        </InfoCell>
+        <InfoCell label="Tanggal Kirim">{t.date}</InfoCell>
+        <InfoCell label="Gudang Asal">
+          {t.from.code}
+          <p className="text-xs font-normal text-slate-500">{t.from.name}</p>
+        </InfoCell>
+        <InfoCell label="Gudang Tujuan">
+          {t.to.code}
+          <p className="text-xs font-normal text-slate-500">{t.to.name}</p>
+        </InfoCell>
+        <InfoCell label="Referensi" muted>
+          {t.reference ?? "—"}
+        </InfoCell>
+        <InfoCell label="Dibuat oleh" muted>
+          {t.creator ?? "—"} · {t.created_at}
+        </InfoCell>
+        <InfoCell label="Diterima oleh" muted>
+          {t.received_at ? `${t.receiver ?? "—"} · ${t.received_at}` : <span className="text-slate-400">Belum diterima</span>}
+        </InfoCell>
+        <InfoCell
+          label={
+            <>
+              Mutasi{" "}
+              <span className="whitespace-nowrap">
+                Stok <Hint text="Dokumen mutasi yang tercatat: keluar dari gudang asal saat dikirim, masuk ke gudang tujuan saat diterima." />
+              </span>
+            </>
+          }
+          muted
+        >
+          {t.movements.length ? (
+            <span className="flex flex-wrap gap-x-2 font-mono text-xs">
+              {t.movements.map((m) => (
+                <AppLink key={m.number} href={m.url} className="text-brand-600 hover:underline">
+                  {m.number}
+                </AppLink>
+              ))}
+            </span>
+          ) : (
+            <span className="text-slate-400">—</span>
+          )}
+        </InfoCell>
+        {t.cancelled_at && (
+          <InfoCell label="Dibatalkan" className="sm:col-span-2" muted>
+            <span className="text-rose-600">
+              {t.cancelled_at}
+              {t.cancel_reason ? ` · ${t.cancel_reason}` : ""}
+            </span>
+          </InfoCell>
+        )}
+        {t.notes && (
+          <InfoCell label="Catatan" className="sm:col-span-2 lg:col-span-4" muted>
+            <span className="whitespace-pre-line">{t.notes}</span>
+          </InfoCell>
+        )}
+      </div>
+
+      <div className="card">
+        {data.receiving && (
+          <div className="border-b border-slate-100 px-5 py-3">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+              <InboxArrowDownIcon className="size-5 text-slate-400" /> Terima di {t.to.code}
+            </h2>
+            <p className="mt-0.5 text-sm text-slate-500">
+              Cocokkan jumlah yang benar-benar sampai dan pilih bin tujuan, lalu klik Terima. Kekurangan tercatat sebagai barang hilang di laporan Barang Hilang.
+            </p>
+          </div>
+        )}
+        {errors.items && <p className="mx-5 mt-4 text-sm text-rose-600">{errors.items[0]}</p>}
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-sm">
+            <thead className="bg-slate-50 text-left text-[13px] text-slate-500">
+              <tr>
+                <th className={th}>SKU</th>
+                <th className={th}>Produk / Varian</th>
+                <th className={th}>
+                  Dari{" "}
+                  <span className="whitespace-nowrap">
+                    Bin <Hint text="Bin gudang asal tempat barang diambil." />
+                  </span>
+                </th>
+                <th className={th}>
+                  Ke{" "}
+                  <span className="whitespace-nowrap">
+                    Bin <Hint text="Bin gudang tujuan tempat barang ditaruh." />
+                  </span>
+                </th>
+                <th className={`${th} text-right`}>Dikirim</th>
+                <th className={`${th} text-right`}>
+                  <span className="whitespace-nowrap">
+                    Diterima <Hint text="Jumlah yang benar-benar sampai. Bila kurang dari yang dikirim, selisihnya tercatat sebagai barang hilang." />
+                  </span>
+                </th>
+                <th className={th}>Keterangan</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {items.map((item) => {
+                const row = received[item.id];
+                const short = item.received_qty !== null && item.received_qty < item.qty;
+                return (
+                  <tr key={item.id} data-testid="item-row">
+                    <td className="px-4 py-2.5 font-mono font-medium text-slate-900">{item.sku}</td>
+                    <td className="cell-wrap px-4 py-2.5">
+                      <p className="font-medium text-slate-900">{item.product}</p>
+                      {item.name && <p className="text-xs text-slate-500">{item.name}</p>}
+                    </td>
+                    <td className={clsx("px-4 py-2.5", item.from_location ? "font-mono text-slate-700" : "text-slate-400")}>{item.from_location ?? "Tanpa bin"}</td>
+                    <td className="px-4 py-2.5">
+                      {data.receiving ? (
+                        <>
+                          <select
+                            className={clsx("form-input min-w-36", errors[`items.${item.id}.to_location_id`] && "form-input-error")}
+                            value={row.loc}
+                            aria-label="Ke bin"
+                            onChange={(e) => setReceived((s) => ({ ...s, [item.id]: { ...s[item.id], loc: e.target.value } }))}
+                          >
+                            <option value="">Tanpa bin</option>
+                            {data.locations.map((l) => (
+                              <option key={l.id} value={l.id}>
+                                {l.code}
+                              </option>
+                            ))}
+                          </select>
+                          {errors[`items.${item.id}.to_location_id`] && <p className="mt-1 text-xs text-rose-600">{errors[`items.${item.id}.to_location_id`][0]}</p>}
+                        </>
+                      ) : (
+                        <span className={clsx(item.to_location ? "font-mono text-slate-700" : "text-slate-400")}>{item.to_location ?? "Tanpa bin"}</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">
+                      {num(item.qty)}
+                      {item.unit && <span className="ml-1 text-xs text-slate-500">{item.unit}</span>}
+                      {item.qty_label && <p className="text-xs text-slate-400">{item.qty_label}</p>}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {data.receiving ? (
+                        <>
+                          <input
+                            type="number"
+                            min={0}
+                            max={item.qty}
+                            className={clsx("form-input ml-auto w-28 text-right", errors[`items.${item.id}.received_qty`] && "form-input-error")}
+                            value={row.qty}
+                            aria-label="Diterima"
+                            onChange={(e) => setReceived((s) => ({ ...s, [item.id]: { ...s[item.id], qty: e.target.value } }))}
+                          />
+                          {errors[`items.${item.id}.received_qty`] && <p className="mt-1 text-xs text-rose-600">{errors[`items.${item.id}.received_qty`][0]}</p>}
+                        </>
+                      ) : item.received_qty !== null ? (
+                        <>
+                          <span className={clsx("font-medium", short ? "text-rose-600" : "text-slate-900")}>{num(item.received_qty)}</span>
+                          {short && (
+                            <p className="text-xs text-rose-600">
+                              kurang {num(item.qty - item.received_qty!)}{" "}
+                              {item.lost_url ? (
+                                <a href={item.lost_url} className="text-brand-600 hover:text-brand-700">
+                                  · tercatat hilang
+                                </a>
+                              ) : (
+                                <span className="text-slate-500">· tercatat hilang</span>
+                              )}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="cell-wrap px-4 py-2.5 text-slate-600">{item.notes ?? "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot className="border-t border-slate-200 bg-slate-50 text-[13px]">
+              <tr>
+                <td colSpan={4} className="px-4 py-2 text-right text-slate-500">
+                  Total
+                </td>
+                <td className="px-4 py-2 text-right font-semibold tabular-nums text-slate-900">{num(total)}</td>
+                <td className="px-4 py-2 text-right font-medium tabular-nums text-slate-700">{data.receiving ? "" : t.received_at ? num(totalReceived) : "—"}</td>
+                <td />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        {data.receiving && (
+          <div className="flex justify-end border-t border-slate-100 px-5 py-3">
+            <button type="button" className="btn-primary" disabled={busy} onClick={receive} data-testid="receive-button">
+              <InboxArrowDownIcon className="size-5" /> {busy ? "Memproses..." : `Terima di ${t.to.code}`}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <ActivityHistory history={data.history} />
+
+      {cancelOpen && (
+        <div>
+          <div className="fixed inset-0 z-[70] bg-black/40" onClick={() => !busy && setCancelOpen(false)} />
+          <div className="fixed inset-0 z-[80] flex items-center justify-center p-4" onClick={() => !busy && setCancelOpen(false)}>
+            <div role="dialog" aria-modal="true" data-testid="cancel-modal" className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+              <h3 className="text-base font-semibold text-slate-900">Batalkan {t.number}?</h3>
+              <p className="mt-1 text-sm text-slate-600">Stok yang sedang dalam perjalanan dikembalikan ke bin asal di {t.from.code}. Transfer yang dibatalkan tidak bisa diaktifkan lagi.</p>
+              <label htmlFor="cancel_reason" className="form-label mt-3">
+                Alasan (opsional)
+              </label>
+              <input id="cancel_reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={255} className="form-input" placeholder="cth. Truk batal berangkat" autoFocus />
+              {errors.cancel_reason && <p className="mt-1 text-xs text-rose-600">{errors.cancel_reason[0]}</p>}
+              <div className="mt-5 flex justify-end gap-2">
+                <button type="button" className="btn-secondary" disabled={busy} onClick={() => setCancelOpen(false)}>
+                  Kembali
+                </button>
+                <button type="button" className="btn-danger" disabled={busy} onClick={() => send(`/api/inventory/transfers/${t.id}/cancel`, { cancel_reason: reason })}>
+                  {busy ? "Memproses..." : "Batalkan Transfer"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

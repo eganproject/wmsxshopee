@@ -36,13 +36,15 @@ type FormProps = {
   onSaved?: (result: MasterResult) => void;
   /** Lebar maksimal konten form. */
   width?: string;
+  /** Tombol kaki form pengganti (Batal + Simpan bawaan), misalnya Simpan Draft / Simpan & Terima. */
+  footer?: (ctx: { busy: boolean }) => ReactNode;
 };
 
 /**
  * Form Master Data: data dikirim sebagai FormData (nama bracket sama dengan Blade, termasuk file),
  * error 422 ditampilkan per kolom, sukses → toast lalu pindah ke redirect dari server.
  */
-export function ResourceForm({ action, method = "POST", back, submitLabel, title, children, onSaved, width = "max-w-3xl" }: FormProps) {
+export function ResourceForm({ action, method = "POST", back, submitLabel, title, children, onSaved, width = "max-w-3xl", footer }: FormProps) {
   const router = useRouter();
   const toast = useToast();
   const [errors, setErrors] = useState<Errors>({});
@@ -50,7 +52,8 @@ export function ResourceForm({ action, method = "POST", back, submitLabel, title
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const body = new FormData(e.currentTarget);
+    // Tombol submit yang ditekan ikut terkirim (name/value), seperti form HTML biasa.
+    const body = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter ?? undefined);
     if (method === "PUT") body.set("_method", "PUT");
     setBusy(true);
     setErrors({});
@@ -93,12 +96,18 @@ export function ResourceForm({ action, method = "POST", back, submitLabel, title
         )}
         {children}
         <div className="sticky bottom-0 mt-6 flex justify-end gap-3 border-t border-slate-200 bg-slate-50/90 py-4 backdrop-blur">
-          <AppLink href={back} className="btn-secondary">
-            Batal
-          </AppLink>
-          <button type="submit" className="btn-primary" disabled={busy} aria-label={title}>
-            <CheckIcon className="size-5" /> {busy ? "Menyimpan..." : submitLabel}
-          </button>
+          {footer ? (
+            footer({ busy })
+          ) : (
+            <>
+              <AppLink href={back} className="btn-secondary">
+                Batal
+              </AppLink>
+              <button type="submit" className="btn-primary" disabled={busy} aria-label={title}>
+                <CheckIcon className="size-5" /> {busy ? "Menyimpan..." : submitLabel}
+              </button>
+            </>
+          )}
         </div>
       </form>
     </FormContext.Provider>
