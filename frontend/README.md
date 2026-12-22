@@ -58,3 +58,9 @@ CI (`.github/workflows/tests.yml`, job `frontend`) menjalankan ketiganya.
 Lihat `docs/OPERASIONAL-VPS.md` §5: Node.js 22, `npm ci && npm run build` di folder ini saat deploy,
 proses `next start` dijaga Supervisor (`deploy/supervisor-optisync-web.conf`), nginx meneruskan `/app`
 (`deploy/nginx-nextjs.conf`), lalu `NEXT_FRONTEND=true` di `.env` Laravel.
+
+## Halaman QC Kemas (fase 2c)
+
+- `/app/qc` antrean + kolom scan resi (auto-scan tanpa Enter, `src/lib/scan.ts`), `/app/qc/[id]` scan barang per pesanan (logika sama dengan `show.blade.php`: SKU / barcode / alias / kode paket, baris tanpa scan, tahan, ganti SKU, selesai otomatis), tab `/app/qc/substitusi`, `/app/qc/hitung-manual`, `/app/qc/scan-ganda`, `/app/qc/tanpa-scan`.
+- API: `App\Http\Controllers\Api\Sales\QcController` dan `QcLogController`; query bersama dengan Blade ada di `App\Support\Sales\QcQueue` dan `QcLogs`.
+- Aksi yang berpindah halaman penuh (tahan, selesai QC) membawa pesan lewat query `notice` + `notice_type` ke `/app/qc`.

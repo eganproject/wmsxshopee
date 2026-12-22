@@ -3,15 +3,14 @@
 namespace App\Http\Controllers\Sales;
 
 use App\Http\Controllers\Controller;
-use App\Models\Courier;
 use App\Models\ProductVariant;
 use App\Models\SalesOrder;
 use App\Models\ScanDuplicateAttempt;
-use App\Models\Warehouse;
 use App\Services\FulfillmentScan;
 use App\Services\QcControl;
 use App\Support\Activity;
 use App\Support\Barcodes;
+use App\Support\Sales\QcQueue;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -26,59 +25,17 @@ class QcController extends Controller
      */
     public function index(Request $request): View
     {
-        $warehouses = Warehouse::orderBy('code')->get();
-
-        if ($request->has('warehouse')) {
-            $request->session()->put('qc_warehouse', (string) $request->input('warehouse'));
-        }
-        $warehouseId = (int) ($request->has('warehouse') ? $request->input('warehouse') : $request->session()->get('qc_warehouse', ''));
-        if (! $warehouses->contains('id', $warehouseId)) {
-            // Tanpa pilihan: user satu gudang langsung ke gudangnya, selain itu semua gudang.
-            $warehouseId = $warehouses->count() === 1 ? $warehouses->first()->id : 0;
-        }
-
-        $courier = (string) $request->input('courier');
-        $shipment = (string) $request->input('shipment');
-        $search = trim((string) $request->input('search'));
-
-        $held = $request->input('hold') === '1';
-
-        $base = SalesOrder::query()
-            ->where('status', 'picking')
-            ->when($warehouseId, fn ($query) => $query->where('warehouse_id', $warehouseId));
-
-        $heldCount = (clone $base)->whereNotNull('qc_held_at')->count();
-
-        $queue = (clone $base)
-            ->with(['warehouse', 'courier', 'qcHolder'])
-            ->when($held, fn ($query) => $query->whereNotNull('qc_held_at'))
-            ->withSum('items', 'qty')
-            ->when($courier === 'none', fn ($query) => $query->whereNull('courier_id'))
-            ->when(ctype_digit($courier), fn ($query) => $query->where('courier_id', (int) $courier))
-            ->when($shipment === 'none', fn ($query) => $query->whereNull('shipping_method'))
-            ->when(isset(SalesOrder::SHIPPING_METHODS[$shipment]), fn ($query) => $query->where('shipping_method', $shipment))
-            ->when($search !== '', fn ($query) => $query->where(fn ($q) => $q
-                ->where('number', 'like', "%{$search}%")
-                ->orWhere('external_number', 'like', "%{$search}%")
-                ->orWhere('tracking_number', 'like', "%{$search}%")
-                ->orWhere('customer_name', 'like', "%{$search}%")))
-            ->oldest('picking_at')
-            ->oldest('id')
-            ->paginate(50)
-            ->withQueryString();
-
-        // Pilihan kurir hanya yang ada di antrean gudang terpilih.
-        $couriers = Courier::whereIn('id', (clone $base)->whereNotNull('courier_id')->select('courier_id'))->orderBy('name')->get();
+        $queue = new QcQueue($request);
 
         return view('sales.qc.index', [
-            'queue' => $queue,
-            'warehouses' => $warehouses,
-            'warehouseId' => $warehouseId,
-            'couriers' => $couriers,
-            'waitingHours' => max(1, (int) config('alerts.qc_waiting_hours')),
-            'filtered' => $courier !== '' || $shipment !== '' || $search !== '' || $held,
-            'held' => $held,
-            'heldCount' => $heldCount,
+            'queue' => $queue->paginate(),
+            'warehouses' => $queue->warehouses,
+            'warehouseId' => $queue->warehouseId,
+            'couriers' => $queue->couriers(),
+            'waitingHours' => QcQueue::waitingHours(),
+            'filtered' => $queue->filtered(),
+            'held' => $queue->held,
+            'heldCount' => $queue->heldCount(),
         ]);
     }
 

@@ -127,7 +127,7 @@ class OrderDetail
             if ($order->hasStatus('confirmed') && ! $order->marketplaceCancelPending()) {
                 $next = ['kind' => 'picking', 'label' => 'Picking', 'url' => route('sales.orders.picking', $order)];
             } elseif ($order->hasStatus('picking')) {
-                $next = ['kind' => 'qc', 'label' => 'QC Scan', 'url' => route('sales.qc.show', $order)];
+                $next = ['kind' => 'qc', 'label' => 'QC Scan', 'url' => Frontend::url('sales.qc.show', $order)];
             } elseif ($order->hasStatus('packed') && $order->isSelfPickup()) {
                 $next = ['kind' => 'hand_to_customer', 'label' => 'Serahkan ke Pembeli', 'url' => route('api.sales.orders.hand-to-customer', $order),
                     'confirm' => "Barang diserahkan ke {$order->customer_name}. Stok keluar dari bin hasil picking dan pesanan selesai."];
@@ -245,7 +245,7 @@ class OrderDetail
                 'reason' => $order->qc_hold_reason,
                 'by' => $order->qcHolder?->name ?? '—',
                 'at' => $order->qc_held_at?->translatedFormat('d M Y H:i'),
-                'qc_url' => $user->can('sales.fulfill') ? route('sales.qc.show', $order) : null,
+                'qc_url' => $user->can('sales.fulfill') ? Frontend::url('sales.qc.show', $order) : null,
             ] : null,
             'substitutions' => $order->qcSubstitutions->map(fn ($s) => [
                 'qty' => (int) $s->qty,

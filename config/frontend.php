@@ -26,5 +26,11 @@ return [
         'dashboard' => '',
         'sales.orders.index' => '/pesanan',
         'sales.orders.show' => '/pesanan/{order}',
+        'sales.qc.index' => '/qc',
+        'sales.qc.show' => '/qc/{order}',
+        'sales.qc.substitutions' => '/qc/substitusi',
+        'sales.qc.manual' => '/qc/hitung-manual',
+        'sales.qc.duplicates' => '/qc/scan-ganda',
+        'sales.qc.exempt' => '/qc/tanpa-scan',
     ] : [],
 ];

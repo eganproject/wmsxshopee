@@ -19,3 +19,17 @@ export function withQuery(current: Query, overrides: Record<string, string | nul
 
   return qs ? `?${qs}` : "";
 }
+
+/**
+ * Query string untuk API dari searchParams halaman. Nilai kosong dibuang, kecuali `warehouse` kosong
+ * yang tetap dikirim karena berarti "Semua gudang" (menimpa gudang yang diingat di session).
+ */
+export function toQuery(params: Record<string, string | string[] | undefined>, except: string[] = []): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (except.includes(key) || typeof value !== "string") continue;
+    if (value !== "" || key === "warehouse") query.set(key, value);
+  }
+
+  return query.size ? `?${query}` : "";
+}

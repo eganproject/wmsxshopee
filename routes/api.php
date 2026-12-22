@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\Sales\OrderController;
+use App\Http\Controllers\Api\Sales\QcController;
+use App\Http\Controllers\Api\Sales\QcLogController;
 use App\Http\Controllers\Api\Sales\SavedFilterController;
 use Illuminate\Support\Facades\Route;
 
@@ -48,5 +50,21 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::post('orders/{order}/ship', [OrderController::class, 'ship'])->middleware('can:sales.skip_scan')->name('orders.ship');
         Route::post('orders/{order}/qc-skip-check', [OrderController::class, 'qcSkipCheck'])->middleware('can:sales.skip_scan')->name('orders.qc-skip-check');
         Route::post('orders/{order}/map-sku', [OrderController::class, 'mapSku'])->middleware('can:sales.view')->name('orders.map-sku');
+
+        // QC kemas: permission sama dengan route web sales.qc.*.
+        Route::get('qc', [QcController::class, 'index'])->middleware('can:sales.fulfill')->name('qc.index');
+        Route::post('qc/lookup', [QcController::class, 'lookup'])->middleware('can:sales.fulfill')->name('qc.lookup');
+        Route::get('qc-log/substitutions', [QcLogController::class, 'substitutions'])->middleware('can:sales.fulfill')->name('qc.substitutions');
+        Route::get('qc-log/manual', [QcLogController::class, 'manual'])->middleware('can:sales.fulfill')->name('qc.manual');
+        Route::get('qc-log/duplicates', [QcLogController::class, 'duplicates'])->middleware('can:sales.fulfill')->name('qc.duplicates');
+        Route::get('qc-exempt', [QcLogController::class, 'exempt'])->middleware('can:sales.fulfill')->name('qc.exempt');
+        Route::get('qc-exempt/variants', [QcLogController::class, 'variants'])->middleware('can:sales.qc_settings')->name('qc.exempt.variants');
+        Route::post('qc-exempt', [QcLogController::class, 'storeExempt'])->middleware('can:sales.qc_settings')->name('qc.exempt.store');
+        Route::delete('qc-exempt/{exempt}', [QcLogController::class, 'destroyExempt'])->middleware('can:sales.qc_settings')->name('qc.exempt.destroy');
+        Route::get('qc/{order}', [QcController::class, 'show'])->middleware('can:sales.fulfill')->name('qc.show');
+        Route::post('qc/{order}', [QcController::class, 'store'])->middleware('can:sales.fulfill')->name('qc.store');
+        Route::post('qc/{order}/hold', [QcController::class, 'hold'])->middleware('can:sales.fulfill')->name('qc.hold');
+        Route::post('qc/{order}/release', [QcController::class, 'release'])->middleware('can:sales.fulfill')->name('qc.release');
+        Route::post('qc/{order}/substitute', [QcController::class, 'substitute'])->middleware('can:sales.qc_substitute')->name('qc.substitute');
     });
 });
