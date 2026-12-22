@@ -83,3 +83,21 @@ Yang perlu dicek di server bila 504 masih muncul:
    pm.max_children".
 3. Riwayat panggilan Shopee/TikTok yang lambat atau kena batas panggilan tercatat di
    `storage/logs/laravel.log`; 429 beruntun membuat cetak resi menunggu jeda ulang.
+
+## 4. Performa halaman (Pengaturan → Performa Halaman)
+
+Sejak Desember 2026 setiap request setelah login dicatat ringkasannya (per halaman per hari:
+jumlah, rata-rata, terlama, jumlah query) dan request yang lebih lama dari `PERF_SLOW_MS`
+(bawaan 800 ms) disimpan satu per satu lengkap dengan URL-nya. Pencatatan dilakukan setelah
+respons terkirim ke browser, jadi tidak menambah waktu tunggu. Hak akses: `performance.view`
+(Super Admin otomatis). Catatan request lambat disimpan `PERF_KEEP_DAYS` (30) hari, ringkasan
+harian 60 hari; dibersihkan penjadwal tiap malam.
+
+Setelah deploy versi ini jalankan `php artisan migrate --force` (tabel baru `page_timing_stats`,
+`slow_requests` dan indeks tambahan di `sales_orders`) lalu `php artisan db:seed --class=PermissionSeeder`.
+Untuk mematikan sementara: `PERF_TIMING=false` di `.env` lalu `php artisan config:cache`.
+
+Cara membaca: urutkan **Total waktu** untuk halaman yang paling banyak memakan server (sering
+dibuka walau per request cepat), **Rata-rata** untuk halaman yang memang lambat, dan buka URL di
+daftar **Request lambat terakhir** untuk mengulang filter yang bermasalah. Angka ini hanya waktu
+PHP + database; waktu Shopee/TikTok ikut terhitung bila request menunggu API mereka.

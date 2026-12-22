@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\BackupController;
+use App\Http\Controllers\Admin\PerformanceController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\LoginController;
@@ -46,8 +47,8 @@ use App\Http\Controllers\Mobile\HandoverController as MobileHandoverController;
 use App\Http\Controllers\Mobile\HomeController as MobileHomeController;
 use App\Http\Controllers\Mobile\LocationController as MobileLocationController;
 use App\Http\Controllers\Mobile\OpnameController as MobileOpnameController;
-use App\Http\Controllers\Mobile\PrintController as MobilePrintController;
 use App\Http\Controllers\Mobile\PickController as MobilePickController;
+use App\Http\Controllers\Mobile\PrintController as MobilePrintController;
 use App\Http\Controllers\Mobile\QcController as MobileQcController;
 use App\Http\Controllers\Mobile\ReceiptController as MobileReceiptController;
 use App\Http\Controllers\Mobile\ReleaseController as MobileReleaseController;
@@ -601,6 +602,9 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware('can:roles.delete')->name('roles.destroy');
 
         Route::get('activity', [ActivityLogController::class, 'index'])->middleware('can:activity.view')->name('activity.index');
+
+        // Performa halaman: ringkasan waktu respons per route dan daftar request lambat.
+        Route::get('performance', [PerformanceController::class, 'index'])->middleware('can:performance.view')->name('performance.index');
 
         // Backup database: otomatis tiap hari lewat scheduler, atau manual dari sini.
         Route::get('backups', [BackupController::class, 'index'])->middleware('can:backups.view')->name('backups.index');
