@@ -29,6 +29,11 @@ import {
   PaperAirplaneIcon,
   QrCodeIcon,
   QuestionMarkCircleIcon,
+  ShoppingBagIcon,
+  PresentationChartLineIcon,
+  MapPinIcon,
+  CalendarDaysIcon,
+  ArrowTrendingUpIcon,
   ShieldCheckIcon,
   ShoppingCartIcon,
   Squares2X2Icon,
@@ -77,6 +82,12 @@ const icons: Record<string, IconComponent> = {
   "user-circle": UserCircleIcon,
   users: UsersIcon,
   "viewfinder-circle": ViewfinderCircleIcon,
+  "question-mark-circle": QuestionMarkCircleIcon,
+  "shopping-bag": ShoppingBagIcon,
+  "presentation-chart-line": PresentationChartLineIcon,
+  "map-pin": MapPinIcon,
+  "calendar-days": CalendarDaysIcon,
+  "arrow-trending-up": ArrowTrendingUpIcon,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {
