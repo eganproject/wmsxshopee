@@ -225,7 +225,7 @@ class GlobalSearch
                     $receipt->receipt_date?->format('d/m/Y'),
                 ])->filter()->join(' · '),
                 'badge' => $receipt->statusLabel(),
-                'url' => route('inventory.receipts.show', $receipt),
+                'url' => Frontend::url('inventory.receipts.show', $receipt),
             ]);
     }
 
@@ -250,7 +250,7 @@ class GlobalSearch
                     $movement->movement_date?->format('d/m/Y'),
                 ])->filter()->join(' · '),
                 'badge' => $movement->typeLabel(),
-                'url' => route('inventory.movements.show', $movement),
+                'url' => Frontend::url('inventory.movements.show', $movement),
             ]);
     }
 
@@ -271,7 +271,7 @@ class GlobalSearch
                 'title' => $adjustment->number,
                 'subtitle' => collect([$adjustment->reasonLabel(), $adjustment->warehouse?->code, $adjustment->adjustment_date?->format('d/m/Y')])->filter()->join(' · '),
                 'badge' => $adjustment->statusLabel(),
-                'url' => route('inventory.adjustments.show', $adjustment),
+                'url' => Frontend::url('inventory.adjustments.show', $adjustment),
             ]);
     }
 
@@ -290,7 +290,7 @@ class GlobalSearch
                 'title' => $count->number,
                 'subtitle' => collect([$count->scopeLabel(), $count->warehouse?->code, $count->count_date?->format('d/m/Y')])->filter()->join(' · '),
                 'badge' => $count->statusLabel(),
-                'url' => route('inventory.counts.show', $count),
+                'url' => Frontend::url('inventory.counts.show', $count),
             ]);
     }
 

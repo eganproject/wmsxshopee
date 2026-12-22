@@ -16,13 +16,13 @@
         <div x-cloak x-show="open" x-transition.origin.top.right
              class="absolute right-0 z-20 mt-2 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
             @foreach ($options as $type => $meta)
-                <a href="{{ route('inventory.movements.create', ['type' => $type]) }}"
+                <a href="{{ \App\Support\Frontend::url('inventory.movements.create', ['type' => $type]) }}"
                    class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
                     <x-dynamic-component :component="$meta['icon']" class="size-5 text-slate-400" /> {{ $meta['label'] }}
                 </a>
             @endforeach
             @if ($canAdjust)
-                <a href="{{ route('inventory.adjustments.create') }}"
+                <a href="{{ \App\Support\Frontend::url('inventory.adjustments.create') }}"
                    class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
                     <x-heroicon-o-adjustments-horizontal class="size-5 text-slate-400" />
                     <span>Penyesuaian <span class="block text-xs text-slate-400">Perlu approval sebelum stok berubah</span></span>

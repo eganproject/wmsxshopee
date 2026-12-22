@@ -4,9 +4,11 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\Inventory\DamagedDocumentController as ApiDamagedDocumentController;
 use App\Http\Controllers\Api\Inventory\DamagedStockController as ApiDamagedStockController;
 use App\Http\Controllers\Api\Inventory\GoodsReceiptController as ApiGoodsReceiptController;
+use App\Http\Controllers\Api\Inventory\SkuSettingController as ApiSkuSettingController;
 use App\Http\Controllers\Api\Inventory\StockAdjustmentController as ApiStockAdjustmentController;
 use App\Http\Controllers\Api\Inventory\StockCardController;
 use App\Http\Controllers\Api\Inventory\StockController;
+use App\Http\Controllers\Api\Inventory\StockCountController as ApiStockCountController;
 use App\Http\Controllers\Api\Inventory\StockMovementController;
 use App\Http\Controllers\Api\Inventory\WarehouseTransferController as ApiWarehouseTransferController;
 use App\Http\Controllers\Api\Master\BundleController as MasterBundleController;
@@ -90,7 +92,11 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::get('stocks', [StockController::class, 'index'])->middleware('can:inventory.view')->name('stocks.index');
         Route::get('stock-card', [StockCardController::class, 'index'])->middleware('can:inventory.view')->name('stock-card.index');
         Route::get('movements', [StockMovementController::class, 'index'])->middleware('can:inventory.view')->name('movements.index');
+        Route::get('movements/form', [StockMovementController::class, 'form'])->middleware('can:inventory.create')->name('movements.create');
+        Route::post('movements', [StockMovementController::class, 'store'])->middleware('can:inventory.create')->name('movements.store');
         Route::get('movements/{movement}', [StockMovementController::class, 'show'])->middleware('can:inventory.view')->name('movements.show');
+        Route::get('sku-settings', [ApiSkuSettingController::class, 'index'])->middleware('can:inventory.view')->name('sku-settings.index');
+        Route::put('sku-settings', [ApiSkuSettingController::class, 'update'])->middleware('can:inventory.create')->name('sku-settings.update');
 
         // Penerimaan Barang & Transfer Antar Gudang (fase 3c-1): permission sama dengan rute web.
         Route::get('receipts', [ApiGoodsReceiptController::class, 'index'])->middleware('can:receipts.view')->name('receipts.index');
@@ -120,6 +126,13 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::post('adjustments/{adjustment}/recall', [ApiStockAdjustmentController::class, 'recall'])->middleware('can:adjustments.create')->name('adjustments.recall');
         Route::post('adjustments/{adjustment}/approve', [ApiStockAdjustmentController::class, 'approve'])->middleware('can:adjustments.approve')->name('adjustments.approve');
         Route::post('adjustments/{adjustment}/reject', [ApiStockAdjustmentController::class, 'reject'])->middleware('can:adjustments.approve')->name('adjustments.reject');
+
+        Route::get('counts', [ApiStockCountController::class, 'index'])->middleware('can:opname.view')->name('counts.index');
+        Route::get('counts/form', [ApiStockCountController::class, 'form'])->middleware('can:opname.create')->name('counts.create');
+        Route::post('counts', [ApiStockCountController::class, 'store'])->middleware('can:opname.create')->name('counts.store');
+        Route::get('counts/{count}', [ApiStockCountController::class, 'show'])->middleware('can:opname.view')->name('counts.show');
+        Route::put('counts/{count}', [ApiStockCountController::class, 'update'])->middleware('can:opname.create')->name('counts.update');
+        Route::delete('counts/{count}', [ApiStockCountController::class, 'destroy'])->middleware('can:opname.delete')->name('counts.destroy');
 
         Route::middleware('can:damaged.view')->group(function () {
             Route::get('damaged', [ApiDamagedStockController::class, 'index'])->name('damaged.index');

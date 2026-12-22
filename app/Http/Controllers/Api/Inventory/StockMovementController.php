@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers\Api\Inventory;
 
+use App\Http\Controllers\Api\Concerns\RespondsForNext;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Inventory\StockMovementRequest;
 use App\Models\StockMovement;
 use App\Models\Warehouse;
+use App\Services\StockService;
 use App\Support\ActivityHistory;
 use App\Support\Frontend;
+use App\Support\Inventory\ManualMovements;
 use App\Support\Inventory\MovementList;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,6 +18,8 @@ use Illuminate\Http\Request;
 /** Mutasi Stok untuk frontend Next.js (/app/inventori/mutasi): daftar dokumen dan detailnya. */
 class StockMovementController extends Controller
 {
+    use RespondsForNext;
+
     public function index(Request $request): JsonResponse
     {
         $rows = MovementList::query($request)->paginate(MovementList::PER_PAGE)->withQueryString();
@@ -47,6 +53,39 @@ class StockMovementController extends Controller
             'urls' => ['export' => route('inventory.movements.index', [...$request->except('page'), 'export' => 'xlsx'])],
             'create_menu' => StockController::createMenu($request->user()),
         ]);
+    }
+
+    /** Data form Catat Mutasi manual (?type=transfer). */
+    public function form(Request $request): JsonResponse
+    {
+        $type = $this->authorizedType($request, (string) $request->query('type', 'transfer'));
+        $data = ManualMovements::formData($type);
+
+        return response()->json([
+            'type' => $type,
+            'meta' => ['label' => $data['meta']['label'], 'hint' => ManualMovements::HINTS[$type] ?? $data['meta']['hint']],
+            'record' => [
+                'warehouse_id' => $data['warehouses']->count() === 1 ? $data['warehouses']->first()->id : null,
+                'movement_date' => now()->toDateString(),
+            ],
+            'options' => [
+                'warehouses' => $data['warehouses']->map(fn ($w) => ['id' => $w->id, 'label' => "{$w->code} · {$w->name}"])->values(),
+                'locations' => $data['locations'],
+                'variants' => $data['variants'],
+                'today' => now()->toDateString(),
+            ],
+            'urls' => ['back' => Frontend::url('inventory.movements.index')],
+        ]);
+    }
+
+    public function store(StockMovementRequest $request, StockService $stock): JsonResponse
+    {
+        $this->authorizedType($request, $request->type());
+        $data = $request->payload();
+
+        $movement = $stock->record([...$data['header'], 'created_by' => $request->user()->id], $data['items']);
+
+        return $this->result("{$movement->typeLabel()} {$movement->number} berhasil disimpan.", redirect: Frontend::url('inventory.movements.show', $movement));
     }
 
     public function show(Request $request, StockMovement $movement): JsonResponse
@@ -92,5 +131,14 @@ class StockMovementController extends Controller
         $meta = StockMovement::TYPES[$type] ?? ['label' => $type, 'color' => 'slate'];
 
         return ['key' => $type, 'label' => $meta['label'], 'color' => $meta['color'] ?? 'slate', 'hint' => $meta['hint'] ?? null];
+    }
+
+    /** Hanya transfer lokasi yang dicatat manual (inventory.create); penyesuaian lewat dokumen Penyesuaian Stok. */
+    private function authorizedType(Request $request, string $type): string
+    {
+        abort_unless(in_array($type, StockMovement::MANUAL_TYPES, true), 404);
+        abort_unless($request->user()->can('inventory.create'), 403);
+
+        return $type;
     }
 }

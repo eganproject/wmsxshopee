@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AdjustmentsHorizontalIcon, ArrowUpTrayIcon, ArrowsRightLeftIcon, ChevronDownIcon, PlusIcon, QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
 import type { CreateMenuItem } from "@/lib/types";
+import { AppLink } from "@/components/ui/app-link";
 
 const ICONS: Record<string, typeof PlusIcon> = {
   "heroicon-o-arrows-right-left": ArrowsRightLeftIcon,
@@ -10,7 +11,7 @@ const ICONS: Record<string, typeof PlusIcon> = {
   "heroicon-o-arrow-up-tray": ArrowUpTrayIcon,
 };
 
-/** Tombol "Catat Mutasi" dengan pilihan jenis sesuai hak akses (padanan x-inventory.create-menu). Tujuannya masih halaman Blade. */
+/** Tombol "Catat Mutasi" dengan pilihan jenis sesuai hak akses (padanan x-inventory.create-menu). Tautan /app dinavigasi client-side, sisanya (impor) halaman Blade. */
 export function CreateMenu({ items }: { items: CreateMenuItem[] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -42,13 +43,13 @@ export function CreateMenu({ items }: { items: CreateMenuItem[] }) {
             return (
               <div key={item.url}>
                 {divider && <div className="my-1 border-t border-slate-100" />}
-                <a href={item.url} role="menuitem" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
+                <AppLink href={item.url} role="menuitem" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100" onClick={() => setOpen(false)}>
                   <Icon className="size-5 shrink-0 text-slate-400" />
                   <span>
                     {item.label}
                     {item.hint && <span className="block text-xs text-slate-400">{item.hint}</span>}
                   </span>
-                </a>
+                </AppLink>
               </div>
             );
           })}
