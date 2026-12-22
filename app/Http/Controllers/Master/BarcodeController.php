@@ -7,6 +7,7 @@ use App\Models\BarcodeScanMiss;
 use App\Models\ProductBarcode;
 use App\Models\ProductVariant;
 use App\Support\Barcodes;
+use App\Support\SkuTargets;
 use App\Support\SpreadsheetImport;
 use App\Support\XlsxExport;
 use Illuminate\Database\Eloquent\Builder;
@@ -93,22 +94,7 @@ class BarcodeController extends Controller
     /** Pilihan varian untuk form (Tom Select AJAX): SKU, barcode, alias atau nama. */
     public function lookup(Request $request): JsonResponse
     {
-        $search = trim($request->string('q')->toString());
-        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
-
-        $variants = ProductVariant::query()
-            ->with('product:id,name')
-            ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
-                ->where('sku', 'like', $like)
-                ->orWhere('barcode', 'like', $like)
-                ->orWhere('name', 'like', $like)
-                ->orWhereHas('aliases', fn (Builder $a) => $a->where('barcode', 'like', $like))
-                ->orWhereHas('product', fn (Builder $p) => $p->where('name', 'like', $like))))
-            ->orderBy('sku')
-            ->limit(30)
-            ->get();
-
-        return response()->json($variants->map(fn (ProductVariant $variant) => ['value' => $variant->id, 'text' => $variant->displayName()]));
+        return response()->json(SkuTargets::variants($request->string('q')->toString()));
     }
 
     /** Barcode yang di-scan tapi tidak dikenali. */

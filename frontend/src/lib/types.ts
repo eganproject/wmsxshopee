@@ -428,3 +428,95 @@ export type OrderDetail = {
   }[];
   history: { more_url: string | null; logs: OrderHistory["logs"] };
 };
+
+export type PageInfo = { total: number; per_page: number; current_page: number; last_page: number; from: number | null; to: number | null };
+
+export type QcQueueRow = {
+  id: number;
+  number: string;
+  external_number: string | null;
+  customer_name: string;
+  warehouse: string | null;
+  courier: string | null;
+  tracking_number: string | null;
+  shipment: string | null;
+  picking_at: string | null;
+  picking_since: string | null;
+  age: "late" | "warn" | "ok" | null;
+  qty: number;
+  hold: { reason: string; by: string | null; at: string | null } | null;
+  url: string;
+};
+
+export type QcQueue = {
+  query: Query;
+  warehouse_id: number;
+  filtered: boolean;
+  held: boolean;
+  held_count: number;
+  waiting_hours: number;
+  options: {
+    warehouses: { id: number; code: string; name: string }[];
+    couriers: { id: number; name: string }[];
+    shipping_methods: Option[];
+  };
+  rows: QcQueueRow[];
+  pagination: PageInfo;
+  can: { qc_settings: boolean };
+  urls: { lookup: string; blade: string };
+};
+
+export type QcLine = {
+  variant_id: number;
+  sku: string;
+  barcode: string | null;
+  aliases: string[];
+  name: string;
+  qty: number;
+  exempt: boolean;
+  exempt_reason: string | null;
+};
+
+export type QcScan = {
+  order: { id: number; number: string; status: string; status_label: string; warehouse_id: number; description: string; detail_url: string | null; queue_url: string };
+  not_picking: string | null;
+  hold: { reason: string; by: string; at: string | null } | null;
+  lines: QcLine[];
+  bundles: Record<string, Record<string, number>>;
+  substitutions: { qty: number; from: string | null; to: string | null; reason: string; user: string | null; at: string }[];
+  can: { substitute: boolean };
+  urls: { complete: string; hold: string; release: string; substitute: string | null; scan_miss: string };
+};
+
+export type QcLogOrder = { number: string; tracking_number: string | null; warehouse: string | null; url: string | null } | null;
+
+export type QcLogPage = {
+  query: Query;
+  from: string;
+  to: string;
+  warehouses: { id: number; code: string; name: string }[];
+  export_url: string;
+  pagination: PageInfo;
+};
+
+export type QcSubstitutionLog = QcLogPage & {
+  rows: { id: number; at: string; order: QcLogOrder; from: { sku: string | null; name: string | null }; to: { sku: string | null; name: string | null }; qty: number; reason: string; user: string | null }[];
+};
+
+export type QcManualLog = QcLogPage & {
+  by_user: { user_id: number; name: string | null; rows: number; qty: number }[];
+  rows: { id: number; at: string; order: QcLogOrder; variant: { sku: string | null; name: string | null }; qty: number; reason: string | null; source: string; user: string | null }[];
+};
+
+export type QcDuplicateLog = QcLogPage & {
+  contexts: Option[];
+  rows: { id: number; at: string; code: string; context: string; order: QcLogOrder; order_status: string; warehouse: string | null; user: string | null }[];
+};
+
+export type QcExemptList = {
+  query: Query;
+  can: { qc_settings: boolean };
+  urls: { store: string; variants: string };
+  rows: { id: number; sku: string | null; name: string | null; reason: string | null; created_at: string | null; creator: string | null; delete_url: string }[];
+  pagination: PageInfo;
+};
