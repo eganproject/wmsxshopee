@@ -100,6 +100,8 @@ class PermissionCoverageTest extends TestCase
             }
 
             $this->get('/'.$uri)->assertForbidden();
+            // Route auth:sanctum mengganti guard bawaan proses tes; kembalikan supaya route web berikutnya normal.
+            auth()->shouldUse('web');
         }
 
         // Halaman tanpa permission tetap terbuka.

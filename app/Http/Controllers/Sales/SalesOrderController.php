@@ -21,6 +21,8 @@ use App\Support\Activity;
 use App\Support\Barcodes;
 use App\Support\PickPath;
 use App\Support\PickWave;
+use App\Support\Sales\OrderBulkActions;
+use App\Support\Sales\OrderList;
 use App\Support\ShopeeIncome;
 use App\Support\XlsxCell;
 use App\Support\XlsxExport;
@@ -63,15 +65,6 @@ class SalesOrderController extends Controller
         'deadline' => 'Batas kirim terdekat',
     ];
 
-    /** Rentang tanggal bawaan daftar pesanan: 30 hari terakhir. */
-    public static function defaultDates(): array
-    {
-        return ['from' => now()->subDays(29)->toDateString(), 'to' => now()->toDateString()];
-    }
-
-    /** Batas jumlah nomor yang ditempel sekaligus di kotak cari. */
-    private const MAX_SEARCH_TERMS = 500;
-
     public function index(Request $request): View|BinaryFileResponse|RedirectResponse
     {
         // Tautan lama sebelum status "Sudah Diambil" berganti nama jadi "Sedang Diambil".
@@ -81,16 +74,13 @@ class SalesOrderController extends Controller
 
         // Bawaan: 30 hari terakhir (tanggal pesanan), kecuali sedang mencari nomor, membuka tautan
         // antrean kerja (notifikasi, Terlewat QC) atau memilih "Semua tanggal" (dates=all).
-        if (! $request->hasAny(['from', 'to', 'dates', 'search', 'shopee', 'qc'])) {
-            $request->merge(self::defaultDates());
-        }
-        $defaultDates = $request->only(['from', 'to']) === self::defaultDates() && blank($request->input('date_by'));
+        $defaultDates = OrderList::applyDefaultDates($request);
 
-        $query = $this->filtered($request)
+        $query = OrderList::filtered($request)
             ->with(['warehouse', 'courier', 'looseItems.variant.product', 'bundles.bundle'])
             ->withSum('items', 'qty')
             ->when($request->filled('status'), fn ($query) => $query->inListTab((string) $request->input('status')));
-        $this->sorted($query, (string) $request->input('sort'));
+        OrderList::sorted($query, (string) $request->input('sort'));
 
         if ($request->input('export') === 'xlsx') {
             return $this->export($request, $query);
@@ -100,13 +90,13 @@ class SalesOrderController extends Controller
         $orders = $query->paginate($perPage)->withQueryString();
 
         // Jumlah per tab mengikuti filter yang sedang dipakai (selain tab status itu sendiri).
-        $counts = $this->filtered($request)->toBase()->groupBy('status')->selectRaw('status, COUNT(*) as total')->pluck('total', 'status');
+        $counts = OrderList::filtered($request)->toBase()->groupBy('status')->selectRaw('status, COUNT(*) as total')->pluck('total', 'status');
         // Tab Selesai diambil dari tab Dikirim, supaya jumlah Semua tetap sama.
-        $counts['completed'] = $this->filtered($request)->inListTab('completed')->count();
+        $counts['completed'] = OrderList::filtered($request)->inListTab('completed')->count();
         $counts['shipped'] = ($counts['shipped'] ?? 0) - $counts['completed'];
 
         // Jumlah per chip status marketplace: ikut tab status gudang & filter lain, kecuali chip itu sendiri.
-        $marketplaceBase = fn () => $this->filtered($request, false)
+        $marketplaceBase = fn () => OrderList::filtered($request, false)
             ->when($request->filled('status'), fn ($query) => $query->inListTab((string) $request->input('status')));
         $marketplaceCounts = collect();
         $marketplaceBase()->toBase()
@@ -128,7 +118,7 @@ class SalesOrderController extends Controller
             'marketplaceCounts' => $marketplaceCounts,
             'outOfSyncCount' => $marketplaceBase()->outOfSync()->count(),
             // Chip "Terlewat QC": belum dicek supervisor, mengikuti filter lain kecuali filter QC itu sendiri.
-            'qcSkipCount' => $this->filtered($request->duplicate(collect($request->query())->except(['qc', 'page'])->all()))
+            'qcSkipCount' => OrderList::filtered($request->duplicate(collect($request->query())->except(['qc', 'page'])->all()))
                 ->when($request->filled('status'), fn ($query) => $query->inListTab((string) $request->input('status')))
                 ->qcSkipped('unchecked')->count(),
             // Banner "Pembeli minta batal": tidak ikut filter/tab, supaya selalu terlihat di semua tab.
@@ -149,13 +139,13 @@ class SalesOrderController extends Controller
                 'qc' => $order->needsQcSkipCheck(),
             ]]),
             'warehouses' => Warehouse::orderBy('code')->get(),
-            'shops' => $this->shopChips($request),
-            'couriers' => $this->courierChips($request),
-            'expeditions' => $this->expeditionChips($request),
+            'shops' => OrderList::shopChips($request),
+            'couriers' => OrderList::courierChips($request),
+            'expeditions' => OrderList::expeditionChips($request),
             'savedFilters' => SavedFilter::where('user_id', $request->user()->id)->where('page', OrderSavedFilterController::PAGE)->orderBy('name')->get(),
-            'searchTerms' => count($this->searchTerms($request)),
+            'searchTerms' => count(OrderList::searchTerms($request)),
             // Tombol "Catatan Pembeli" di tab Dikonfirmasi: jumlah pesanan yang punya catatan, ikut filter yang dipakai.
-            'buyerNotesCount' => $request->input('status') === 'confirmed' ? $this->filtered($request)->inListTab('confirmed')->withBuyerNote()->count() : 0,
+            'buyerNotesCount' => $request->input('status') === 'confirmed' ? OrderList::filtered($request)->inListTab('confirmed')->withBuyerNote()->count() : 0,
         ]);
     }
 
@@ -165,16 +155,14 @@ class SalesOrderController extends Controller
      */
     public function buyerNotes(Request $request): View
     {
-        if (! $request->hasAny(['from', 'to', 'dates', 'search', 'shopee', 'qc'])) {
-            $request->merge(self::defaultDates());
-        }
+        OrderList::applyDefaultDates($request);
 
-        $query = $this->filtered($request)
+        $query = OrderList::filtered($request)
             ->when($request->filled('status'), fn ($query) => $query->inListTab((string) $request->input('status')))
             ->withBuyerNote()
             ->with(['courier:id,name']);
         $total = $query->count();
-        $this->sorted($query, (string) $request->input('sort'));
+        OrderList::sorted($query, (string) $request->input('sort'));
 
         return view('sales.orders._buyer-notes', [
             'orders' => $query->limit(500)->get(),
@@ -332,57 +320,15 @@ class SalesOrderController extends Controller
     public function bulkPick(Request $request, SalesOrderService $service): RedirectResponse
     {
         $data = $request->validate([
-            'orders' => ['required', 'array', 'max:100'],
+            'orders' => ['required', 'array', 'max:'.OrderBulkActions::MAX],
             'orders.*' => ['integer', 'distinct'],
         ], ['orders.required' => 'Pilih pesanan yang akan ditandai Sedang Diambil.', 'orders.max' => 'Maksimal :max pesanan sekali proses.']);
 
-        // Scope gudang: pesanan di gudang yang tidak bisa diakses user tidak ikut terambil.
-        $orders = SalesOrder::whereKey($data['orders'])->orderBy('id')->get();
-        $picked = [];
-        $skipped = [];
-        $failed = [];
+        $result = OrderBulkActions::pick($data['orders'], $service);
+        $redirect = back()->with($result['type'], $result['message']);
 
-        foreach ($orders as $order) {
-            if (! $order->hasStatus('confirmed')) {
-                $skipped[] = $order->number;
-
-                continue;
-            }
-
-            if ($order->marketplaceCancelPending()) {
-                $failed[$order->number] = 'Pembeli mengajukan pembatalan di marketplace. Cek pesanan sebelum picking.';
-
-                continue;
-            }
-
-            try {
-                $service->pickSuggested($order);
-                $picked[] = $order->number;
-            } catch (ValidationException $e) {
-                $failed[$order->number] = collect($e->errors())->flatten()->first();
-            }
-        }
-
-        $messages = [];
-        if ($picked) {
-            $messages[] = count($picked).' pesanan ditandai Sedang Diambil. Lanjut kemas barangnya.';
-        }
-        if ($skipped) {
-            $messages[] = count($skipped).' pesanan dilewati karena tidak berstatus Dikonfirmasi ('.implode(', ', $skipped).').';
-        }
-        if ($missing = count($data['orders']) - $orders->count()) {
-            $messages[] = "{$missing} pesanan tidak ditemukan.";
-        }
-
-        $type = match (true) {
-            (bool) $picked => 'success',
-            ! $failed => 'info',
-            default => 'error',
-        };
-        $redirect = back()->with($type, implode(' ', $messages) ?: count($failed).' pesanan belum bisa ditandai Sedang Diambil.');
-
-        if ($failed) {
-            $redirect->with('pick_failures', $failed);
+        if ($result['failures']) {
+            $redirect->with('pick_failures', $result['failures']);
         }
 
         return $redirect;
@@ -513,49 +459,14 @@ class SalesOrderController extends Controller
     public function bulkCheckQcSkip(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'orders' => ['required', 'array', 'max:100'],
+            'orders' => ['required', 'array', 'max:'.OrderBulkActions::MAX],
             'orders.*' => ['integer', 'distinct'],
             'qc_skip_note' => ['nullable', 'string', 'max:255'],
         ], ['orders.required' => 'Pilih pesanan yang akan ditandai sudah dicek.', 'orders.max' => 'Maksimal :max pesanan sekali proses.'], ['qc_skip_note' => 'catatan']);
 
-        $note = filled($data['qc_skip_note'] ?? null) ? trim($data['qc_skip_note']) : null;
+        $result = OrderBulkActions::qcSkipCheck($data['orders'], $data['qc_skip_note'] ?? null, $request->user());
 
-        // Scope gudang: pesanan di gudang yang tidak bisa diakses user tidak ikut terambil.
-        $orders = SalesOrder::whereKey($data['orders'])->orderBy('id')->get();
-        $checked = [];
-        $skipped = [];
-
-        foreach ($orders as $order) {
-            if (! $order->needsQcSkipCheck()) {
-                $skipped[] = $order->number;
-
-                continue;
-            }
-
-            $order->update([
-                'qc_skip_checked_at' => now(),
-                'qc_skip_checked_by' => $request->user()->id,
-                'qc_skip_note' => $note,
-            ]);
-            $checked[] = $order->number;
-        }
-
-        if ($checked) {
-            AlertService::forget($request->user());
-        }
-
-        $messages = [];
-        if ($checked) {
-            $messages[] = count($checked).' pesanan ditandai sudah dicek.';
-        }
-        if ($skipped) {
-            $messages[] = count($skipped).' pesanan dilewati karena tidak terlewat QC atau sudah dicek ('.implode(', ', $skipped).').';
-        }
-        if ($missing = count($data['orders']) - $orders->count()) {
-            $messages[] = "{$missing} pesanan tidak ditemukan.";
-        }
-
-        return back()->with($checked ? 'success' : 'info', implode(' ', $messages));
+        return back()->with($result['type'], $result['message']);
     }
 
     /** Pesanan diambil pembeli: setelah dikemas langsung diserahkan, tanpa kurir dan resi. */
@@ -818,7 +729,7 @@ class SalesOrderController extends Controller
             $add(self::DATE_FIELDS[(string) $request->input('date_by')] ?? self::DATE_FIELDS[''],
                 ($request->date('from')?->format('d/m/Y') ?? '…').' s/d '.($request->date('to')?->format('d/m/Y') ?? '…'));
         }
-        $terms = $this->searchTerms($request);
+        $terms = OrderList::searchTerms($request);
         if ($terms !== []) {
             $add('Cari ('.(self::SEARCH_FIELDS[(string) $request->input('search_by')] ?? self::SEARCH_FIELDS['']).')',
                 count($terms) > 1 ? count($terms).' nomor: '.implode(', ', array_slice($terms, 0, 20)).(count($terms) > 20 ? ', …' : '') : $terms[0]);
@@ -826,221 +737,6 @@ class SalesOrderController extends Controller
         $add('Urutan', $request->filled('sort') ? (self::SORTS[(string) $request->input('sort')] ?? null) : null);
 
         return $rows;
-    }
-
-    /** @return Collection<int, string> */
-    /**
-     * Filter daftar pesanan selain tab status: dipakai untuk daftar dan jumlah per tab.
-     *
-     * @return Builder<SalesOrder>
-     */
-    private function filtered(Request $request, bool $withMarketplaceStatus = true): Builder
-    {
-        $marketplace = (string) $request->input('mp');
-
-        return SalesOrder::query()
-            ->when(isset(SalesOrder::KINDS[(string) $request->input('kind')]), fn ($query) => $query->where('kind', $request->input('kind')))
-            ->when($request->filled('purpose'), fn ($query) => $query->where('outbound_purpose', $request->input('purpose')))
-            ->when($request->filled('warehouse'), fn ($query) => $query->where('warehouse_id', $request->integer('warehouse')))
-            ->when($request->filled('channel'), fn ($query) => $query->where('channel_name', $request->input('channel')))
-            ->when($request->input('platform') === 'shopee', fn ($query) => $query->whereNotNull('shopee_shop_id'))
-            ->when($request->input('platform') === 'tiktok', fn ($query) => $query->whereNotNull('tiktok_shop_id'))
-            ->when($request->input('platform') === 'manual', fn ($query) => $query->whereNull('shopee_shop_id')->whereNull('tiktok_shop_id'))
-            ->when($request->input('courier') === 'none', fn ($query) => $query->whereNull('courier_id'))
-            ->when(ctype_digit((string) $request->input('courier')), fn ($query) => $query->where('courier_id', $request->integer('courier')))
-            ->tap(fn ($query) => $this->dateFilter($query, $request))
-            ->when($request->input('shipment') === 'unarranged', fn ($query) => $query
-                ->whereIn('status', SalesOrder::RESERVING)
-                ->where('delivery_type', 'courier')
-                ->whereNull('shipment_arranged_at')
-                ->where(fn ($q) => $q->whereNull('shopee_shop_id')->orWhere('shopee_order_status', 'READY_TO_SHIP'))
-                ->where(fn ($q) => $q->whereNull('tiktok_shop_id')->orWhere('tiktok_order_status', 'AWAITING_SHIPMENT')))
-            ->when(isset(SalesOrder::EXPEDITION_FILTERS[(string) $request->input('speed')]), fn ($query) => $query->deliverySpeed((string) $request->input('speed')))
-            ->when($request->filled('shopee'), fn ($query) => $query->shopeeFilter((string) $request->input('shopee')))
-            ->when(in_array($request->input('qc'), ['skipped', 'unchecked', 'checked'], true), fn ($query) => $query->qcSkipped($request->input('qc') === 'skipped' ? 'all' : (string) $request->input('qc')))
-            ->when(in_array($request->input('label'), ['printed', 'unprinted'], true), fn ($query) => $query->labelPrintFilter((string) $request->input('label')))
-            ->when($withMarketplaceStatus && $marketplace === 'out_of_sync', fn ($query) => $query->outOfSync())
-            ->when($withMarketplaceStatus && isset(SalesOrder::MARKETPLACE_STATUSES[$marketplace]), fn ($query) => $query->whereMarketplaceStatus($marketplace))
-            ->when(in_array($request->input('shipment'), array_keys(SalesOrder::SHIPPING_METHODS), true), fn ($query) => $query->where('shipping_method', $request->input('shipment')))
-            ->tap(fn ($query) => $this->searchFilter($query, $request));
-    }
-
-    /**
-     * Isi kotak cari dipecah per baris / koma, supaya banyak nomor pesanan atau resi bisa ditempel sekaligus.
-     * Pencarian pembeli hanya dipecah per baris dan koma karena nama memakai spasi.
-     *
-     * @return list<string>
-     */
-    private function searchTerms(Request $request): array
-    {
-        $raw = (string) $request->input('search');
-        $field = (string) $request->input('search_by');
-        $pattern = in_array($field, ['number', 'tracking', 'sku'], true) ? '/[\s,;]+/' : '/[\r\n,;]+/';
-
-        return collect(preg_split($pattern, $raw) ?: [])
-            ->map(fn ($term) => trim($term))
-            ->filter(fn ($term) => $term !== '')
-            ->unique()
-            ->take(self::MAX_SEARCH_TERMS)
-            ->values()
-            ->all();
-    }
-
-    /** @param  Builder<SalesOrder>  $query */
-    private function searchFilter(Builder $query, Request $request): void
-    {
-        $terms = $this->searchTerms($request);
-        if ($terms === []) {
-            return;
-        }
-
-        $field = (string) $request->input('search_by');
-        $multiple = count($terms) > 1;
-
-        // Banyak nomor sekaligus dicocokkan persis supaya hasilnya tepat nomor yang ditempel.
-        match ($field) {
-            'number' => $query->where(fn ($q) => $multiple
-                ? $q->whereIn('number', $terms)->orWhereIn('external_number', $terms)
-                : $q->where('number', 'like', "%{$terms[0]}%")->orWhere('external_number', 'like', "%{$terms[0]}%")),
-            'tracking' => $multiple
-                ? $query->whereIn('tracking_number', $terms)
-                : $query->where('tracking_number', 'like', "%{$terms[0]}%"),
-            'sku' => $query->where(fn ($q) => $q
-                ->whereHas('items.variant', fn ($v) => $multiple ? $v->whereIn('sku', $terms) : $v->where('sku', 'like', "%{$terms[0]}%"))
-                ->orWhereHas('bundles.bundle', fn ($b) => $multiple ? $b->whereIn('sku', $terms) : $b->where('sku', 'like', "%{$terms[0]}%"))),
-            'customer' => $query->where(function ($q) use ($terms) {
-                foreach ($terms as $term) {
-                    $q->orWhere('customer_name', 'like', "%{$term}%");
-                }
-            }),
-            default => $query->where(function ($q) use ($terms, $multiple) {
-                if ($multiple) {
-                    $q->whereIn('number', $terms)
-                        ->orWhereIn('external_number', $terms)
-                        ->orWhereIn('tracking_number', $terms)
-                        ->orWhereHas('items.variant', fn ($v) => $v->whereIn('sku', $terms))
-                        ->orWhereHas('bundles.bundle', fn ($b) => $b->whereIn('sku', $terms));
-
-                    return;
-                }
-
-                $search = $terms[0];
-                $q->where('number', 'like', "%{$search}%")
-                    ->orWhere('external_number', 'like', "%{$search}%")
-                    ->orWhere('customer_name', 'like', "%{$search}%")
-                    ->orWhere('tracking_number', 'like', "%{$search}%")
-                    ->orWhereHas('items.variant', fn ($v) => $v->where('sku', 'like', "%{$search}%"))
-                    ->orWhereHas('bundles.bundle', fn ($b) => $b->where('sku', 'like', "%{$search}%"));
-            }),
-        };
-    }
-
-    /** @param  Builder<SalesOrder>  $query */
-    private function dateFilter(Builder $query, Request $request): void
-    {
-        $from = $request->filled('from') ? $request->date('from')?->toDateString() : null;
-        $to = $request->filled('to') ? $request->date('to')?->toDateString() : null;
-        if (! $from && ! $to) {
-            return;
-        }
-
-        match ((string) $request->input('date_by')) {
-            'deadline' => $query
-                ->when($from, fn ($q) => $q->whereRaw('DATE(COALESCE(shopee_ship_by, tiktok_ship_by)) >= ?', [$from]))
-                ->when($to, fn ($q) => $q->whereRaw('DATE(COALESCE(shopee_ship_by, tiktok_ship_by)) <= ?', [$to])),
-            'shipped' => $query
-                ->when($from, fn ($q) => $q->whereDate('shipped_at', '>=', $from))
-                ->when($to, fn ($q) => $q->whereDate('shipped_at', '<=', $to)),
-            // Waktu cetak terakhir dari Optima; pesanan yang belum pernah dicetak tidak ikut.
-            'printed' => $query
-                ->when($from, fn ($q) => $q->whereDate('shipping_label_printed_at', '>=', $from))
-                ->when($to, fn ($q) => $q->whereDate('shipping_label_printed_at', '<=', $to)),
-            default => $query
-                ->when($from, fn ($q) => $q->whereDate('order_date', '>=', $from))
-                ->when($to, fn ($q) => $q->whereDate('order_date', '<=', $to)),
-        };
-    }
-
-    /** @param  Builder<SalesOrder>  $query */
-    private function sorted(Builder $query, string $sort): void
-    {
-        match ($sort) {
-            'oldest' => $query->oldest('order_date')->oldest('id'),
-            // Yang paling mendesak di atas; pesanan tanpa batas kirim (manual / sudah lewat proses) di bawah.
-            'deadline' => $query
-                ->orderByRaw('COALESCE(shopee_ship_by, tiktok_ship_by) IS NULL')
-                ->orderByRaw('COALESCE(shopee_ship_by, tiktok_ship_by)')
-                ->latest('order_date')
-                ->latest('id'),
-            default => $query->latest('order_date')->latest('id'),
-        };
-    }
-
-    /**
-     * Chip Instan / Reguler di atas daftar, supaya pesanan instan yang masih pending langsung terlihat.
-     * Jumlahnya mengikuti semua filter lain (termasuk tab status), kecuali filter ekspedisi itu sendiri.
-     *
-     * @return Collection<string, array{label: string, hint: string, count: int}>
-     */
-    private function expeditionChips(Request $request): Collection
-    {
-        $others = $request->duplicate(collect($request->query())->except(['speed', 'page'])->all());
-
-        return collect(SalesOrder::EXPEDITION_FILTERS)->map(fn (array $meta, string $key) => [
-            ...$meta,
-            'count' => $this->filtered($others)
-                ->when($request->filled('status'), fn ($query) => $query->inListTab((string) $request->input('status')))
-                ->deliverySpeed($key)
-                ->count(),
-        ]);
-    }
-
-    /**
-     * Chip kurir di atas daftar: kurir yang dipakai pesanan sesuai filter, beserta jumlahnya.
-     *
-     * @return Collection<int, array{value: string, name: string, count: int}>
-     */
-    private function courierChips(Request $request): Collection
-    {
-        // Jumlah per kurir mengikuti semua filter lain (termasuk tab status), kecuali filter kurir itu sendiri.
-        $others = $request->duplicate(collect($request->query())->except(['courier', 'page'])->all());
-        $counts = $this->filtered($others)
-            ->when($request->filled('status'), fn ($query) => $query->inListTab((string) $request->input('status')))
-            ->toBase()
-            ->groupBy('courier_id')
-            ->selectRaw('courier_id, COUNT(*) as total')
-            ->pluck('total', 'courier_id');
-
-        $selected = $request->integer('courier');
-        $chips = Courier::query()
-            ->whereIn('id', $counts->keys()->filter()->push($selected)->all())
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (Courier $courier) => ['value' => (string) $courier->id, 'name' => $courier->name, 'count' => (int) ($counts[$courier->id] ?? 0)]);
-
-        // Pesanan tanpa kurir: ambil sendiri / belum diatur pengirimannya.
-        if (($counts[''] ?? 0) || $request->input('courier') === 'none') {
-            $chips->push(['value' => 'none', 'name' => 'Tanpa kurir', 'count' => (int) ($counts[''] ?? 0)]);
-        }
-
-        return $chips->values();
-    }
-
-    /**
-     * @return Collection<int, array{name: string, platform: ?string}>
-     */
-    private function shopChips(Request $request): Collection
-    {
-        return SalesOrder::query()->toBase()
-            ->whereNotNull('channel_name')
-            ->when($request->input('platform') === 'shopee', fn ($query) => $query->whereNotNull('shopee_shop_id'))
-            ->when($request->input('platform') === 'tiktok', fn ($query) => $query->whereNotNull('tiktok_shop_id'))
-            ->when($request->input('platform') === 'manual', fn ($query) => $query->whereNull('shopee_shop_id')->whereNull('tiktok_shop_id'))
-            ->groupBy('channel_name')
-            ->selectRaw('channel_name, MAX(CASE WHEN shopee_shop_id IS NOT NULL THEN 1 ELSE 0 END) as shopee, MAX(CASE WHEN tiktok_shop_id IS NOT NULL THEN 1 ELSE 0 END) as tiktok')
-            ->orderBy('channel_name')
-            ->get()
-            ->map(fn ($row) => ['name' => $row->channel_name, 'platform' => $row->shopee ? 'shopee' : ($row->tiktok ? 'tiktok' : null)]);
     }
 
     private function channels(): Collection
