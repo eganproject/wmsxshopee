@@ -51,7 +51,7 @@ export function MasterPageHead({ title, description, icon: Icon, crumbs, childre
 export type ProductTab = "products" | "bundles" | "barcodes" | "units";
 
 /** Navigasi master produk: Produk → Produk Paket → Barcode (masih Blade) → Satuan. */
-export function ProductTabs({ active, barcodesUrl = "/barcodes" }: { active: ProductTab; barcodesUrl?: string }) {
+export function ProductTabs({ active, barcodesUrl = "/master/barcodes" }: { active: ProductTab; barcodesUrl?: string }) {
   const tabs: { key: ProductTab; label: string; href: string; external?: boolean; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
     { key: "products", label: "Produk", href: "/master/produk", icon: CubeIcon },
     { key: "bundles", label: "Produk Paket", href: "/master/produk/paket", icon: GiftIcon },
