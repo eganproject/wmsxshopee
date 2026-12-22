@@ -232,13 +232,14 @@ class StockAdjustmentController extends Controller
         return $this->result("Penyesuaian {$adjustment->number} ditolak. Stok tidak berubah.", redirect: Frontend::url('inventory.adjustments.show', $adjustment));
     }
 
-    public function destroy(StockAdjustment $adjustment): JsonResponse
+    public function destroy(StockAdjustment $adjustment, StockAdjustmentService $service): JsonResponse
     {
         if (! $adjustment->isDraft()) {
             return $this->result("{$adjustment->number} berstatus {$adjustment->statusLabel()} sehingga tidak bisa dihapus.", 'error');
         }
 
-        $adjustment->delete();
+        // Kunci baris: status dicek ulang di dalam transaksi supaya tidak balapan dengan persetujuan.
+        $service->deleteDraft($adjustment);
 
         return $this->result("Draft {$adjustment->number} dihapus.", redirect: Frontend::url('inventory.adjustments.index'));
     }
