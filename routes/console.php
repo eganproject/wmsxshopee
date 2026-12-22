@@ -3,6 +3,8 @@
 use App\Models\MarketplaceStockHold;
 use App\Models\MarketplaceSyncLog;
 use App\Models\MarketplaceWebhookEvent;
+use App\Models\PageTimingStat;
+use App\Models\SlowRequest;
 use App\Support\BackgroundHealth;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -57,3 +59,6 @@ Schedule::command('queue:work --stop-when-empty --max-time=55 --sleep=1')
 
 // Jejak push marketplace & riwayat sinkron lebih dari 30 hari dihapus.
 Schedule::command('model:prune', ['--model' => [MarketplaceWebhookEvent::class, MarketplaceSyncLog::class]])->dailyAt('02:30');
+
+// Catatan performa halaman: request lambat disimpan performance.keep_days hari, ringkasan harian 2x lebih lama.
+Schedule::command('model:prune', ['--model' => [SlowRequest::class, PageTimingStat::class]])->dailyAt('02:40');

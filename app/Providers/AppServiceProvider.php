@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\RecordRequestTiming;
 use App\Models\Bundle;
 use App\Models\ProductVariant;
 use App\Models\SalesOrder;
@@ -36,6 +37,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(MarketplaceOrderRelink::class);
         $this->app->singleton(MarketplaceStockPush::class);
         $this->app->singleton(HeldOrderRetry::class);
+        // Singleton supaya instance yang sama dipakai di handle() dan terminate().
+        $this->app->singleton(RecordRequestTiming::class);
     }
 
     /**

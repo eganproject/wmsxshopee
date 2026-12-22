@@ -202,6 +202,14 @@ return [
             ],
         ],
 
+        'performance' => [
+            'label' => 'Performa Halaman',
+            'icon' => 'heroicon-o-bolt',
+            'actions' => [
+                'view' => 'Lihat waktu respons halaman & daftar request lambat',
+            ],
+        ],
+
         'backups' => [
             'label' => 'Backup Database',
             'icon' => 'heroicon-o-circle-stack',

@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\IdempotentRequest;
+use App\Http\Middleware\RecordRequestTiming;
 use App\Support\DatabaseConflict;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
@@ -23,6 +24,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(fn () => route('dashboard'));
 
         // Shopee mengirim push tanpa token CSRF; keasliannya dicek lewat tanda tangan.
+        // Pengukuran performa halaman (Pengaturan → Performa Halaman); mencatat setelah respons terkirim.
+        $middleware->web(append: [RecordRequestTiming::class]);
+
         $middleware->validateCsrfTokens(except: ['shopee/webhook', 'tiktok/webhook']);
 
         $middleware->alias([
