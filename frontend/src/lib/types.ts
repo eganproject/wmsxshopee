@@ -686,18 +686,64 @@ export type UnitRow = { id: number; code: string; name: string; products_count: 
 export type UnitList = MasterList<UnitRow, { options: { statuses: Option[] }; urls: { create: string } }>;
 export type UnitForm = { record: { id: number | null; code: string | null; name: string | null; is_active: boolean }; urls: { back: string } };
 
-export type SupplierRow = { id: number; code: string; name: string; contact_name: string | null; phone: string | null; city: string | null; payment_term: string | null; receipts_count: number; is_active: boolean; edit_url: string };
+export type SupplierRow = {
+  id: number;
+  code: string;
+  name: string;
+  contact_name: string | null;
+  phone: string | null;
+  city: string | null;
+  payment_term: string | null;
+  receipts_count: number;
+  is_active: boolean;
+  edit_url: string;
+};
 export type SupplierList = MasterList<SupplierRow, { options: { statuses: Option[] }; urls: { create: string; export: string } }>;
 export type SupplierForm = {
-  record: { id: number | null; code: string | null; name: string | null; contact_name: string | null; phone: string | null; email: string | null; address: string | null; city: string | null; npwp: string | null; payment_term_days: number | null; notes: string | null; is_active: boolean };
+  record: {
+    id: number | null;
+    code: string | null;
+    name: string | null;
+    contact_name: string | null;
+    phone: string | null;
+    email: string | null;
+    address: string | null;
+    city: string | null;
+    npwp: string | null;
+    payment_term_days: number | null;
+    notes: string | null;
+    is_active: boolean;
+  };
   urls: { back: string };
 };
 
 export type CourierService = { code: string; name: string };
-export type CourierRow = { id: number; code: string; name: string; services: CourierService[]; pickup_cutoff: string | null; contact_name: string | null; contact_phone: string | null; is_active: boolean; edit_url: string };
+export type CourierRow = {
+  id: number;
+  code: string;
+  name: string;
+  services: CourierService[];
+  pickup_cutoff: string | null;
+  contact_name: string | null;
+  contact_phone: string | null;
+  is_active: boolean;
+  edit_url: string;
+};
 export type CourierList = MasterList<CourierRow, { options: { statuses: Option[] }; urls: { create: string; export: string } }>;
 export type CourierForm = {
-  record: { id: number | null; code: string | null; name: string | null; tracking_url: string | null; shopee_logistics_channel_id: string | null; contact_name: string | null; contact_phone: string | null; notes: string | null; pickup_cutoff: string | null; services: CourierService[]; is_active: boolean };
+  record: {
+    id: number | null;
+    code: string | null;
+    name: string | null;
+    tracking_url: string | null;
+    shopee_logistics_channel_id: string | null;
+    contact_name: string | null;
+    contact_phone: string | null;
+    notes: string | null;
+    pickup_cutoff: string | null;
+    services: CourierService[];
+    is_active: boolean;
+  };
   urls: { back: string };
 };
 
@@ -720,7 +766,21 @@ export type WarehouseRow = {
 };
 export type WarehouseList = MasterList<WarehouseRow, { options: { statuses: Option[] }; urls: { create: string; labels: string } }>;
 export type WarehouseForm = {
-  record: { id: number | null; code: string | null; name: string | null; pic_name: string | null; phone: string | null; address: string | null; city: string | null; province: string | null; postal_code: string | null; supply_warehouse_id: number | null; supply_stock_percent: number; notes: string | null; is_active: boolean };
+  record: {
+    id: number | null;
+    code: string | null;
+    name: string | null;
+    pic_name: string | null;
+    phone: string | null;
+    address: string | null;
+    city: string | null;
+    province: string | null;
+    postal_code: string | null;
+    supply_warehouse_id: number | null;
+    supply_stock_percent: number;
+    notes: string | null;
+    is_active: boolean;
+  };
   options: { supply: WarehouseOption[] };
   urls: { back: string };
 };
@@ -744,7 +804,17 @@ export type ZoneRow = {
 };
 export type ZoneList = MasterList<ZoneRow, { options: { warehouses: WarehouseOption[]; types: Option[] }; urls: { create: string; import: string; labels_all: string; labels: string } }>;
 export type ZoneForm = {
-  record: { id: number | null; warehouse_id: number | null; code: string | null; name: string | null; type: string; sort_order: number | null; moving_area: string | null; description: string | null; is_active: boolean };
+  record: {
+    id: number | null;
+    warehouse_id: number | null;
+    code: string | null;
+    name: string | null;
+    type: string;
+    sort_order: number | null;
+    moving_area: string | null;
+    description: string | null;
+    is_active: boolean;
+  };
   options: { warehouses: WarehouseOption[]; types: Option[]; moving_areas: Option[] };
   urls: { back: string };
 };
@@ -765,14 +835,38 @@ export type RackRow = {
   add_location_url: string;
   edit_url: string;
 };
-export type RackList = MasterList<RackRow, { options: { warehouses: WarehouseOption[]; zones: { id: number; label: string }[] }; urls: { create: string; import: string; labels_all: string; labels: string } }>;
+export type RackList = MasterList<
+  RackRow,
+  { options: { warehouses: WarehouseOption[]; zones: { id: number; label: string }[] }; urls: { create: string; import: string; labels_all: string; labels: string } }
+>;
 export type RackForm = {
-  record: { id: number | null; warehouse_zone_id: number | null; code: string | null; name: string | null; levels: number; sort_order: number | null; description: string | null; is_active: boolean; locations_count: number };
+  record: {
+    id: number | null;
+    warehouse_zone_id: number | null;
+    code: string | null;
+    name: string | null;
+    levels: number;
+    sort_order: number | null;
+    description: string | null;
+    is_active: boolean;
+    locations_count: number;
+  };
   options: { zones: { id: number; group: string; label: string }[] };
   urls: { back: string };
 };
 
-export type LocationRow = { id: number; code: string; path: string; level: number | null; position: number | null; type: string; capacity: string | null; is_active: boolean; label_url: string; edit_url: string };
+export type LocationRow = {
+  id: number;
+  code: string;
+  path: string;
+  level: number | null;
+  position: number | null;
+  type: string;
+  capacity: string | null;
+  is_active: boolean;
+  label_url: string;
+  edit_url: string;
+};
 export type LocationList = MasterList<
   LocationRow,
   {
@@ -782,7 +876,17 @@ export type LocationList = MasterList<
   }
 >;
 export type LocationForm = {
-  record: { id: number | null; warehouse_rack_id: number | null; code: string | null; level: number | null; position: number | null; type: string; max_qty: number | null; max_weight_kg: number | null; is_active: boolean };
+  record: {
+    id: number | null;
+    warehouse_rack_id: number | null;
+    code: string | null;
+    level: number | null;
+    position: number | null;
+    type: string;
+    max_qty: number | null;
+    max_weight_kg: number | null;
+    is_active: boolean;
+  };
   options: { racks: { id: number; group: string; label: string; levels: number }[]; types: Option[] };
   urls: { back: string };
 };
@@ -855,7 +959,16 @@ export type BundleList = MasterList<
   { warehouse: { id: number; code: string } | null; options: { warehouses: WarehouseOption[]; statuses: Option[] }; urls: { create: string; export: string; labels: string; import: string | null } }
 >;
 export type BundleForm = {
-  record: { id: number | null; sku: string | null; name: string | null; barcode: string | null; description: string | null; price: number | null; is_active: boolean; items: { product_variant_id: number; qty: number }[] };
+  record: {
+    id: number | null;
+    sku: string | null;
+    name: string | null;
+    barcode: string | null;
+    description: string | null;
+    price: number | null;
+    is_active: boolean;
+    items: { product_variant_id: number; qty: number }[];
+  };
   options: { variants: { id: number; label: string }[] };
   map: string | null;
   urls: { back: string };
@@ -908,7 +1021,14 @@ export type ReceiptForm = {
     attachment_url: string | null;
     items: ReceiptItemInput[];
   };
-  options: { suppliers: { id: number; label: string }[]; warehouses: { id: number; label: string }[]; locations: LocationOption[]; variants: VariantOption[]; defaults: [number, number, [number, number | null][]][]; today: string };
+  options: {
+    suppliers: { id: number; label: string }[];
+    warehouses: { id: number; label: string }[];
+    locations: LocationOption[];
+    variants: VariantOption[];
+    defaults: [number, number, [number, number | null][]][];
+    today: string;
+  };
   can: { receive: boolean };
   urls: { back: string; list: string };
 };
@@ -933,13 +1053,37 @@ export type ReceiptDetail = {
     totals: { ordered: number; received: number; damaged: number };
     has_ordered: boolean;
   };
-  items: { no: number; sku: string; product: string; name: string | null; unit: string | null; qty_ordered: number | null; qty_received: number; qty_damaged: number; variance: number | null; location: string | null; notes: string | null }[];
+  items: {
+    no: number;
+    sku: string;
+    product: string;
+    name: string | null;
+    unit: string | null;
+    qty_ordered: number | null;
+    qty_received: number;
+    qty_damaged: number;
+    variance: number | null;
+    location: string | null;
+    notes: string | null;
+  }[];
   can: { edit: boolean; delete: boolean; receive: boolean };
   urls: { list: string; edit: string };
   history: ActivityHistoryData;
 };
 
-export type TransferSuggestionRow = { sku: string; name: string; urgent: boolean; available: number; transit: number; min: number | null; max: number | null; source_free: number; source_free_label: string | null; qty: number; qty_label: string | null };
+export type TransferSuggestionRow = {
+  sku: string;
+  name: string;
+  urgent: boolean;
+  available: number;
+  transit: number;
+  min: number | null;
+  max: number | null;
+  source_free: number;
+  source_free_label: string | null;
+  qty: number;
+  qty_label: string | null;
+};
 export type TransferRow = { id: number; number: string; date: string; from: string | null; to: string | null; qty: number; status: DocStatus; creator: string | null; url: string };
 export type TransferList = {
   query: Query;
@@ -955,7 +1099,14 @@ export type TransferItemInput = { product_variant_id: string; from_location_id: 
 export type TransferForm = {
   record: { from_warehouse_id: number | null; to_warehouse_id: number | null; transfer_date: string; items: TransferItemInput[] };
   held_order: { number: string; url: string } | null;
-  options: { sources: { id: number; label: string }[]; destinations: { id: number; label: string }[]; locations: LocationOption[]; defaults: [number, number, [number, number | null][]][]; variants: VariantOption[]; today: string };
+  options: {
+    sources: { id: number; label: string }[];
+    destinations: { id: number; label: string }[];
+    locations: LocationOption[];
+    defaults: [number, number, [number, number | null][]][];
+    variants: VariantOption[];
+    today: string;
+  };
   urls: { back: string };
 };
 export type TransferDetail = {
@@ -977,7 +1128,21 @@ export type TransferDetail = {
     movements: { number: string; url: string }[];
     notes: string | null;
   };
-  items: { id: number; sku: string; product: string; name: string | null; notes: string | null; unit: string | null; from_location: string | null; to_location: string | null; to_location_id: number | null; qty: number; qty_label: string | null; received_qty: number | null; lost_url: string | null }[];
+  items: {
+    id: number;
+    sku: string;
+    product: string;
+    name: string | null;
+    notes: string | null;
+    unit: string | null;
+    from_location: string | null;
+    to_location: string | null;
+    to_location_id: number | null;
+    qty: number;
+    qty_label: string | null;
+    received_qty: number | null;
+    lost_url: string | null;
+  }[];
   receiving: boolean;
   locations: { id: number; code: string }[];
   can: { cancel: boolean };
@@ -986,7 +1151,21 @@ export type TransferDetail = {
 };
 
 // ---- Fase 3c-2: Penyesuaian Stok ----
-export type AdjustmentRow = { id: number; number: string; date: string; warehouse: string | null; reason: string; reference: string | null; plus: number; minus: number; status: DocStatus; is_draft: boolean; creator: string | null; url: string; edit_url: string };
+export type AdjustmentRow = {
+  id: number;
+  number: string;
+  date: string;
+  warehouse: string | null;
+  reason: string;
+  reference: string | null;
+  plus: number;
+  minus: number;
+  status: DocStatus;
+  is_draft: boolean;
+  creator: string | null;
+  url: string;
+  edit_url: string;
+};
 export type AdjustmentList = {
   query: Query;
   filtered: boolean;
@@ -1002,7 +1181,16 @@ export type AdjustmentForm = {
   locked: boolean;
   message?: string;
   redirect?: string;
-  record: { id: number | null; number: string | null; warehouse_id: number | null; adjustment_date: string; reason: string | null; reference: string | null; notes: string | null; items: AdjustmentItemInput[] };
+  record: {
+    id: number | null;
+    number: string | null;
+    warehouse_id: number | null;
+    adjustment_date: string;
+    reason: string | null;
+    reference: string | null;
+    notes: string | null;
+    items: AdjustmentItemInput[];
+  };
   options: { warehouses: { id: number; label: string }[]; reasons: Option[]; locations: LocationOption[]; variants: VariantOption[]; balances: Record<string, number>; today: string };
   urls: { back: string };
 };
@@ -1029,8 +1217,175 @@ export type AdjustmentDetail = {
     rejection_reason: string | null;
     totals: { plus: number; minus: number };
   };
-  items: { no: number; sku: string; product: string; name: string | null; unit: string | null; location: string | null; before: number | null; qty: number; after: number | null; notes: string | null }[];
+  items: {
+    no: number;
+    sku: string;
+    product: string;
+    name: string | null;
+    unit: string | null;
+    location: string | null;
+    before: number | null;
+    qty: number;
+    after: number | null;
+    notes: string | null;
+  }[];
   can: { edit: boolean; delete: boolean; submit: boolean; recall: boolean; approve: boolean; reject: boolean };
+  urls: { list: string; edit: string };
+  history: ActivityHistoryData;
+};
+
+// ---- Stok Rusak (fase 3c-2b) ----
+export type DamagedType = { key: string; label: string; hint: string | null };
+export type DamagedCreateItem = { type: string; label: string; url: string };
+export type DamagedWarehouse = { id: number; code: string; name: string };
+export type DamagedBalanceRow = {
+  id: number;
+  variant_id: number;
+  sku: string;
+  product: string;
+  name: string | null;
+  unit: string | null;
+  warehouse: string;
+  warehouse_id: number;
+  qty: number;
+  ledger_url: string;
+  actions: DamagedCreateItem[];
+};
+export type DamagedBalanceList = {
+  query: Query;
+  filtered: boolean;
+  summary: { qty: number; skus: number; in: number; out: number };
+  drafts: number;
+  options: { warehouses: DamagedWarehouse[] };
+  create_menu: DamagedCreateItem[];
+  rows: DamagedBalanceRow[];
+  pagination: Pagination;
+  urls: { export: string; drafts: string; intake: string | null };
+};
+export type DamagedLedgerRow = {
+  id: number;
+  date: string;
+  type: DamagedType;
+  reference: string | null;
+  source_url: string | null;
+  sku: string;
+  product: string;
+  name: string | null;
+  warehouse: string;
+  in: number;
+  out: number;
+  notes: string | null;
+  creator: string | null;
+};
+export type DamagedLedgerList = {
+  query: Query;
+  filtered: boolean;
+  options: { types: Option[]; warehouses: DamagedWarehouse[] };
+  create_menu: DamagedCreateItem[];
+  rows: DamagedLedgerRow[];
+  pagination: Pagination;
+  urls: { export: string };
+};
+export type DamagedDocumentRow = {
+  id: number;
+  number: string;
+  date: string;
+  type: DamagedType;
+  warehouse: string | null;
+  recipient: string | null;
+  reference: string | null;
+  lines: number;
+  qty: number;
+  status: DocStatus;
+  is_draft: boolean;
+  can_edit: boolean;
+  creator: string | null;
+  url: string;
+  edit_url: string;
+};
+export type DamagedDocumentList = {
+  query: Query;
+  filtered: boolean;
+  options: { types: Option[]; statuses: Option[]; warehouses: DamagedWarehouse[] };
+  create_menu: DamagedCreateItem[];
+  rows: DamagedDocumentRow[];
+  pagination: Pagination;
+  urls: { export: string };
+};
+export type DamagedItemInput = {
+  role: "input" | "output";
+  source: "good" | "damaged";
+  product_variant_id: string;
+  from_location_id: string;
+  to_location_id: string;
+  qty: string | number;
+  notes: string;
+};
+export type DamagedDocumentForm = {
+  locked: boolean;
+  message?: string;
+  redirect?: string;
+  type: string;
+  meta: { label: string; hint: string; permission: string };
+  record: {
+    id: number | null;
+    number: string | null;
+    warehouse_id: number | null;
+    document_date: string;
+    supplier_id: number | null;
+    recipient: string | null;
+    reference: string | null;
+    notes: string | null;
+    items: DamagedItemInput[];
+    prefill_variant: string | null;
+  };
+  options: {
+    warehouses: { id: number; label: string }[];
+    suppliers: { id: number; label: string }[];
+    locations: LocationOption[];
+    variants: VariantOption[];
+    /** Saldo rusak per gudang → per varian. Kosong dikirim sebagai array. */
+    damaged: Record<string, Record<string, number>> | never[];
+    today: string;
+  };
+  can: { approve: boolean };
+  urls: { back: string };
+};
+export type DamagedDetailItem = {
+  no: number;
+  sku: string;
+  product: string;
+  name: string | null;
+  unit: string | null;
+  source: string;
+  is_output: boolean;
+  from_location: string | null;
+  to_location: string | null;
+  qty: number;
+  notes: string | null;
+};
+export type DamagedDocumentDetail = {
+  document: {
+    id: number;
+    number: string;
+    type: DamagedType;
+    status: DocStatus;
+    is_draft: boolean;
+    date: string;
+    warehouse: DamagedWarehouse;
+    reference: string | null;
+    recipient: { label: string; name: string | null } | null;
+    movement: { number: string; url: string | null } | null;
+    creator: string | null;
+    created_at: string;
+    approver: string | null;
+    approved_at: string | null;
+    notes: string | null;
+    effect: string | null;
+  };
+  inputs: DamagedDetailItem[];
+  outputs: DamagedDetailItem[];
+  can: { edit: boolean; delete: boolean; approve: boolean };
   urls: { list: string; edit: string };
   history: ActivityHistoryData;
 };

@@ -31,7 +31,8 @@ type FormProps = {
   back: string;
   submitLabel: string;
   title: string;
-  children: ReactNode;
+  /** Isi form; bentuk fungsi menerima error 422 & status sibuk untuk baris tabel yang dirender komponen induk. */
+  children: ReactNode | ((ctx: { errors: Errors; busy: boolean }) => ReactNode);
   /** Dipanggil setelah sukses bila respons tidak membawa redirect. */
   onSaved?: (result: MasterResult) => void;
   /** Lebar maksimal konten form. */
@@ -94,7 +95,7 @@ export function ResourceForm({ action, method = "POST", back, submitLabel, title
             </ul>
           </div>
         )}
-        {children}
+        {typeof children === "function" ? children({ errors, busy }) : children}
         <div className="sticky bottom-0 mt-6 flex justify-end gap-3 border-t border-slate-200 bg-slate-50/90 py-4 backdrop-blur">
           {footer ? (
             footer({ busy })
