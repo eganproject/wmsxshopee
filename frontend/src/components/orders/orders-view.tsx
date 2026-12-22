@@ -246,8 +246,9 @@ export function OrdersView({ data }: { data: OrderList }) {
 
       {can.fulfill && <BulkBar data={data} selected={selected} csrfToken={csrfToken} qcNote={qcNote} onQcNote={setQcNote} onAction={onBulk} onClear={() => setSelectedIds([])} />}
       <ConfirmDialog options={pending?.options ?? null} onConfirm={runPending} onCancel={cancelPending} busy={busy} />
-      <HistoryDrawer url={history?.url ?? null} number={history?.number ?? ""} onClose={closeHistory} />
-      <BuyerNotesModal url={notesUrl} onClose={closeNotes} />
+      {/* key per URL: state (data, error, baris terbuka) selalu mulai bersih saat ganti pesanan. */}
+      <HistoryDrawer key={history?.url ?? "none"} url={history?.url ?? null} number={history?.number ?? ""} onClose={closeHistory} />
+      <BuyerNotesModal key={notesUrl ?? "none"} url={notesUrl} onClose={closeNotes} />
     </>
   );
 }
