@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
 import { ArrowUpIcon, BuildingOffice2Icon, CheckIcon, CubeIcon, ExclamationTriangleIcon, FunnelIcon, MagnifyingGlassIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import type { MasterResult, SkuSettingBin, SkuSettingsPage } from "@/lib/types";
+import type { MasterResult, SkuSettingBin, SkuSettingRow, SkuSettingsPage } from "@/lib/types";
 import { clientApi, ClientApiError } from "@/lib/client-api";
 import { withQuery } from "@/lib/query";
 import { num } from "@/lib/format";
@@ -18,29 +18,26 @@ import { ListFooter } from "@/components/master/list-tools";
 export const SKU_SETTINGS_PATH = "/inventori/sku-gudang";
 type Setting = { bins: SkuSettingBin[]; min_qty: string; max_qty: string };
 
+function settingOf(r: SkuSettingRow): Setting {
+  return {
+    bins: r.fixed.map((b) => ({ location_id: String(b.location_id ?? ""), capacity: String(b.capacity ?? "") })),
+    min_qty: r.min_qty === null ? "" : String(r.min_qty),
+    max_qty: r.max_qty === null ? "" : String(r.max_qty),
+  };
+}
+
 /** Halaman SKU per Gudang (padanan sku-settings/index.blade.php): lokasi tetap berurutan + min/maks, disimpan per halaman. */
 export function SkuSettingsView({ data }: { data: SkuSettingsPage }) {
   const { query, warehouse, rows, can } = data;
   const router = useRouter();
   const toast = useToast();
   const [, startTransition] = useTransition();
-  const [settings, setSettings] = useState<Record<number, Setting>>(() =>
-    Object.fromEntries(
-      rows.map((r) => [
-        r.id,
-        {
-          bins: r.fixed.map((b) => ({ location_id: String(b.location_id ?? ""), capacity: String(b.capacity ?? "") })),
-          min_qty: r.min_qty === null ? "" : String(r.min_qty),
-          max_qty: r.max_qty === null ? "" : String(r.max_qty),
-        },
-      ]),
-    ),
-  );
+  const [settings, setSettings] = useState<Record<number, Setting>>(() => Object.fromEntries(rows.map((r) => [r.id, settingOf(r)])));
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
   const submitOnChange = (e: React.ChangeEvent<HTMLSelectElement>) => e.currentTarget.form?.requestSubmit();
 
-  const patch = (id: number, fn: (s: Setting) => Setting) => setSettings((all) => ({ ...all, [id]: fn(all[id]) }));
+  const patch = (id: number, fn: (s: Setting) => Setting) => setSettings((all) => ({ ...all, [id]: fn(all[id] ?? settingOf(rows.find((r) => r.id === id)!)) }));
   const patchBins = (id: number, fn: (bins: SkuSettingBin[]) => SkuSettingBin[]) => patch(id, (s) => ({ ...s, bins: fn(s.bins) }));
   const err = (id: number, field: string) => errors[`settings.${id}.${field}`]?.[0];
 
@@ -150,7 +147,7 @@ export function SkuSettingsView({ data }: { data: SkuSettingsPage }) {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((r) => {
-                  const s = settings[r.id];
+                  const s = settings[r.id] ?? settingOf(r);
                   return (
                     <tr key={r.id} className="align-top" data-testid="row">
                       <td className="px-4 py-2">

@@ -111,11 +111,11 @@ export function CountSheet({ data }: { data: CountDetail }) {
   const fillSystem = () => touch((rows) => rows.map((l) => (l.id !== null && qtyOf(l.counted_qty) === null ? { ...l, counted_qty: Math.max(l.current_qty ?? 0, 0) } : l)));
 
   const scanned = () => {
-    const code = normalizeScanCode(scan);
+    const code = normalizeScanCode(scan).toUpperCase();
     setScan("");
     if (!code) return;
-    const variant = sheet.variants.find((v) => v.sku === code || (v.barcode && v.barcode.toUpperCase() === code) || (v.aliases || []).includes(code));
-    const fromSheet = lines.find((l) => l.sku === code || (l.barcode && l.barcode.toUpperCase() === code));
+    const variant = sheet.variants.find((v) => v.sku.toUpperCase() === code || (v.barcode && v.barcode.toUpperCase() === code) || (v.aliases || []).includes(code));
+    const fromSheet = lines.find((l) => (l.sku && l.sku.toUpperCase() === code) || (l.barcode && l.barcode.toUpperCase() === code));
     const variantId = variant ? String(variant.id) : fromSheet ? String(fromSheet.product_variant_id) : null;
     if (!variantId) {
       reportScanMiss(code, "opname");

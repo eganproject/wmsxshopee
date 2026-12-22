@@ -26,7 +26,7 @@ export default async function Page({ searchParams }: PageProps<"/inventori/sku-g
         )}
       </InventoryPageHead>
       <InventoryTabs active="settings" />
-      <SkuSettingsView key={JSON.stringify(data.query)} data={data} />
+      <SkuSettingsView key={JSON.stringify([data.query, data.rows.map((r) => r.id)])} data={data} />
     </>
   );
 }
