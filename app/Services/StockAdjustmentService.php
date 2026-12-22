@@ -130,6 +130,18 @@ class StockAdjustmentService
         }, self::ATTEMPTS);
     }
 
+    /**
+     * Hapus draft dengan kunci baris, supaya tidak balapan dengan pengajuan / persetujuan.
+     *
+     * @throws ValidationException bila dokumen bukan draft lagi
+     */
+    public function deleteDraft(StockAdjustment $adjustment): void
+    {
+        DB::transaction(function () use ($adjustment) {
+            $this->lock($adjustment, ['draft'])->delete();
+        }, self::ATTEMPTS);
+    }
+
     public function currentQty(int $warehouseId, int $variantId, ?int $locationId): int
     {
         return (int) Stock::withoutGlobalScope('warehouse_access')

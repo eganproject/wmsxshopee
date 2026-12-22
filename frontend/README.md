@@ -85,3 +85,9 @@ proses `next start` dijaga Supervisor (`deploy/supervisor-optisync-web.conf`), n
 - Backend: `App\Http\Requests\Inventory\{GoodsReceiptRequest,WarehouseTransferRequest,TransferReceiveRequest}` (validasi + `payload()`) dan `App\Support\Inventory\{GoodsReceipts,Transfers}` dipakai bersama controller Blade, controller mobile, dan controller API. Trait `Api\Concerns\RespondsForNext` menyeragamkan balasan.
 - Form dokumen memakai `ResourceForm` (`src/components/forms/resource-form.tsx`, prop `footer` untuk tombol Simpan Draft / Simpan & Terima lewat `name="action"`), `LocalSelect` (combobox varian tanpa request), dan `src/lib/fixed-bins.ts` (port `fixed-bins.js`: bin utama penuh → sisa ke bin cadangan). Scan SKU / barcode, Input Banyak (pilih / tempel dari Excel), dan terima transfer dengan kekurangan (barang hilang) sudah dicoba E2E.
 - Surat jalan transfer (`inventory.transfers.delivery-note`) tetap Blade (halaman cetak).
+
+## Halaman Penyesuaian Stok (fase 3c-2a)
+
+- Halaman: `/inventori/penyesuaian` (+ `baru/?warehouse=&variant=`, `[id]/`, `[id]/edit/`). Data dari `GET /api/inventory/adjustments*`; aksi `POST .../submit|recall|approve|reject`, `DELETE`. Pil status di atas daftar memakai `counts` dari API.
+- Backend: `App\Http\Requests\Inventory\StockAdjustmentRequest` + `App\Support\Inventory\Adjustments` dipakai controller Blade dan API; `StockAdjustmentService` tetap satu-satunya yang mengubah status / stok.
+- Form memakai `ResourceForm` (tombol `action=draft|submit`), `LocalSelect`, scan SKU, dan saldo `balances` (`gudang|varian|lokasi`) untuk kolom Stok Sistem / Menjadi.

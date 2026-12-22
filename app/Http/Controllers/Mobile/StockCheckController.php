@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Mobile;
 
 use App\Http\Controllers\Inventory\StockAdjustmentController;
+use App\Http\Requests\Inventory\StockAdjustmentRequest;
 use App\Models\Stock;
 use App\Models\StockAdjustment;
 use App\Models\WarehouseLocation;
@@ -10,6 +11,7 @@ use App\Services\StockAdjustmentService;
 use App\Support\ScanCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Redirector;
 use Illuminate\View\View;
 
 /**
@@ -66,9 +68,12 @@ class StockCheckController extends StockAdjustmentController
             'warehouse_id' => $this->mobileWarehouseId($request),
             'adjustment_date' => now()->toDateString(),
         ]);
-        [$header, $items] = $this->validated($request);
+        // Validasi yang sama dengan form web (StockAdjustmentRequest), tanpa melalui route binding.
+        $validated = StockAdjustmentRequest::createFrom($request, new StockAdjustmentRequest);
+        $validated->setContainer(app())->setRedirector(app(Redirector::class))->validateResolved();
+        $data = $validated->payload();
 
-        $adjustment = $service->draft([...$header, 'created_by' => $request->user()->id], $items, submit: true);
+        $adjustment = $service->draft([...$data['header'], 'created_by' => $request->user()->id], $data['items'], submit: true);
 
         return response()->json([
             'message' => "Penyesuaian {$adjustment->number} diajukan dan menunggu approval.",

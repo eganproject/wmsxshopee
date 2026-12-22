@@ -984,3 +984,53 @@ export type TransferDetail = {
   urls: { list: string; delivery_note: string };
   history: ActivityHistoryData;
 };
+
+// ---- Fase 3c-2: Penyesuaian Stok ----
+export type AdjustmentRow = { id: number; number: string; date: string; warehouse: string | null; reason: string; reference: string | null; plus: number; minus: number; status: DocStatus; is_draft: boolean; creator: string | null; url: string; edit_url: string };
+export type AdjustmentList = {
+  query: Query;
+  filtered: boolean;
+  counts: Record<string, number> & { all: number };
+  options: { statuses: Option[]; reasons: Option[]; warehouses: { id: number; code: string; name: string }[] };
+  rows: AdjustmentRow[];
+  pagination: Pagination;
+  urls: { create: string; export: string };
+  can: { create: boolean };
+};
+export type AdjustmentItemInput = { product_variant_id: string; warehouse_location_id: string; qty: string | number; notes: string };
+export type AdjustmentForm = {
+  locked: boolean;
+  message?: string;
+  redirect?: string;
+  record: { id: number | null; number: string | null; warehouse_id: number | null; adjustment_date: string; reason: string | null; reference: string | null; notes: string | null; items: AdjustmentItemInput[] };
+  options: { warehouses: { id: number; label: string }[]; reasons: Option[]; locations: LocationOption[]; variants: VariantOption[]; balances: Record<string, number>; today: string };
+  urls: { back: string };
+};
+export type AdjustmentDetail = {
+  adjustment: {
+    id: number;
+    number: string;
+    status: DocStatus;
+    is_open: boolean;
+    date: string;
+    warehouse: { id: number; code: string; name: string };
+    reason: string;
+    reference: string | null;
+    notes: string | null;
+    movement: { number: string; url: string | null } | null;
+    creator: string | null;
+    created_at: string;
+    submitter: string | null;
+    submitted_at: string | null;
+    approver: string | null;
+    approved_at: string | null;
+    rejecter: string | null;
+    rejected_at: string | null;
+    rejection_reason: string | null;
+    totals: { plus: number; minus: number };
+  };
+  items: { no: number; sku: string; product: string; name: string | null; unit: string | null; location: string | null; before: number | null; qty: number; after: number | null; notes: string | null }[];
+  can: { edit: boolean; delete: boolean; submit: boolean; recall: boolean; approve: boolean; reject: boolean };
+  urls: { list: string; edit: string };
+  history: ActivityHistoryData;
+};
