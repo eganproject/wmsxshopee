@@ -37,13 +37,16 @@ class PermissionCoverageTest extends TestCase
         'inventory.movements.create', 'inventory.movements.store',
         'shopee.settings.edit', 'shopee.shops.index', 'shopee.products.index', 'scan-misses.store',
         'tiktok.settings.edit', 'tiktok.shops.index',
+        // API frontend Next.js: profil sendiri; dashboard dicek per panel seperti route web-nya.
+        'api.me', 'api.dashboard',
     ];
 
     /** @return list<RouteDefinition> */
     private function authRoutes(): array
     {
         return collect(Route::getRoutes()->getRoutes())
-            ->filter(fn (RouteDefinition $route) => in_array('auth', $route->gatherMiddleware(), true))
+            ->filter(fn (RouteDefinition $route) => collect($route->gatherMiddleware())
+                ->contains(fn ($m) => $m === 'auth' || (is_string($m) && str_starts_with($m, 'auth:'))))
             ->values()
             ->all();
     }

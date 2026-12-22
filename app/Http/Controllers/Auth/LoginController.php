@@ -16,8 +16,14 @@ class LoginController extends Controller
 {
     private const MAX_ATTEMPTS = 5;
 
-    public function create(): View
+    public function create(Request $request): View
     {
+        // Frontend Next.js mengirim ?redirect=/app/... saat sesi habis; hanya path lokal yang diterima.
+        $redirect = (string) $request->query('redirect', '');
+        if (str_starts_with($redirect, '/') && ! str_starts_with($redirect, '//')) {
+            redirect()->setIntendedUrl(url($redirect));
+        }
+
         return view('auth.login');
     }
 
