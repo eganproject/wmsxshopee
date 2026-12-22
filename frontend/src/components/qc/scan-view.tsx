@@ -147,9 +147,10 @@ export function ScanView({ data }: { data: QcScan }) {
   };
   useAutoScan(codeRef, scan);
 
+  // Fokus kembali ke kolom scan setiap kali kolom aktif lagi (setelah aksi server, modal ditutup, tahanan dilepas).
   useEffect(() => {
-    if (!held && !holdOpen && !subOpen) codeRef.current?.focus();
-  }, [held, holdOpen, subOpen]);
+    if (!held && !busy && !holdOpen && !subOpen) codeRef.current?.focus();
+  }, [held, busy, holdOpen, subOpen]);
 
   const reset = () => {
     setScanned(initialScanned(lines));

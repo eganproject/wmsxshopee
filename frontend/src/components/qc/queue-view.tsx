@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import clsx from "clsx";
@@ -34,14 +34,16 @@ export function QueueView({ data, notice }: { data: QcQueue; notice: { text: str
       window.location.href = result.redirect;
     } catch (err) {
       setError(err instanceof ClientApiError ? err.message : "Gagal membuka pesanan.");
+      if (codeRef.current) codeRef.current.value = "";
       setLooking(false);
-      if (codeRef.current) {
-        codeRef.current.value = "";
-        codeRef.current.focus();
-      }
     }
   };
   useAutoScan(codeRef, lookup);
+
+  // Kolom dinonaktifkan selama permintaan; begitu aktif lagi, fokus kembali supaya scan berikutnya langsung masuk.
+  useEffect(() => {
+    if (!looking) codeRef.current?.focus();
+  }, [looking]);
 
   return (
     <>
