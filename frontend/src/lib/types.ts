@@ -1907,3 +1907,77 @@ export type MarketplaceSettingsPage = {
   can: { shops: boolean };
   urls: { shops: string; settings_home: string; shopee: string; tiktok: string };
 };
+
+export type SettingsHubPage = {
+  groups: { heading: string; items: { label: string; description: string; route: string; url: string; icon: string }[] }[];
+};
+
+export type ProfilePage = {
+  user: { id: number; name: string; username: string; email: string; phone: string | null; initials: string; roles: string[]; last_login_human: string | null };
+  urls: { update: string; password: string };
+};
+
+export type ActivityRow = {
+  id: number;
+  date: string;
+  time: string;
+  user: string;
+  username: string | null;
+  module: string;
+  event: string;
+  event_label: string;
+  description: string;
+  url: string | null;
+  ip: string | null;
+  user_agent: string | null;
+  changes: { field: string; old: unknown; new: unknown }[];
+};
+
+export type ActivityLogsPage = {
+  rows: ActivityRow[];
+  pagination: Pagination;
+  users: Option[];
+  modules: Option[];
+  events: Option[];
+  filtered: boolean;
+  query: Query;
+};
+
+export type PerformanceStat = { route: string; uri: string | null; hits: number; slow_hits: number; avg_ms: number; max_ms: number; total_ms: number; avg_db_ms: number; avg_queries: number };
+
+export type SlowRequestRow = {
+  id: number;
+  date: string;
+  time: string;
+  method: string;
+  route: string;
+  url: string;
+  user: string | null;
+  duration_ms: number;
+  query_count: number;
+  db_ms: number;
+  memory_mb: number;
+  status_code: number;
+};
+
+export type PerformancePage = {
+  days: number;
+  periods: number[];
+  sort: string;
+  sorts: Option[];
+  route: string;
+  stats: PerformanceStat[];
+  slow: SlowRequestRow[];
+  slow_pagination: Pagination;
+  summary: { hits: number; slow_hits: number; avg_ms: number; slow_ms: number; enabled: boolean };
+  query: Query;
+};
+
+export type BackupsPage = {
+  rows: { name: string; created_at: string; created_human: string; size: string; download_url: string; destroy_url: string }[];
+  keep_days: number;
+  time: string;
+  offsite: { ok: boolean | null; name: string | null; at: string | null; at_human: string | null; last_ok_at: string | null; error: string | null; keep_days: number } | null;
+  can: { create: boolean; delete: boolean };
+  urls: { store: string };
+};

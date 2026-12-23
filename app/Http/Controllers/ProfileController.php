@@ -2,10 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Profile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
 class ProfileController extends Controller
@@ -17,34 +16,15 @@ class ProfileController extends Controller
 
     public function update(Request $request): RedirectResponse
     {
-        $user = $request->user();
+        [$type, $message] = (new Profile($request))->update();
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user)],
-            'phone' => ['nullable', 'string', 'max:30'],
-        ], [], [
-            'name' => 'nama',
-            'phone' => 'no. telepon',
-        ]);
-
-        $user->update($data);
-
-        return back()->with('success', 'Profil berhasil diperbarui.');
+        return back()->with($type, $message);
     }
 
     public function updatePassword(Request $request): RedirectResponse
     {
-        $data = $request->validateWithBag('password', [
-            'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'confirmed', Password::defaults()],
-        ], [], [
-            'current_password' => 'password saat ini',
-            'password' => 'password baru',
-        ]);
+        [$type, $message] = (new Profile($request))->updatePassword();
 
-        $request->user()->update(['password' => $data['password']]);
-
-        return back()->with('success', 'Password berhasil diubah.');
+        return back()->with($type, $message);
     }
 }

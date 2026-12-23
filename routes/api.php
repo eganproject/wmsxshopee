@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\ActivityLogController as ApiActivityLogController;
+use App\Http\Controllers\Api\Admin\BackupController as ApiBackupController;
+use App\Http\Controllers\Api\Admin\PerformanceController as ApiPerformanceController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\Inventory\DamagedDocumentController as ApiDamagedDocumentController;
 use App\Http\Controllers\Api\Inventory\DamagedStockController as ApiDamagedStockController;
@@ -28,11 +31,13 @@ use App\Http\Controllers\Api\Master\UnitController as MasterUnitController;
 use App\Http\Controllers\Api\Master\WarehouseController as MasterWarehouseController;
 use App\Http\Controllers\Api\Master\ZoneController as MasterZoneController;
 use App\Http\Controllers\Api\MeController;
+use App\Http\Controllers\Api\ProfileController as ApiProfileController;
 use App\Http\Controllers\Api\ReportController as ApiReportController;
 use App\Http\Controllers\Api\Sales\OrderController;
 use App\Http\Controllers\Api\Sales\QcController;
 use App\Http\Controllers\Api\Sales\QcLogController;
 use App\Http\Controllers\Api\Sales\SavedFilterController;
+use App\Http\Controllers\Api\SettingsController as ApiSettingsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -56,6 +61,18 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
 
     // Dashboard terbuka untuk semua user login; tiap panel dicek dashboard.view + hak modulnya di DashboardData.
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('settings', ApiSettingsController::class)->name('settings');
+    Route::get('profile', [ApiProfileController::class, 'show'])->name('profile.show');
+    Route::put('profile', [ApiProfileController::class, 'update'])->name('profile.update');
+    Route::put('profile/password', [ApiProfileController::class, 'updatePassword'])->name('profile.password');
+
+    Route::prefix('admin')->name('admin.')->group(function () {
+        Route::get('activity', ApiActivityLogController::class)->middleware('can:activity.view')->name('activity');
+        Route::get('performance', ApiPerformanceController::class)->middleware('can:performance.view')->name('performance');
+        Route::get('backups', [ApiBackupController::class, 'index'])->middleware('can:backups.view')->name('backups.index');
+        Route::post('backups', [ApiBackupController::class, 'store'])->middleware('can:backups.create')->name('backups.store');
+        Route::delete('backups/{name}', [ApiBackupController::class, 'destroy'])->middleware('can:backups.delete')->name('backups.destroy');
+    });
 
     Route::prefix('sales')->name('sales.')->group(function () {
         Route::get('orders', [OrderController::class, 'index'])->middleware('can:sales.view')->name('orders.index');

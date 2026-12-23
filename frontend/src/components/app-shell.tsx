@@ -22,6 +22,7 @@ import {
 import type { Me, NavEntry } from "@/lib/types";
 import { Icon } from "@/components/icon";
 import { Avatar } from "@/components/avatar";
+import { AppLink } from "@/components/ui/app-link";
 import { logout } from "@/lib/session";
 import { useStored } from "@/lib/use-stored";
 
@@ -74,9 +75,7 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
     };
   });
 
-  const activeGroup = me.navigation.find(
-    (entry): entry is Extract<NavEntry, { type: "group" }> => entry.type === "group" && entry.items.some((item) => isActive(item, pathname)),
-  )?.key;
+  const activeGroup = me.navigation.find((entry): entry is Extract<NavEntry, { type: "group" }> => entry.type === "group" && entry.items.some((item) => isActive(item, pathname)))?.key;
 
   function toggleCollapsed() {
     const next = !collapsed;
@@ -114,9 +113,7 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
       >
         <div className="flex items-center justify-between gap-2 px-1.5 pt-1 pb-2 lg:collapsed:justify-center lg:collapsed:px-0">
           <Link href="/" className="flex min-w-0 items-center gap-2 rounded-lg p-1 hover:bg-slate-100" title={me.app.name}>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-xs font-bold text-white">
-              {me.app.name.slice(0, 1)}
-            </span>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-xs font-bold text-white">{me.app.name.slice(0, 1)}</span>
             <span className="min-w-0 leading-tight lg:collapsed:hidden">
               <span className="block truncate text-sm font-medium text-slate-900">{me.app.name}</span>
               <span className="block truncate text-xs text-slate-500">{me.app.tagline}</span>
@@ -137,12 +134,7 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
 
                 return (
                   <li key={entry.route}>
-                    <Tag
-                      href={href}
-                      aria-current={active ? "page" : undefined}
-                      title={entry.label}
-                      className={clsx(linkClass(active), "lg:collapsed:justify-center lg:collapsed:px-0")}
-                    >
+                    <Tag href={href} aria-current={active ? "page" : undefined} title={entry.label} className={clsx(linkClass(active), "lg:collapsed:justify-center lg:collapsed:px-0")}>
                       <Icon name={entry.icon} className={clsx("size-4 shrink-0", active ? "text-slate-900" : "text-slate-500")} />
                       <span className="truncate lg:collapsed:sr-only">{entry.label}</span>
                     </Tag>
@@ -169,9 +161,7 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
                   >
                     <Icon name={entry.icon} className={clsx("size-4 shrink-0", groupActive ? "text-slate-900" : "text-slate-500")} />
                     <span className="flex-1 truncate lg:collapsed:sr-only">{entry.label}</span>
-                    <ChevronRightIcon
-                      className={clsx("size-3.5 shrink-0 text-slate-400 transition-transform lg:collapsed:hidden", expanded && "rotate-90")}
-                    />
+                    <ChevronRightIcon className={clsx("size-3.5 shrink-0 text-slate-400 transition-transform lg:collapsed:hidden", expanded && "rotate-90")} />
                   </button>
                   {expanded && (
                     <ul className="my-1 ml-[15px] space-y-px border-l border-slate-200 pl-1.5 lg:collapsed:hidden">
@@ -196,17 +186,13 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
           </ul>
         </nav>
 
-        <a
-          href={me.links.profile}
-          className="flex items-center gap-2 rounded-lg p-1.5 hover:bg-slate-100 lg:collapsed:justify-center lg:collapsed:px-0"
-          title={me.user.name}
-        >
+        <AppLink href={me.links.profile} className="flex items-center gap-2 rounded-lg p-1.5 hover:bg-slate-100 lg:collapsed:justify-center lg:collapsed:px-0" title={me.user.name}>
           <Avatar user={me.user} className="size-7 text-xs" />
           <span className="min-w-0 flex-1 leading-tight lg:collapsed:hidden">
             <span className="block truncate text-[13px] font-medium text-slate-900">{me.user.name}</span>
             <span className="block truncate text-xs text-slate-500">{me.user.roles.join(", ") || "Tanpa role"}</span>
           </span>
-        </a>
+        </AppLink>
       </aside>
 
       <div className="transition-[padding] duration-200 lg:pl-60 lg:collapsed:pl-14">
@@ -224,11 +210,7 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
             {collapsed ? <ChevronDoubleRightIcon /> : <ChevronDoubleLeftIcon />}
           </button>
 
-          <div className="min-w-0 flex-1">
-            {breadcrumb && (
-              <nav className="flex items-center gap-1.5 text-sm text-slate-500 [&_svg]:size-3.5 [&_svg]:shrink-0">{breadcrumb}</nav>
-            )}
-          </div>
+          <div className="min-w-0 flex-1">{breadcrumb && <nav className="flex items-center gap-1.5 text-sm text-slate-500 [&_svg]:size-3.5 [&_svg]:shrink-0">{breadcrumb}</nav>}</div>
 
           <a href={me.links.notifications} className="btn-icon" title="Notifikasi" aria-label="Notifikasi">
             <BellIcon />
@@ -239,13 +221,7 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
           </button>
 
           <div className="relative" ref={menuRef}>
-            <button
-              type="button"
-              onClick={() => setMenu((value) => !value)}
-              className="flex items-center gap-1.5 rounded-lg p-1 hover:bg-slate-100"
-              aria-label="Menu akun"
-              aria-expanded={menu}
-            >
+            <button type="button" onClick={() => setMenu((value) => !value)} className="flex items-center gap-1.5 rounded-lg p-1 hover:bg-slate-100" aria-label="Menu akun" aria-expanded={menu}>
               <Avatar user={me.user} className="size-7 text-xs" />
               <ChevronDownIcon className="hidden size-3.5 text-slate-500 sm:block" />
             </button>
@@ -256,17 +232,13 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
                   <p className="truncate text-xs text-slate-500">{me.user.email}</p>
                 </div>
                 <div className="my-1 border-t border-slate-100" />
-                <a href={me.links.profile} className="flex h-7 items-center gap-2 rounded-lg px-2.5 text-sm text-slate-700 hover:bg-slate-100">
+                <AppLink href={me.links.profile} className="flex h-7 items-center gap-2 rounded-lg px-2.5 text-sm text-slate-700 hover:bg-slate-100" onClick={() => setMenu(false)}>
                   <UserCircleIcon className="size-4 text-slate-500" /> Profil Saya
-                </a>
-                <a href={me.links.settings} className="flex h-7 items-center gap-2 rounded-lg px-2.5 text-sm text-slate-700 hover:bg-slate-100">
+                </AppLink>
+                <AppLink href={me.links.settings} className="flex h-7 items-center gap-2 rounded-lg px-2.5 text-sm text-slate-700 hover:bg-slate-100" onClick={() => setMenu(false)}>
                   <Cog6ToothIcon className="size-4 text-slate-500" /> Pengaturan
-                </a>
-                <button
-                  type="button"
-                  onClick={() => logout(me.links.logout)}
-                  className="flex h-7 w-full items-center gap-2 rounded-lg px-2.5 text-sm text-rose-600 hover:bg-rose-50"
-                >
+                </AppLink>
+                <button type="button" onClick={() => logout(me.links.logout)} className="flex h-7 w-full items-center gap-2 rounded-lg px-2.5 text-sm text-rose-600 hover:bg-rose-50">
                   <ArrowRightStartOnRectangleIcon className="size-4" /> Keluar
                 </button>
               </div>

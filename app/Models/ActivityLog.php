@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Frontend;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -129,7 +130,7 @@ class ActivityLog extends Model
             return null;
         }
 
-        return route($route, $this->subject_id);
+        return Frontend::url($route, $this->subject_id);
     }
 
     public function hasDiff(): bool

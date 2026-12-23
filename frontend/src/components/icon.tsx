@@ -46,6 +46,10 @@ import {
   WrenchScrewdriverIcon,
   SparklesIcon,
   PencilSquareIcon,
+  PlusCircleIcon,
+  TrashIcon,
+  ArrowRightEndOnRectangleIcon,
+  ArrowLeftStartOnRectangleIcon,
 } from "@heroicons/react/24/outline";
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
@@ -98,6 +102,10 @@ const icons: Record<string, IconComponent> = {
   "wrench-screwdriver": WrenchScrewdriverIcon,
   sparkles: SparklesIcon,
   "pencil-square": PencilSquareIcon,
+  "plus-circle": PlusCircleIcon,
+  trash: TrashIcon,
+  "arrow-right-end-on-rectangle": ArrowRightEndOnRectangleIcon,
+  "arrow-left-start-on-rectangle": ArrowLeftStartOnRectangleIcon,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {

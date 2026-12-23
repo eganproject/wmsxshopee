@@ -205,7 +205,7 @@
                     <a href="{{ route('profile.edit') }}" class="flex h-7 items-center gap-2 rounded-lg px-2.5 text-sm text-slate-700 hover:bg-slate-100">
                         <x-heroicon-o-user-circle class="size-4 text-slate-500" /> Profil Saya
                     </a>
-                    <a href="{{ route('settings') }}" class="flex h-7 items-center gap-2 rounded-lg px-2.5 text-sm text-slate-700 hover:bg-slate-100">
+                    <a href="{{ \App\Support\Frontend::url('settings') }}" class="flex h-7 items-center gap-2 rounded-lg px-2.5 text-sm text-slate-700 hover:bg-slate-100">
                         <x-heroicon-o-cog-6-tooth class="size-4 text-slate-500" /> Pengaturan
                     </a>
                     <form method="POST" action="{{ route('logout') }}">

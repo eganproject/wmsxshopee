@@ -13,7 +13,7 @@
                 <h2 class="mb-2 text-xs font-medium tracking-wide text-slate-500 uppercase">{{ $group['heading'] }}</h2>
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     @foreach ($group['items'] as $item)
-                        <a href="{{ route($item['route']) }}" class="card group flex items-start gap-3 p-4 transition hover:bg-slate-50/60 hover:ring-1 hover:ring-slate-300" data-testid="settings-card">
+                        <a href="{{ \App\Support\Frontend::url($item['route']) }}" class="card group flex items-start gap-3 p-4 transition hover:bg-slate-50/60 hover:ring-1 hover:ring-slate-300" data-testid="settings-card">
                             <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 group-hover:bg-white group-hover:text-slate-900">
                                 <x-dynamic-component :component="$item['icon']" class="size-5" />
                             </span>
