@@ -7,6 +7,8 @@ use App\Models\MarketplaceSyncLog;
 use App\Models\MarketplaceWebhookEvent;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\ShopeeProductCopy;
+use App\Models\ShopeeSetting;
 use App\Models\ShopeeShop;
 use App\Models\TiktokShop;
 use App\Models\Unit;
@@ -64,6 +66,8 @@ class ApiMarketplaceTest extends TestCase
         config(['frontend.enabled' => true, 'frontend.pages' => [
             'marketplace.shops' => '/marketplace/toko', 'marketplace.products' => '/marketplace/status-produk', 'marketplace.sync-logs' => '/marketplace/riwayat-sinkron',
             'shopee.mappings.index' => '/marketplace/pemetaan/shopee/{shop}', 'tiktok.mappings.index' => '/marketplace/pemetaan/tiktok/{shop}',
+            'marketplace.channel-products' => '/marketplace/produk-channel', 'marketplace.copy-products.index' => '/marketplace/salin-produk',
+            'marketplace.copy-products.show' => '/marketplace/salin-produk/{copy}', 'marketplace.settings' => '/pengaturan/marketplace',
         ]]);
     }
 
@@ -293,6 +297,11 @@ class ApiMarketplaceTest extends TestCase
         $this->getJson("/api/marketplace/shops/tiktok/{$this->tiktok->id}/mappings")->assertForbidden();
         $this->postJson("/api/marketplace/shops/shopee/{$this->shopee->id}/mappings/auto-match")->assertForbidden();
         $this->getJson('/api/marketplace/mapping-targets?q=KAOS')->assertForbidden();
+        $this->getJson('/api/marketplace/channel-products')->assertOk()->assertJsonPath('can.map', false)->assertJsonPath('platforms.0.value', 'shopee')->assertJsonCount(1, 'platforms');
+        $this->postJson('/api/marketplace/channel-products/auto-match')->assertForbidden();
+        $this->getJson('/api/marketplace/copy-products')->assertForbidden();
+        $this->getJson('/api/marketplace/settings')->assertForbidden();
+        $this->putJson('/api/marketplace/settings/shopee', ['environment' => 'test'])->assertForbidden();
         $this->postJson('/api/marketplace/sync-logs/retry-stock')->assertForbidden();
         $this->postJson('/api/marketplace/sync-logs/retry-push')->assertForbidden();
         $this->deleteJson('/api/marketplace/sync-logs/failed-jobs')->assertForbidden();
@@ -301,5 +310,164 @@ class ApiMarketplaceTest extends TestCase
         $this->getJson('/api/marketplace/shops')->assertForbidden();
         $this->getJson('/api/marketplace/products')->assertForbidden();
         $this->getJson('/api/marketplace/sync-logs')->assertForbidden();
+        $this->getJson('/api/marketplace/channel-products')->assertForbidden();
+
+        // Pengaturan: shopee.settings saja cukup untuk membuka halaman (gate marketplace.settings), tab TikTok tidak ikut.
+        $settings = User::factory()->create(['is_active' => true]);
+        $settings->givePermissionTo('shopee.settings');
+        $this->actingAs($settings);
+        $res = $this->getJson('/api/marketplace/settings')->assertOk()->json();
+        $this->assertSame(['shopee'], collect($res['tabs'])->pluck('value')->all());
+        $this->assertNull($res['tiktok']);
+        $this->putJson('/api/marketplace/settings/tiktok', ['app_key' => 'x'])->assertForbidden();
+    }
+
+    public function test_channel_products_groups_variants_per_listing_with_mapping_links(): void
+    {
+        $this->enableNext();
+        $res = $this->getJson('/api/marketplace/channel-products')->assertOk()->json();
+
+        $this->assertSame(2, $res['summary']['listings']);
+        $this->assertSame(3, $res['summary']['skus']);
+        $this->assertSame(1, $res['summary']['unmapped']);
+        $this->assertSame(1, $res['summary']['failed']);
+        $this->assertSame(['shopee', 'tiktok'], collect($res['platforms'])->pluck('value')->all());
+        $this->assertSame(['shopee-'.$this->shopee->id, 'tiktok-'.$this->tiktok->id], collect($res['shops'])->pluck('value')->all());
+        $this->assertTrue($res['can']['map']);
+        $this->assertSame('/api/marketplace/channel-products/auto-match', $res['urls']['auto_match']);
+        $this->assertSame(2, $res['pagination']['total']);
+
+        $kaos = collect($res['rows'])->firstWhere('platform', 'shopee');
+        $this->assertSame('shopee-'.$this->shopee->id.'-1', $kaos['key']);
+        $this->assertSame(2, $kaos['skus']);
+        $this->assertSame(1, $kaos['unmapped']);
+        $this->assertSame(1, $kaos['failed']);
+        $this->assertSame('Toko Uji', $kaos['shop']['name']);
+        $this->assertTrue($kaos['shop']['test']);
+        $this->assertSame('/app/marketplace/pemetaan/shopee/'.$this->shopee->id, $kaos['shop']['mappings_url']);
+        $this->assertCount(2, $kaos['variants']);
+        $mapped = collect($kaos['variants'])->firstWhere('sku', 'KAOS-M');
+        $this->assertSame('variant:'.$this->kaosM->id, $mapped['target']['value']);
+        $this->assertSame('Ditolak Shopee', $mapped['stock_error']['title']);
+        $this->assertSame("/api/marketplace/shops/shopee/{$this->shopee->id}/mappings/{$mapped['id']}", $mapped['update_url']);
+        $this->assertNull(collect($kaos['variants'])->firstWhere('sku', 'XX-BELUM')['target']);
+
+        $this->assertCount(1, $this->getJson('/api/marketplace/channel-products?platform=tiktok')->assertOk()->json('rows'));
+        $this->assertCount(1, $this->getJson('/api/marketplace/channel-products?status=unmapped')->assertOk()->json('rows'));
+        $this->assertCount(1, $this->getJson('/api/marketplace/channel-products?status=mapped')->assertOk()->json('rows'));
+        $this->assertCount(0, $this->getJson('/api/marketplace/channel-products?status=removed')->assertOk()->json('rows'));
+        $this->assertCount(1, $this->getJson('/api/marketplace/channel-products?search=XX-BELUM')->assertOk()->json('rows'));
+        $this->assertTrue($this->getJson('/api/marketplace/channel-products?search=XX-BELUM')->json('filtered'));
+
+        // Cocokkan Otomatis: XX-BELUM tidak cocok dengan SKU mana pun.
+        $this->postJson('/api/marketplace/channel-products/auto-match')->assertOk()->assertJsonPath('type', 'success');
+        $this->assertNull($this->shopee->mappings()->where('shopee_sku', 'XX-BELUM')->value('product_variant_id'));
+    }
+
+    public function test_copy_products_lists_source_items_creates_batch_and_shows_result(): void
+    {
+        Queue::fake();
+        $this->enableNext();
+        ShopeeSetting::create(['environment' => 'test', 'test_partner_id' => 1, 'test_partner_key' => 'k']);
+        $target = ShopeeShop::create([
+            'environment' => 'test', 'shop_id' => 777, 'shop_name' => 'Toko Tujuan', 'warehouse_id' => $this->warehouse->id, 'status' => 'connected', 'is_active' => true,
+            'access_token' => 'akses', 'refresh_token' => 'refresh', 'access_token_expires_at' => now()->addHours(3),
+        ]);
+        $target->mappings()->create(['item_id' => 900, 'model_id' => 0, 'shopee_sku' => 'kaos-m', 'item_name' => 'Kaos (sudah ada)']);
+        $this->shopee->mappings()->create(['item_id' => 2, 'model_id' => 0, 'shopee_sku' => 'TOPI', 'item_name' => 'Topi', 'channel_price' => 30000, 'channel_stock' => 5, 'channel_status' => 'UNLIST']);
+
+        $empty = $this->getJson('/api/marketplace/copy-products')->assertOk()->json();
+        $this->assertNull($empty['source']);
+        $this->assertSame([], $empty['rows']);
+        $this->assertNull($empty['pagination']);
+        $this->assertCount(2, $empty['shops']);
+
+        $res = $this->getJson("/api/marketplace/copy-products?source={$this->shopee->id}&target={$target->id}")->assertOk()->json();
+        $this->assertSame('Toko Uji', $res['source']['name']);
+        $this->assertTrue($res['target']['connected']);
+        $this->assertTrue($res['ready']);
+        $this->assertSame([(string) $target->id], collect($res['targets'])->pluck('value')->all());
+        $this->assertSame([1, 2], collect($res['rows'])->pluck('item_id')->all());
+        $kaos = $res['rows'][0];
+        $this->assertSame(1, $kaos['existing']); // KAOS-M sudah ada di toko tujuan (tanpa beda huruf besar/kecil)
+        $this->assertTrue($kaos['has_variants']);
+        $this->assertSame(2, $kaos['sku_count']);
+        $this->assertSame(0, $res['rows'][1]['existing']);
+        $this->assertFalse($res['rows'][1]['live']);
+        $this->assertSame(2, $res['pagination']['total']);
+        $this->assertCount(1, $this->getJson("/api/marketplace/copy-products?source={$this->shopee->id}&listing=hidden")->json('rows'));
+
+        $this->postJson('/api/marketplace/copy-products', ['source' => $this->shopee->id, 'target' => $target->id, 'items' => [], 'item_status' => 'source', 'stock_mode' => 'zero'])
+            ->assertUnprocessable()->assertJsonValidationErrors('items');
+
+        $store = $this->postJson('/api/marketplace/copy-products', ['source' => $this->shopee->id, 'target' => $target->id, 'items' => [1, 2], 'item_status' => 'UNLIST', 'stock_mode' => 'zero'])
+            ->assertOk()->assertJsonPath('type', 'success')->json();
+        $copy = ShopeeProductCopy::latest('id')->first();
+        $this->assertSame('/app/marketplace/salin-produk/'.$copy->id, $store['redirect']);
+        $this->assertSame(2, $copy->total);
+        $this->assertSame('UNLIST', $copy->item_status);
+
+        $show = $this->getJson("/api/marketplace/copy-products/{$copy->id}")->assertOk()->json();
+        $this->assertSame('Toko Uji', $show['source']['name']);
+        $this->assertSame('Toko Tujuan', $show['target']['name']);
+        $this->assertFalse($show['done']);
+        $this->assertSame(2, $show['pending']);
+        $this->assertCount(2, $show['items']);
+        $this->assertSame('Topi', $show['items'][1]['name']);
+        $this->assertFalse($show['can_retry']);
+        $this->assertSame("/app/marketplace/salin-produk?source={$this->shopee->id}&target={$target->id}", $show['urls']['index']);
+        $this->assertSame("/app/marketplace/produk-channel?platform=shopee&shop=shopee-{$target->id}", $show['urls']['channel_products']);
+
+        // Riwayat memuat batch ini; salin ulang hanya untuk batch selesai dengan produk gagal.
+        $this->assertSame($copy->id, $this->getJson('/api/marketplace/copy-products')->json('history.0.id'));
+        $this->postJson("/api/marketplace/copy-products/{$copy->id}/retry")->assertOk()->assertJsonPath('type', 'warning');
+        $copy->update(['status' => 'done', 'failed' => 1, 'succeeded' => 1]);
+        $copy->items()->where('item_id', 2)->update(['status' => 'failed', 'message' => 'Kategori tidak cocok']);
+        $this->assertTrue($this->getJson("/api/marketplace/copy-products/{$copy->id}")->json('can_retry'));
+        $retry = $this->postJson("/api/marketplace/copy-products/{$copy->id}/retry")->assertOk()->assertJsonPath('type', 'success')->json('redirect');
+        $this->assertSame('/app/marketplace/salin-produk/'.ShopeeProductCopy::latest('id')->first()->id, $retry);
+        $this->assertSame(1, ShopeeProductCopy::latest('id')->first()->total);
+    }
+
+    public function test_settings_page_and_updates_keep_secrets_hidden(): void
+    {
+        $this->enableNext();
+        ShopeeSetting::create(['environment' => 'test', 'test_partner_id' => 1000001, 'test_partner_key' => 'rahasia', 'test_push_key' => 'push']);
+
+        $res = $this->getJson('/api/marketplace/settings')->assertOk()->json();
+        $this->assertSame(['shopee', 'tiktok'], collect($res['tabs'])->pluck('value')->all());
+        $this->assertSame('shopee', $res['tab']);
+        $this->assertTrue($res['tabs'][0]['configured']);
+        $this->assertFalse($res['tabs'][1]['configured']);
+        $this->assertSame(1, $res['tabs'][0]['shops']);
+        $this->assertSame('test', $res['shopee']['environment']);
+        $this->assertSame(1000001, $res['shopee']['credentials'][0]['partner_id']);
+        $this->assertTrue($res['shopee']['credentials'][0]['has_partner_key']);
+        $this->assertTrue($res['shopee']['credentials'][0]['has_push_key']);
+        $this->assertFalse($res['shopee']['credentials'][1]['configured']);
+        $this->assertStringNotContainsString('rahasia', json_encode($res));
+        $this->assertStringContainsString('/shopee/webhook', $res['shopee']['webhook_url']);
+        $this->assertFalse($res['tiktok']['has_app_secret']);
+        $this->assertSame('/app/marketplace/toko?platform=shopee', $res['urls']['shops']);
+        $this->assertSame('tiktok', $this->getJson('/api/marketplace/settings?tab=tiktok')->json('tab'));
+
+        // Live dipilih tanpa kredensial live → 422 pada live_partner_id.
+        $this->putJson('/api/marketplace/settings/shopee', ['environment' => 'live'])->assertUnprocessable()->assertJsonValidationErrors('live_partner_id');
+        // Kosong = tetap pakai key tersimpan; redirect_base_url tersimpan.
+        $this->putJson('/api/marketplace/settings/shopee', ['environment' => 'test', 'test_partner_id' => 1000001, 'redirect_base_url' => 'https://optima.contoh.id'])->assertOk()->assertJsonPath('type', 'success');
+        $setting = ShopeeSetting::current();
+        $this->assertSame('rahasia', $setting->test_partner_key);
+        $this->assertSame('https://optima.contoh.id', $setting->redirect_base_url);
+        // Hapus push key lewat centang clear_*.
+        $this->putJson('/api/marketplace/settings/shopee', ['environment' => 'test', 'test_partner_id' => 1000001, 'clear_test_push_key' => true])->assertOk();
+        $this->assertNull(ShopeeSetting::current()->test_push_key);
+
+        $this->putJson('/api/marketplace/settings/tiktok', ['app_key' => 'abc'])->assertUnprocessable()->assertJsonValidationErrors('app_secret');
+        $this->putJson('/api/marketplace/settings/tiktok', ['app_key' => 'abc', 'app_secret' => 'rahasia-tiktok', 'service_id' => '731'])->assertOk()->assertJsonPath('type', 'success');
+        $tiktok = $this->getJson('/api/marketplace/settings?tab=tiktok')->json('tiktok');
+        $this->assertSame('abc', $tiktok['app_key']);
+        $this->assertTrue($tiktok['has_app_secret']);
+        $this->assertTrue($tiktok['configured']);
+        $this->assertStringNotContainsString('rahasia-tiktok', json_encode($tiktok));
     }
 }

@@ -9,6 +9,7 @@ use App\Rules\AccessibleRecord;
 use App\Services\Tiktok\TiktokAuth;
 use App\Services\Tiktok\TiktokClient;
 use App\Services\Tiktok\TiktokException;
+use App\Support\Frontend;
 use App\Support\Marketplace\ShopActions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ class TiktokShopController extends Controller
         $client = TiktokClient::make();
 
         if (! $client->isConfigured()) {
-            return redirect()->route('marketplace.settings', ['tab' => 'tiktok'])->with('error', 'Isi App Key & App Secret TikTok dulu sebelum menghubungkan toko.');
+            return redirect(Frontend::url('marketplace.settings', ['tab' => 'tiktok']))->with('error', 'Isi App Key & App Secret TikTok dulu sebelum menghubungkan toko.');
         }
 
         $state = Str::random(32);

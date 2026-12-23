@@ -22,6 +22,7 @@ import { clientApi, ClientApiError } from "@/lib/client-api";
 import { useMe } from "@/lib/me-context";
 import { withQuery } from "@/lib/query";
 import { num } from "@/lib/format";
+import { AppLink } from "@/components/ui/app-link";
 import { Hint } from "@/components/ui/hint";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/ui/confirm-dialog";
@@ -251,9 +252,9 @@ function ConnectCard({ data }: { data: MarketplaceShopsPage }) {
               {platform === "shopee" ? `Partner ID & Partner Key Shopee untuk mode ${connect.shopee_environment} belum diisi.` : "App Key & App Secret TikTok belum diisi."}
             </p>
             {connect.settings_url && (
-              <a href={`${connect.settings_url}?tab=${platform}`} className="btn-primary">
+              <AppLink href={`${connect.settings_url}?tab=${platform}`} className="btn-primary">
                 <KeyIcon className="size-5" /> Isi Kredensial
-              </a>
+              </AppLink>
             )}
           </div>
         )}

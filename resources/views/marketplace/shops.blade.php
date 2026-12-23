@@ -22,7 +22,7 @@
             <a href="{{ route('marketplace.products', array_filter(['platform' => $platform])) }}" class="btn-secondary"><x-heroicon-o-check-badge class="size-5" /> Status Produk</a>
         @endcan
         @can('marketplace.settings')
-            <a href="{{ route('marketplace.settings', array_filter(['tab' => $platform])) }}" class="btn-secondary"><x-heroicon-o-key class="size-5" /> Pengaturan</a>
+            <a href="{{ \App\Support\Frontend::url('marketplace.settings', array_filter(['tab' => $platform])) }}" class="btn-secondary"><x-heroicon-o-key class="size-5" /> Pengaturan</a>
         @endcan
     </x-page-header>
 
@@ -74,7 +74,7 @@
                         <span x-show="platform === 'tiktok'">App Key & App Secret TikTok belum diisi.</span>
                     </p>
                     @can('marketplace.settings')
-                        <a :href="@js(route('marketplace.settings')) + '?tab=' + platform" class="btn-primary"><x-heroicon-o-key class="size-5" /> Isi Kredensial</a>
+                        <a :href="@js(\App\Support\Frontend::url('marketplace.settings')) + '?tab=' + platform" class="btn-primary"><x-heroicon-o-key class="size-5" /> Isi Kredensial</a>
                     @endcan
                 </div>
             </div>

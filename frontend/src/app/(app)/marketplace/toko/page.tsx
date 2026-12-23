@@ -22,9 +22,9 @@ export default async function Page({ searchParams }: PageProps<"/marketplace/tok
           <CheckBadgeIcon className="size-5" /> Status Produk
         </AppLink>
         {data.can.settings && (
-          <a href={data.urls.settings} className="btn-secondary">
+          <AppLink href={data.urls.settings} className="btn-secondary">
             <KeyIcon className="size-5" /> Pengaturan
-          </a>
+          </AppLink>
         )}
       </MarketplacePageHead>
       <ShopsView key={JSON.stringify([data.query, data.rows.map((r) => [r.key, r.warehouse_id, r.stock_push, r.process_orders])])} data={data} />

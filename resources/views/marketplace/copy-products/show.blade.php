@@ -85,6 +85,6 @@
     </div>
 
     @if ($copy->isDone() && $copy->succeeded)
-        <p class="mt-4 text-sm text-slate-500">Produk baru sudah masuk daftar <a href="{{ route('marketplace.channel-products', ['platform' => 'shopee', 'shop' => 'shopee-'.$copy->target_shop_id]) }}" class="font-medium text-slate-900 underline underline-offset-2">Produk Channel</a> toko tujuan; SKU yang sama dengan SKU Optima sudah terpetakan otomatis. Periksa harga, deskripsi dan jasa kirim di Seller Centre bila perlu.</p>
+        <p class="mt-4 text-sm text-slate-500">Produk baru sudah masuk daftar <a href="{{ \App\Support\Frontend::url('marketplace.channel-products', ['platform' => 'shopee', 'shop' => 'shopee-'.$copy->target_shop_id]) }}" class="font-medium text-slate-900 underline underline-offset-2">Produk Channel</a> toko tujuan; SKU yang sama dengan SKU Optima sudah terpetakan otomatis. Periksa harga, deskripsi dan jasa kirim di Seller Centre bila perlu.</p>
     @endif
 </x-layouts.app>

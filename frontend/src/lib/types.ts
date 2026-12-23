@@ -1747,3 +1747,163 @@ export type SkuMappingsPage = {
   filtered: boolean;
   query: Query;
 };
+
+export type ChannelVariant = {
+  id: number;
+  name: string;
+  variant_id: string | null;
+  sku: string | null;
+  removed_since: string | null;
+  bundle_like: boolean;
+  price: number | null;
+  channel_stock: number | null;
+  stock_error: { title: string; detail: string; fix: string } | null;
+  target: { value: string; text: string } | null;
+  auto: boolean;
+  optima_stock: number | null;
+  update_url: string;
+};
+
+export type ChannelListing = {
+  key: string;
+  platform: MarketplacePlatform;
+  listing_id: string;
+  name: string;
+  image_url: string | null;
+  storefront_url: string | null;
+  channel_status: string | null;
+  live: boolean;
+  skus: number;
+  unmapped: number;
+  failed: number;
+  shop: { name: string; test: boolean; mappings_url: string } | null;
+  can_map: boolean;
+  variants: ChannelVariant[];
+};
+
+export type ChannelProductsPage = {
+  platforms: Option[];
+  platform: MarketplacePlatform | null;
+  shops: Option[];
+  shop: string | null;
+  statuses: Option[];
+  listing_statuses: Option[];
+  summary: { listings: number; skus: number; unmapped: number; failed: number; removed: number };
+  rows: ChannelListing[];
+  can: { map: boolean };
+  sync_products: SyncProductsButton;
+  urls: { auto_match: string; lookup: string };
+  pagination: Pagination;
+  filtered: boolean;
+  query: Query;
+};
+
+export type CopyListingRow = {
+  item_id: number;
+  name: string;
+  image_url: string | null;
+  storefront_url: string;
+  existing: number;
+  sku_count: number;
+  has_variants: boolean;
+  variant_names: string[];
+  first_sku: string | null;
+  min_price: number | null;
+  max_price: number | null;
+  total_stock: number | null;
+  channel_status: string | null;
+  live: boolean;
+};
+
+export type CopyBatchRow = {
+  id: number;
+  created_at: string;
+  from: string;
+  to: string;
+  total: number;
+  succeeded: number;
+  failed: number;
+  done: boolean;
+  status_label: string;
+  user: string;
+  url: string;
+};
+
+export type CopyProductsPage = {
+  shops: Option[];
+  targets: Option[];
+  source: { id: number; name: string; region: string | null } | null;
+  target: { id: number; name: string; region: string | null; connected: boolean; status_label: string } | null;
+  region_mismatch: boolean;
+  ready: boolean;
+  item_statuses: Option[];
+  stock_modes: Option[];
+  rows: CopyListingRow[];
+  pagination: Pagination | null;
+  history: CopyBatchRow[];
+  can: { connect: boolean };
+  sync_products: SyncProductsButton;
+  urls: { shops: string; store: string };
+  filtered: boolean;
+  query: Query;
+};
+
+export type CopyBatchItem = {
+  id: number;
+  item_id: number;
+  name: string;
+  sku: string | null;
+  source_url: string;
+  status: "pending" | "running" | "success" | "failed" | string;
+  status_label: string;
+  target_item_id: number | null;
+  target_url: string | null;
+  models_count: number | null;
+  message: string | null;
+};
+
+export type CopyBatchPage = {
+  id: number;
+  source: { id: number; name: string };
+  target: { id: number; name: string };
+  created_at: string;
+  user: string | null;
+  item_status_label: string;
+  stock_mode_label: string;
+  done: boolean;
+  status_label: string;
+  total: number;
+  succeeded: number;
+  failed: number;
+  pending: number;
+  items: CopyBatchItem[];
+  can_retry: boolean;
+  urls: { index: string; retry: string; channel_products: string };
+};
+
+export type MarketplaceSettingsPage = {
+  tabs: { value: MarketplacePlatform; label: string; configured: boolean; shops: number }[];
+  tab: MarketplacePlatform | null;
+  default_base_url: string;
+  shopee: {
+    environment: "test" | "live";
+    environments: { value: "test" | "live"; label: string; hint: string; host: string | null }[];
+    credentials: { env: "test" | "live"; title: string; configured: boolean; partner_id: number | null; has_partner_key: boolean; has_push_key: boolean }[];
+    redirect_base_url: string | null;
+    callback_url: string;
+    webhook_url: string;
+    last_push: { human: string; at: string; result: string | null; ok: boolean } | null;
+  } | null;
+  tiktok: {
+    configured: boolean;
+    app_key: string | null;
+    has_app_secret: boolean;
+    service_id: string | null;
+    redirect_base_url: string | null;
+    callback_url: string;
+    webhook_url: string;
+    api_host: string;
+  } | null;
+  can: { shops: boolean };
+  urls: { shops: string; settings_home: string; shopee: string; tiktok: string };
+};
