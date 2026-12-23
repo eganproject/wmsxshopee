@@ -114,7 +114,7 @@ class ShopActions
      */
     public static function orderProcessing(Request $request, string $platform, ShopeeShop|TiktokShop $shop): array
     {
-        abort_unless($request->user()->isSuperAdmin(), 403, 'Hanya Super Admin yang boleh mengatur toko yang pesanannya diproses di sistem lain.');
+        self::guardOrderProcessing($request);
         $processing = app(MarketplaceOrderProcessing::class);
         $label = ($platform === 'shopee' ? 'Shopee' : 'TikTok').' · '.$shop->displayName();
 
@@ -134,6 +134,12 @@ class ShopActions
         AlertService::forget($request->user());
 
         return ['success', "Pesanan {$label} ditandai diproses di sistem lain. Pesanan & retur toko ini tidak ditarik lagi dan kirim stok dimatikan".($deleted ? "; {$deleted} pesanan yang belum dikirim dihapus dari Optima." : '.')];
+    }
+
+    /** Dipanggil controller SEBELUM memuat toko lintas gudang, agar user biasa tidak bisa meraba id toko (403 dulu, baru 404). */
+    public static function guardOrderProcessing(Request $request): void
+    {
+        abort_unless($request->user()->isSuperAdmin(), 403, 'Hanya Super Admin yang boleh mengatur toko yang pesanannya diproses di sistem lain.');
     }
 
     /**

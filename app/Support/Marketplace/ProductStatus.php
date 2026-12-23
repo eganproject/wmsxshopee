@@ -82,18 +82,24 @@ class ProductStatus
         return $shopee->concat($tiktok)->values();
     }
 
-    public function query(?string $status = null, bool $useRequestStatus = true): Builder
+    /**
+     * Query SKU aktif sesuai tipe, cakupan toko dan status. Kartu ringkasan memakai
+     * status sendiri tanpa kata kunci pencarian ($withSearch = false) agar angkanya
+     * tetap total seluruh cakupan, seperti halaman Blade semula.
+     */
+    public function query(?string $status = null, bool $useRequestStatus = true, bool $withSearch = true): Builder
     {
         $request = $this->request;
         $status = $useRequestStatus ? $request->input('status') : $status;
+        $search = $withSearch && $request->filled('search');
         $like = '%'.str_replace(['%', '_'], ['\%', '\_'], trim($request->string('search')->toString())).'%';
 
         $query = $this->type === 'bundle'
             ? Bundle::query()->where('is_active', true)
-                ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('sku', 'like', $like)->orWhere('name', 'like', $like)))
+                ->when($search, fn ($q) => $q->where(fn ($q) => $q->where('sku', 'like', $like)->orWhere('name', 'like', $like)))
             : ProductVariant::query()->with('product:id,name')->where('is_active', true)
                 ->whereHas('product', fn ($q) => $q->where('is_active', true))
-                ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('sku', 'like', $like)->orWhere('name', 'like', $like)
+                ->when($search, fn ($q) => $q->where(fn ($q) => $q->where('sku', 'like', $like)->orWhere('name', 'like', $like)
                     ->orWhereHas('product', fn ($q) => $q->where('name', 'like', $like))));
 
         $scope = $this->scope;
@@ -165,7 +171,7 @@ class ProductStatus
     /** @return array{total: int, linked: int, unlinked: int, error: int} */
     public function summary(): array
     {
-        $count = fn (?string $status) => $this->query($status, false)->count();
+        $count = fn (?string $status) => $this->query($status, useRequestStatus: false, withSearch: false)->count();
 
         return ['total' => $count(null), 'linked' => $count('linked'), 'unlinked' => $count('unlinked'), 'error' => $count('error')];
     }

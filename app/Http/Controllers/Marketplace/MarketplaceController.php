@@ -66,6 +66,7 @@ class MarketplaceController extends Controller
     /** Saklar "Proses pesanan di Optima" (hanya Super Admin). */
     public function orderProcessing(Request $request, string $platform, int $shop): RedirectResponse
     {
+        ShopActions::guardOrderProcessing($request);
         [$type, $message] = ShopActions::orderProcessing($request, $platform, ShopActions::find($platform, $shop, withoutScope: true));
 
         return $type ? back()->with($type, $message) : back();

@@ -53,6 +53,7 @@ class ShopController extends Controller
 
     public function orderProcessing(Request $request, string $platform, int $shop): JsonResponse
     {
+        ShopActions::guardOrderProcessing($request);
         [$type, $message] = ShopActions::orderProcessing($request, $platform, ShopActions::find($platform, $shop, withoutScope: true));
 
         return $this->result($message ?? 'Tidak ada perubahan.', $type ?? 'info');

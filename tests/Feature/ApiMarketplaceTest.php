@@ -155,6 +155,10 @@ class ApiMarketplaceTest extends TestCase
         $this->assertSame('Gagal kirim stok', $kaosM['cells']['shopee-'.$this->shopee->id]['error']);
 
         $this->assertSame(['KAOS-M'], collect($this->getJson('/api/marketplace/products?status=error')->json('rows'))->pluck('sku')->all());
+        // Pencarian hanya menyaring baris; kartu ringkasan tetap total seluruh cakupan.
+        $search = $this->getJson('/api/marketplace/products?search=KAOS-L')->assertOk()->json();
+        $this->assertSame(['KAOS-L'], collect($search['rows'])->pluck('sku')->all());
+        $this->assertSame(['total' => 2, 'linked' => 2, 'unlinked' => 0, 'error' => 1], $search['summary']);
         // Cakupan satu toko: KAOS-L belum terhubung di Shopee.
         $res = $this->getJson('/api/marketplace/products?shop=shopee-'.$this->shopee->id.'&status=unlinked')->assertOk()->json();
         $this->assertSame(['KAOS-L'], collect($res['rows'])->pluck('sku')->all());
@@ -230,6 +234,8 @@ class ApiMarketplaceTest extends TestCase
         $this->putJson("/api/marketplace/shops/shopee/{$this->shopee->id}", ['warehouse_id' => $this->warehouse->id])->assertForbidden();
         $this->postJson("/api/marketplace/shops/shopee/{$this->shopee->id}/sync")->assertForbidden();
         $this->putJson("/api/marketplace/shops/shopee/{$this->shopee->id}/order-processing", ['process_orders' => false])->assertForbidden();
+        // Bukan Super Admin: 403 juga untuk id yang tidak ada (tidak membocorkan toko di luar cakupan).
+        $this->putJson('/api/marketplace/shops/shopee/999999/order-processing', ['process_orders' => false])->assertForbidden();
         $this->postJson('/api/marketplace/sync-products')->assertForbidden();
         $this->postJson('/api/marketplace/sync-logs/retry-stock')->assertForbidden();
         $this->postJson('/api/marketplace/sync-logs/retry-push')->assertForbidden();
