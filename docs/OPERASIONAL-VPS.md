@@ -131,6 +131,17 @@ Node tidak terpengaruh. Urutan pemasangan (live dulu di sandbox `test.optisync.t
 5. **Nyalakan**: di `.env` Laravel `NEXT_FRONTEND=true`, `php artisan config:cache`. Menu Dashboard
    dan tautan "Coba tampilan dashboard baru" kini mengarah ke `/app`. Untuk kembali ke Blade cukup
    `NEXT_FRONTEND=false` + `config:cache`; proses Node boleh dibiarkan.
+6. **APP_URL harus sama dengan domain yang dibuka pengguna** (`https://optisync.tech`, sandbox
+   `https://test.optisync.tech`). `/api/*` hanya menerima cookie sesi dari domain itu (Sanctum); bila
+   pengguna juga membuka lewat `www.optisync.tech`, tambahkan `SANCTUM_STATEFUL_DOMAINS=optisync.tech,www.optisync.tech`
+   di `.env` (atau alihkan `www` ke domain utama di nginx), lalu `config:cache`. Gejalanya bila salah:
+   halaman `/app` terbuka tapi setiap tombol/aksi menjawab "Sesi berakhir" dan kembali ke login.
+
+Urutan deploy rutin setelah fase ini: `git pull` → `composer install` → `php artisan migrate --force` →
+`npm run build` (aset Blade) → `cd frontend && npm ci && npm run build && cd ..` →
+`chown -R www-data:www-data frontend/.next` → `php artisan config:cache && php artisan route:cache && php artisan view:cache`
+→ `supervisorctl restart optisync-web` → `php artisan queue:restart`. Saat `next build` berjalan, folder
+`frontend/.next` ditulis ulang, jadi `/app` bisa error beberapa detik sampai proses Node di-restart.
 
 Bila `/app` menjawab 502: proses Node mati (`supervisorctl status optisync-web`, log di
 `/var/log/supervisor/optisync-web-error.log`). Halaman Blade tetap jalan. Catatan performa halaman

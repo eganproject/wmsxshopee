@@ -162,7 +162,7 @@ class SalesReturnTest extends TestCase
         $this->put(route('sales.returns.update', $return), $this->orderPayload([
             ['sales_order_item_id' => $this->line($this->variant), 'qty_good' => 3, 'reason' => 'changed_mind'],
         ]))->assertSessionHasNoErrors();
-        $this->assertSame(3, $return->items()->sum('qty_good'));
+        $this->assertSame(3, (int) $return->items()->sum('qty_good'));
     }
 
     public function test_receiving_a_draft_rechecks_returns_received_meanwhile(): void

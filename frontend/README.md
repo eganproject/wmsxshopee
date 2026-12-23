@@ -20,8 +20,9 @@ jadi tidak ada token yang disimpan di browser.
   hapus, serahkan ke pembeli, kirim tanpa serah terima, tandai sudah dicek, petakan SKU) memanggil
   `/api/sales/orders/{id}/...`; halaman Picking, QC, Atur Pengiriman, Edit masih Blade. Tautan ke detail di API
   (`Frontend::url('sales.orders.show')`) mengarah ke sini saat `NEXT_FRONTEND=true`.
-- `src/lib/api.ts` – pemanggil API di sisi server: meneruskan cookie sesi, alamat Laravel diambil dari
-  host request (`API_URL` hanya untuk pengembangan lokal).
+- `src/lib/api.ts` – pemanggil API di sisi server: meneruskan cookie sesi ke Laravel di alamat env
+  `API_URL` (wajib; alamat publik instance, mis. `https://optisync.tech`). Sengaja tidak diambil dari header
+  Host request supaya pengirim request tidak bisa mengarahkan server ke alamat lain.
 - `src/app/globals.css` – token warna & kelas komponen disalin dari `resources/css/app.css` supaya
   tampilan dan mode gelap sama persis dengan Blade (kunci `localStorage` `theme` & `sidebar` juga sama).
 - `src/components/icon.tsx` – peta nama ikon Laravel (`heroicon-o-...`) ke `@heroicons/react`.
@@ -34,7 +35,7 @@ Halaman mana yang sudah pindah diatur di Laravel (`config/frontend.php`, `pages`
 ```bash
 cd frontend
 npm install
-cp .env.example .env.local      # isi API_URL=http://wmsxshopee.test
+echo API_URL=http://wmsxshopee.test > .env.local
 npm run dev                     # http://localhost:3000/app
 ```
 
