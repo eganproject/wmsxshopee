@@ -35,7 +35,7 @@ class ZoneController extends MasterController
                 'racks_count' => $z->racks_count,
                 'sort_order' => $z->sort_order,
                 'is_active' => $z->is_active,
-                'show_url' => route('areas.zone', $z),
+                'show_url' => Frontend::url('areas.zone', $z),
                 'label_url' => route('labels.areas', ['zones' => [$z->id]]),
                 'racks_url' => Frontend::url('master.racks.index', ['zone' => $z->id]),
                 'add_rack_url' => Frontend::url('master.racks.create', ['zone' => $z->id]),

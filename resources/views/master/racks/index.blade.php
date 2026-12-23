@@ -66,7 +66,7 @@
                     @forelse ($racks as $rack)
                         <tr class="hover:bg-slate-50/60">
                             <td class="px-4 py-2.5">
-                                <a href="{{ route('areas.rack', $rack) }}" class="font-mono font-medium text-slate-900 hover:underline">{{ $rack->code }}</a>
+                                <a href="{{ \App\Support\Frontend::url('areas.rack', $rack) }}" class="font-mono font-medium text-slate-900 hover:underline">{{ $rack->code }}</a>
                                 @if ($rack->name)
                                     <p class="text-xs text-slate-500">{{ $rack->name }}</p>
                                 @endif
@@ -83,7 +83,7 @@
                             <td class="px-4 py-2.5"><x-status-badge :active="$rack->is_active" /></td>
                             <td class="px-4 py-2.5">
                                 <div class="flex items-center justify-end gap-1">
-                                    <a href="{{ route('areas.rack', $rack) }}" class="btn-icon" title="Lihat isi rak">
+                                    <a href="{{ \App\Support\Frontend::url('areas.rack', $rack) }}" class="btn-icon" title="Lihat isi rak">
                                         <x-heroicon-o-eye class="size-5" />
                                     </a>
                                     <a href="{{ route('labels.areas', ['racks' => [$rack->id]]) }}" class="btn-icon" title="Cetak label A6">

@@ -907,7 +907,7 @@ export type ProductRow = {
 };
 export type ProductList = MasterList<
   ProductRow,
-  { options: { categories: string[]; statuses: Option[] }; urls: { create: string; export: string; labels: string; bulk_update: string | null; import: string | null; barcodes: string } }
+  { options: { categories: string[]; statuses: Option[] }; urls: { create: string; export: string; labels: string; bulk_update: string | null; import: string | null } }
 >;
 export type ProductVariantForm = {
   id: number | null;
@@ -2403,3 +2403,154 @@ export type ShipmentForm = {
   couriers: { id: number; name: string }[];
   urls: { save: string; self: string };
 };
+
+// ---- Barcode alias & barcode tidak dikenali (fase 5c) ----------------------
+
+export type BarcodeAliasRow = {
+  id: number;
+  barcode: string;
+  sku: string | null;
+  name: string | null;
+  primary_barcode: string | null;
+  notes: string | null;
+  created_at: string | null;
+  creator: string | null;
+};
+export type BarcodeAliasList = {
+  query: Query;
+  filtered: boolean;
+  open_misses: number;
+  rows: BarcodeAliasRow[];
+  pagination: Pagination;
+  can: { edit: boolean };
+  urls: { export: string; import: string; lookup: string; misses: string };
+};
+
+export type BarcodeMissRow = {
+  id: number;
+  code: string;
+  context: string;
+  scan_count: number;
+  last_seen_at: string | null;
+  user: string | null;
+  warehouse: string | null;
+  order: { number: string; url: string | null } | null;
+  resolved: boolean;
+  resolution: { label: string; by: string | null; at: string; note: string | null } | null;
+};
+export type BarcodeMissList = {
+  query: Query;
+  status: "open" | "resolved" | "all";
+  filtered: boolean;
+  open_misses: number;
+  options: { statuses: Option[]; contexts: Option[]; resolutions: Option[] };
+  rows: BarcodeMissRow[];
+  pagination: Pagination;
+  can: { edit: boolean };
+  urls: { export: string; lookup: string; aliases: string };
+};
+
+// ---- Isi zona / rak / bin (tujuan QR label) --------------------------------
+
+export type MovingClassKey = "fast" | "medium" | "slow" | "dead";
+export type MovingClass = { key: MovingClassKey; label: string; short: string; color: "emerald" | "sky" | "amber" | "slate" };
+export type AdviceTone = "emerald" | "sky" | "amber" | "rose" | "slate";
+
+export type AreaSummary = {
+  skus: number;
+  qty: number;
+  bins: number;
+  filled: number;
+  empty: number;
+  restock: number;
+  attention: number;
+  missing: number;
+  classes: Record<MovingClassKey, number>;
+  area: string | null;
+  lookback: number;
+};
+
+export type AreaSkuRow = {
+  id: number;
+  sku: string;
+  product_name: string;
+  variant_name: string | null;
+  unit: string | null;
+  qty: number;
+  bins: { id: number; code: string; qty: number; fixed: boolean; url: string }[];
+  class: MovingClassKey | null;
+  sold: number;
+  available: number;
+  min_stock: number | null;
+  below_min: boolean;
+  days_left: number | null;
+  advice: { tone: AdviceTone; text: string }[];
+};
+
+export type AreaMissingRow = { id: number; sku: string; name: string; unit: string | null; bins: string[]; available: number; class: MovingClassKey | null };
+
+export type AreaWarehouse = { id: number; code: string; name: string };
+
+type AreaBase = { summary: AreaSummary; classes: MovingClass[]; skus: AreaSkuRow[]; missing: AreaMissingRow[] };
+
+export type AreaZone = AreaBase & {
+  zone: { id: number; code: string; name: string | null; type: string; moving_area: string | null; is_active: boolean; racks_count: number; warehouse: AreaWarehouse };
+  racks: { id: number; code: string; name: string | null; levels: number; is_active: boolean; bins: number; filled: number; qty: number; skus: number; url: string; label_url: string | null }[];
+  urls: { zones: string | null; labels: string | null; edit: string | null };
+};
+
+export type AreaBinCard = {
+  id: number;
+  code: string;
+  level: number | null;
+  position: number | null;
+  active: boolean;
+  max_qty: number | null;
+  qty: number;
+  url: string;
+  items: { id: number; sku: string; name: string; qty: number; class: MovingClassKey | null }[];
+};
+
+export type AreaRack = AreaBase & {
+  rack: { id: number; code: string; name: string | null; levels: number; bins_count: number; is_active: boolean };
+  zone: { id: number; code: string; name: string | null; moving_area: string | null; url: string; warehouse: AreaWarehouse };
+  bins: AreaBinCard[];
+  urls: { labels: string | null; edit: string | null };
+};
+
+export type AreaBinChoice = { warehouse: string; path: string; url: string };
+
+export type AreaBin = AreaBase & {
+  code: string;
+  choose: null;
+  bin: {
+    id: number;
+    code: string;
+    level: number | null;
+    position: number | null;
+    type: string;
+    max_qty: number | null;
+    is_active: boolean;
+    warehouse: AreaWarehouse;
+    zone: { id: number; code: string; url: string } | null;
+    rack: { id: number; code: string; url: string } | null;
+  };
+  recent: { moves: number; in: number; out: number; last_at: string | null; last_at_human: string | null };
+  ledger: {
+    rows: {
+      id: number;
+      date: string;
+      type: MovementType;
+      counterpart: string | null;
+      sku: string | null;
+      name: string | null;
+      qty_in: number;
+      qty_out: number;
+      movement: { number: string | null; reference: string | null; url: string | null };
+    }[];
+    pagination: Pagination;
+  };
+  urls: { labels: string | null; edit: string | null };
+};
+
+export type AreaBinResponse = AreaBin | { code: string; choose: AreaBinChoice[] };

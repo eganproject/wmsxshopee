@@ -88,7 +88,7 @@
                         <tr class="hover:bg-slate-50/60">
                             <td class="w-10 py-2.5 pr-0 pl-4"><input type="checkbox" class="form-checkbox block" value="{{ $zone->id }}" x-model="selected" aria-label="Pilih"></td>
                             <td class="px-4 py-2.5">
-                                <a href="{{ route('areas.zone', $zone) }}" class="font-medium text-slate-900 hover:underline">{{ $zone->name }}</a>
+                                <a href="{{ \App\Support\Frontend::url('areas.zone', $zone) }}" class="font-medium text-slate-900 hover:underline">{{ $zone->name }}</a>
                                 <p class="font-mono text-xs text-slate-500">{{ $zone->code }}</p>
                             </td>
                             <td class="cell-wrap px-4 py-2.5 text-slate-600">{{ $zone->warehouse->code }} · {{ $zone->warehouse->name }}</td>
@@ -105,7 +105,7 @@
                             <td class="px-4 py-2.5"><x-status-badge :active="$zone->is_active" /></td>
                             <td class="px-4 py-2.5">
                                 <div class="flex items-center justify-end gap-1">
-                                    <a href="{{ route('areas.zone', $zone) }}" class="btn-icon" title="Lihat isi zona">
+                                    <a href="{{ \App\Support\Frontend::url('areas.zone', $zone) }}" class="btn-icon" title="Lihat isi zona">
                                         <x-heroicon-o-eye class="size-5" />
                                     </a>
                                     <a href="{{ route('labels.areas', ['zones' => [$zone->id]]) }}" class="btn-icon" title="Cetak label A6">

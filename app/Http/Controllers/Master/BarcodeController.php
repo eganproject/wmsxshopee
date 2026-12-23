@@ -7,15 +7,13 @@ use App\Models\BarcodeScanMiss;
 use App\Models\ProductBarcode;
 use App\Models\ProductVariant;
 use App\Support\Barcodes;
+use App\Support\Master\BarcodeAliases;
 use App\Support\SkuTargets;
 use App\Support\SpreadsheetImport;
-use App\Support\XlsxExport;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -42,53 +40,26 @@ class BarcodeController extends Controller
 
     public function index(Request $request): View|BinaryFileResponse
     {
-        $search = trim((string) $request->input('search'));
-        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
-
-        $query = ProductBarcode::query()
-            ->with(['variant.product', 'creator'])
-            ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
-                ->where('barcode', 'like', $like)
-                ->orWhere('notes', 'like', $like)
-                ->orWhereHas('variant', fn (Builder $v) => $v->where('sku', 'like', $like)
-                    ->orWhereHas('product', fn (Builder $p) => $p->where('name', 'like', $like)))))
-            ->orderBy('barcode');
+        $query = BarcodeAliases::query($request);
 
         if ($request->input('export') === 'xlsx') {
-            return XlsxExport::download('barcode-alias-'.now()->format('Ymd-His').'.xlsx',
-                ['SKU', 'Produk / Varian', 'Barcode Utama', 'Barcode Alias', 'Catatan', 'Ditambahkan Oleh', 'Ditambahkan'],
-                $query->lazy(500)->map(fn (ProductBarcode $alias) => [
-                    $alias->variant?->sku, $alias->variant?->fullName(), $alias->variant?->barcode, $alias->barcode,
-                    $alias->notes, $alias->creator?->name, $alias->created_at?->format('d/m/Y H:i'),
-                ]));
+            return BarcodeAliases::export($query);
         }
 
         return view('master.barcodes.index', [
-            'aliases' => $query->paginate(50)->withQueryString(),
-            'openMisses' => BarcodeScanMiss::query()->open()->count(),
+            'aliases' => $query->paginate(BarcodeAliases::PER_PAGE)->withQueryString(),
+            'openMisses' => BarcodeAliases::openMisses(),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $this->validated($request);
-
-        $variant = ProductVariant::findOrFail($data['product_variant_id']);
-        DB::transaction(function () use ($data, $request, $variant) {
-            ProductBarcode::create([...$data, 'created_by' => $request->user()->id]);
-            BarcodeScanMiss::query()->open()->where('code', $data['barcode'])->get()
-                ->each(fn (BarcodeScanMiss $miss) => $this->closeMiss($miss, 'alias', "Ditambahkan sebagai alias {$variant->sku}", $request->user()->id));
-        });
-
-        return back()->with('success', "Barcode {$data['barcode']} ditambahkan ke {$variant->sku}.");
+        return back()->with('success', BarcodeAliases::store($request));
     }
 
     public function destroy(ProductBarcode $barcode): RedirectResponse
     {
-        $barcode->load('variant');
-        $barcode->delete();
-
-        return back()->with('success', "Barcode alias {$barcode->barcode} milik {$barcode->variant?->sku} dihapus.");
+        return back()->with('success', BarcodeAliases::destroy($barcode));
     }
 
     /** Pilihan varian untuk form (Tom Select AJAX): SKU, barcode, alias atau nama. */
@@ -100,73 +71,25 @@ class BarcodeController extends Controller
     /** Barcode yang di-scan tapi tidak dikenali. */
     public function misses(Request $request): View|BinaryFileResponse
     {
-        $status = $request->input('status', 'open');
-        $search = trim((string) $request->input('search'));
-
-        $query = BarcodeScanMiss::query()
-            ->with(['warehouse', 'user', 'resolver', 'order'])
-            ->when($status === 'open', fn ($q) => $q->whereNull('resolved_at'))
-            ->when($status === 'resolved', fn ($q) => $q->whereNotNull('resolved_at'))
-            ->when($request->filled('context'), fn ($q) => $q->where('context', $request->input('context')))
-            ->when($search !== '', fn ($q) => $q->where('code', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%'))
-            ->orderByRaw('resolved_at IS NOT NULL')
-            ->latest('last_seen_at')
-            ->latest('id');
+        $query = BarcodeAliases::missesQuery($request);
 
         if ($request->input('export') === 'xlsx') {
-            return XlsxExport::download('barcode-tidak-dikenali-'.now()->format('Ymd-His').'.xlsx',
-                ['Kode', 'Tempat Scan', 'Jumlah Scan', 'Terakhir Di-scan', 'Gudang', 'Pesanan', 'Di-scan Oleh', 'Status', 'Penyelesaian', 'Catatan', 'Diselesaikan Oleh'],
-                $query->lazy(500)->map(fn (BarcodeScanMiss $miss) => [
-                    $miss->code, $miss->contextLabel(), $miss->scan_count, $miss->last_seen_at?->format('d/m/Y H:i'),
-                    $miss->warehouse?->code, $miss->order?->number, $miss->user?->name,
-                    $miss->resolved_at ? 'Selesai' : 'Terbuka', $miss->resolutionLabel(), $miss->resolution_note, $miss->resolver?->name,
-                ]));
+            return BarcodeAliases::missesExport($query);
         }
 
         return view('master.barcodes.misses', [
-            'misses' => $query->paginate(50)->withQueryString(),
-            'status' => $status,
-            'openMisses' => BarcodeScanMiss::query()->open()->count(),
+            'misses' => $query->paginate(BarcodeAliases::PER_PAGE)->withQueryString(),
+            'status' => BarcodeAliases::status($request),
+            'openMisses' => BarcodeAliases::openMisses(),
         ]);
     }
 
-    /**
-     * Selesaikan barcode tidak dikenali: jadikan alias sebuah varian, atau
-     * tandai selesai (master data sudah dibetulkan / diabaikan) dengan catatan.
-     */
+    /** Selesaikan barcode tidak dikenali: jadikan alias sebuah varian, atau tandai selesai. */
     public function resolve(Request $request, BarcodeScanMiss $miss): RedirectResponse
     {
-        if ($miss->resolved_at) {
-            return back()->with('error', "Kode {$miss->code} sudah diselesaikan.");
-        }
+        $result = BarcodeAliases::resolve($request, $miss);
 
-        $data = $request->validate([
-            'resolution' => ['required', Rule::in(array_keys(BarcodeScanMiss::RESOLUTIONS))],
-            'product_variant_id' => ['required_if:resolution,alias', 'nullable', 'integer', Rule::exists('product_variants', 'id')],
-            'resolution_note' => ['nullable', 'string', 'max:255'],
-        ], ['product_variant_id.required_if' => 'Pilih varian pemilik barcode ini.'], [
-            'resolution' => 'penyelesaian', 'product_variant_id' => 'varian', 'resolution_note' => 'catatan',
-        ]);
-
-        DB::transaction(function () use ($request, $miss, $data) {
-            if ($data['resolution'] === 'alias') {
-                $this->ensureFree($miss->code, 'resolution');
-                ProductBarcode::create([
-                    'product_variant_id' => (int) $data['product_variant_id'],
-                    'barcode' => $miss->code,
-                    'notes' => $data['resolution_note'] ?? 'Dari barcode tidak dikenali',
-                    'created_by' => $request->user()->id,
-                ]);
-            }
-
-            $this->closeMiss($miss, $data['resolution'], $data['resolution_note'] ?? null, $request->user()->id);
-        });
-
-        $message = $data['resolution'] === 'alias'
-            ? "Kode {$miss->code} dijadikan barcode alias ".ProductVariant::whereKey($data['product_variant_id'])->value('sku').'.'
-            : "Kode {$miss->code} ditandai selesai.";
-
-        return back()->with('success', $message);
+        return back()->with($result['type'], $result['message']);
     }
 
     public function importCreate(): View
@@ -232,7 +155,7 @@ class BarcodeController extends Controller
             foreach ($rows as $row) {
                 ProductBarcode::create([...collect($row)->except('sku')->all(), 'created_by' => $request->user()->id]);
                 BarcodeScanMiss::query()->open()->where('code', $row['barcode'])->get()
-                    ->each(fn (BarcodeScanMiss $miss) => $this->closeMiss($miss, 'alias', "Diimpor sebagai alias {$row['sku']}", $request->user()->id));
+                    ->each(fn (BarcodeScanMiss $miss) => BarcodeAliases::closeMiss($miss, 'alias', "Diimpor sebagai alias {$row['sku']}", $request->user()->id));
             }
         });
 
@@ -249,41 +172,6 @@ class BarcodeController extends Controller
             ['KAOS-M', '8991234567890', 'Barcode supplier lama'],
             ['KAOS-M', 'KM-001', ''],
             ['TUMBLER', '8999876543210', ''],
-        ]);
-    }
-
-    /**
-     * @return array{product_variant_id: int, barcode: string, notes: ?string}
-     */
-    private function validated(Request $request): array
-    {
-        $request->merge(['barcode' => trim((string) $request->input('barcode'))]);
-
-        $data = $request->validate([
-            'product_variant_id' => ['required', 'integer', Rule::exists('product_variants', 'id')],
-            'barcode' => ['required', 'string', 'alpha_dash', 'max:50'],
-            'notes' => ['nullable', 'string', 'max:255'],
-        ], [], ['product_variant_id' => 'varian', 'barcode' => 'barcode', 'notes' => 'catatan']);
-
-        $this->ensureFree($data['barcode'], 'barcode');
-
-        return ['product_variant_id' => (int) $data['product_variant_id'], 'barcode' => $data['barcode'], 'notes' => $data['notes'] ?? null];
-    }
-
-    private function ensureFree(string $code, string $field): void
-    {
-        if ($owner = Barcodes::takenBy($code)) {
-            throw ValidationException::withMessages([$field => "Barcode {$code} sudah dipakai {$owner}."]);
-        }
-    }
-
-    private function closeMiss(BarcodeScanMiss $miss, string $resolution, ?string $note, int $userId): void
-    {
-        $miss->update([
-            'resolved_at' => now(),
-            'resolved_by' => $userId,
-            'resolution' => $resolution,
-            'resolution_note' => $note,
         ]);
     }
 }

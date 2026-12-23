@@ -16,7 +16,7 @@ export default async function Page({ searchParams }: PageProps<"/master/produk">
       <MasterPageHead title="Produk" description="Produk dan varian (SKU) yang stoknya dicatat di gudang." icon={CubeIcon} crumbs={[{ label: "Master" }, { label: "Produk" }]}>
         <ProductButtons data={data} />
       </MasterPageHead>
-      <ProductTabs active="products" barcodesUrl={data.urls.barcodes} />
+      <ProductTabs active="products" />
       <ProductsView key={JSON.stringify(data.query)} data={data} />
     </>
   );

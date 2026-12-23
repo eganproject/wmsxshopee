@@ -50,12 +50,12 @@ export function MasterPageHead({ title, description, icon: Icon, crumbs, childre
 
 export type ProductTab = "products" | "bundles" | "barcodes" | "units";
 
-/** Navigasi master produk: Produk → Produk Paket → Barcode (masih Blade) → Satuan. */
-export function ProductTabs({ active, barcodesUrl = "/master/barcodes" }: { active: ProductTab; barcodesUrl?: string }) {
-  const tabs: { key: ProductTab; label: string; href: string; external?: boolean; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
+/** Navigasi master produk: Produk → Produk Paket → Barcode → Satuan. */
+export function ProductTabs({ active }: { active: ProductTab }) {
+  const tabs: { key: ProductTab; label: string; href: string; icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
     { key: "products", label: "Produk", href: "/master/produk", icon: CubeIcon },
     { key: "bundles", label: "Produk Paket", href: "/master/produk/paket", icon: GiftIcon },
-    { key: "barcodes", label: "Barcode", href: barcodesUrl, external: true, icon: QrCodeIcon },
+    { key: "barcodes", label: "Barcode", href: "/master/barcodes", icon: QrCodeIcon },
     { key: "units", label: "Satuan", href: "/master/produk/satuan", icon: ScaleIcon },
   ];
 
@@ -72,11 +72,7 @@ export function ProductTabs({ active, barcodesUrl = "/master/barcodes" }: { acti
           </>
         );
 
-        return tab.external ? (
-          <a key={tab.key} href={tab.href} className={className}>
-            {content}
-          </a>
-        ) : (
+        return (
           <Link key={tab.key} href={tab.href} className={className} aria-current={tab.key === active ? "page" : undefined}>
             {content}
           </Link>

@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
-use App\Models\StockLedger;
-use App\Models\StockMovementItem;
-use App\Models\WarehouseLocation;
 use App\Models\WarehouseRack;
 use App\Models\WarehouseZone;
 use App\Support\AreaContents;
+use App\Support\Frontend;
+use App\Support\Inventory\Areas;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -17,15 +17,20 @@ use Illuminate\View\View;
  * SKU, jumlah stok per bin, kelas perputaran, dan rekomendasi restock.
  *
  * Hanya untuk user login (middleware auth mengarahkan tamu ke halaman login
- * lalu kembali ke sini) dengan hak lihat stok atau lihat gudang.
+ * lalu kembali ke sini) dengan hak lihat stok atau lihat gudang. Tautan di QR
+ * label yang sudah dicetak tetap ke route ini; bila halaman Next.js aktif,
+ * pengunjung dialihkan ke sana.
  */
 class AreaController extends Controller
 {
-    public function zone(WarehouseZone $zone): View
+    public function zone(WarehouseZone $zone): View|RedirectResponse
     {
+        if ($next = Frontend::pathFor('areas.zone', $zone)) {
+            return redirect($next);
+        }
+
         $zone->load(['warehouse', 'racks' => fn ($q) => $q->orderBy('code'), 'racks.locations']);
         $contents = AreaContents::forZone($zone);
-        $bins = $contents->bins()->groupBy('rack');
 
         return view('inventory.areas.zone', [
             'zone' => $zone,
@@ -33,22 +38,16 @@ class AreaController extends Controller
             'summary' => $contents->summary(),
             'skus' => $contents->skus(),
             'missing' => $contents->missing(),
-            'racks' => $zone->racks->map(function (WarehouseRack $rack) use ($bins) {
-                $rows = $bins->get($rack->code, collect());
-
-                return [
-                    'rack' => $rack,
-                    'bins' => $rows->count(),
-                    'filled' => $rows->where('qty', '>', 0)->count(),
-                    'qty' => (int) $rows->sum('qty'),
-                    'skus' => $rows->flatMap(fn ($bin) => collect($bin['items'])->pluck('id'))->unique()->count(),
-                ];
-            }),
+            'racks' => Areas::racks($zone, $contents),
         ]);
     }
 
-    public function rack(WarehouseRack $rack): View
+    public function rack(WarehouseRack $rack): View|RedirectResponse
     {
+        if ($next = Frontend::pathFor('areas.rack', $rack)) {
+            return redirect($next);
+        }
+
         $rack->load(['zone.warehouse', 'locations']);
         $contents = AreaContents::forRack($rack);
 
@@ -68,15 +67,13 @@ class AreaController extends Controller
      * Kode bin unik per gudang; bila kode yang sama ada di beberapa gudang yang
      * boleh diakses, user memilih gudangnya dulu (?w=id).
      */
-    public function bin(Request $request, string $code): View
+    public function bin(Request $request, string $code): View|RedirectResponse
     {
-        $matches = WarehouseLocation::query()
-            ->with(['warehouse', 'rack.zone'])
-            ->where('code', $code)
-            ->when($request->filled('w'), fn ($q) => $q->where('warehouse_id', $request->integer('w')))
-            ->get()
-            ->sortBy(fn (WarehouseLocation $bin) => $bin->warehouse->code)
-            ->values();
+        if ($next = Frontend::pathFor('areas.bin', ['code' => $code, 'w' => $request->input('w')])) {
+            return redirect($next);
+        }
+
+        $matches = Areas::binMatches($request, $code);
 
         abort_if($matches->isEmpty(), 404);
 
@@ -86,28 +83,7 @@ class AreaController extends Controller
 
         $bin = $matches->first();
         $contents = new AreaContents($bin->warehouse_id, collect([$bin]), $bin->rack?->zone?->moving_area);
-
-        $ledger = StockLedger::query()
-            ->with(['movement', 'variant.product'])
-            ->where('warehouse_location_id', $bin->id)
-            ->orderByDesc('movement_date')
-            ->orderByDesc('id')
-            ->paginate(50)
-            ->withQueryString();
-
-        // Transfer: tampilkan bin lawan (dari/ke) dari baris mutasinya.
-        $items = StockMovementItem::query()
-            ->with(['fromLocation:id,code', 'toLocation:id,code'])
-            ->whereIn('id', $ledger->getCollection()->pluck('stock_movement_item_id')->filter()->unique())
-            ->get()
-            ->keyBy('id');
-
-        $since = now()->subDays(30)->startOfDay();
-        $recent = StockLedger::query()
-            ->where('warehouse_location_id', $bin->id)
-            ->where('movement_date', '>=', $since)
-            ->selectRaw('COUNT(*) as moves, COALESCE(SUM(qty_in), 0) as qty_in, COALESCE(SUM(qty_out), 0) as qty_out, MAX(movement_date) as last_at')
-            ->first();
+        $history = Areas::binHistory($bin);
 
         return view('inventory.areas.bin', [
             'bin' => $bin,
@@ -116,14 +92,9 @@ class AreaController extends Controller
             'summary' => $contents->summary(),
             'skus' => $contents->skus(),
             'missing' => $contents->missing(),
-            'ledger' => $ledger,
-            'items' => $items,
-            'recent' => [
-                'moves' => (int) ($recent->moves ?? 0),
-                'in' => (int) ($recent->qty_in ?? 0),
-                'out' => (int) ($recent->qty_out ?? 0),
-                'last_at' => StockLedger::query()->where('warehouse_location_id', $bin->id)->max('movement_date'),
-            ],
+            'ledger' => $history['ledger'],
+            'items' => $history['items'],
+            'recent' => $history['recent'],
         ]);
     }
 }

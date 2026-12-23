@@ -33,7 +33,7 @@ class RackController extends MasterController
                 'locations_count' => $r->locations_count,
                 'sort_order' => $r->sort_order,
                 'is_active' => $r->is_active,
-                'show_url' => route('areas.rack', $r),
+                'show_url' => Frontend::url('areas.rack', $r),
                 'label_url' => route('labels.areas', ['racks' => [$r->id]]),
                 'locations_url' => Frontend::url('master.locations.index', ['rack' => $r->id]),
                 'add_location_url' => Frontend::url('master.locations.create', ['rack' => $r->id]),
