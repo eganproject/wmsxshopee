@@ -220,7 +220,12 @@ export function CopyProductsView({ data }: { data: CopyProductsPage }) {
                 <thead className="bg-slate-50 text-left text-[13px] text-slate-500">
                   <tr>
                     <th className="h-8 w-10 py-0 pl-4">
-                      <input type="checkbox" aria-label="Pilih semua di halaman ini" checked={allChecked} onChange={(e) => setSelected(e.target.checked ? [...pageIds] : [])} />
+                      <input
+                        type="checkbox"
+                        aria-label="Pilih semua di halaman ini"
+                        checked={allChecked}
+                        onChange={(e) => setSelected((s) => (e.target.checked ? [...new Set([...s, ...pageIds])] : s.filter((id) => !pageIds.includes(id))))}
+                      />
                     </th>
                     <th className="h-8 px-4 py-0 font-normal">Produk di {source.name}</th>
                     <th className="h-8 px-4 py-0 font-normal">SKU / variasi</th>

@@ -37,13 +37,13 @@ function useSave() {
   const [errors, setErrors] = useState<Errors>({});
   const [, startTransition] = useTransition();
 
-  const save = async (url: string, json: Record<string, unknown>, onSaved: () => void) => {
+  const save = async (url: string, json: Record<string, unknown>) => {
     setBusy(true);
     setErrors({});
     try {
       const result = await clientApi<MasterResult>(url, { method: "PUT", json });
       toast.push(result.type, result.message);
-      onSaved();
+      // Data baru datang lewat router.refresh(); page.tsx memberi key dari seluruh data sehingga form dipasang ulang dengan nilai tersimpan.
       startTransition(() => router.refresh());
     } catch (e) {
       if (e instanceof ClientApiError && e.status === 422) {
@@ -165,12 +165,10 @@ function Badge({ ok }: { ok: boolean }) {
 function ShopeeForm({ data, shopee }: { data: MarketplaceSettingsPage; shopee: NonNullable<MarketplaceSettingsPage["shopee"]> }) {
   const { save, busy, errors } = useSave();
   const [environment, setEnvironment] = useState(shopee.environment);
-  const [formKey, setFormKey] = useState(0);
   const inputClass = (name: string) => clsx("form-input pl-8", errors[name] && "border-rose-400");
 
   return (
     <form
-      key={formKey}
       className="space-y-6"
       data-testid="shopee-settings"
       onSubmit={(e) => {
@@ -180,7 +178,7 @@ function ShopeeForm({ data, shopee }: { data: MarketplaceSettingsPage; shopee: N
         for (const key of ["test_partner_id", "test_partner_key", "test_push_key", "live_partner_id", "live_partner_key", "live_push_key", "redirect_base_url"])
           json[key] = String(form.get(key) ?? "") || null;
         for (const key of ["clear_test_partner_key", "clear_test_push_key", "clear_live_partner_key", "clear_live_push_key"]) if (form.get(key)) json[key] = true;
-        void save(data.urls.shopee, json, () => setFormKey((k) => k + 1));
+        void save(data.urls.shopee, json);
       }}
     >
       <div className="card">
@@ -330,12 +328,10 @@ function ShopeeForm({ data, shopee }: { data: MarketplaceSettingsPage; shopee: N
 
 function TiktokForm({ data, tiktok }: { data: MarketplaceSettingsPage; tiktok: NonNullable<MarketplaceSettingsPage["tiktok"]> }) {
   const { save, busy, errors } = useSave();
-  const [formKey, setFormKey] = useState(0);
   const inputClass = (name: string) => clsx("form-input pl-8", errors[name] && "border-rose-400");
 
   return (
     <form
-      key={formKey}
       className="space-y-6"
       data-testid="tiktok-settings"
       onSubmit={(e) => {
@@ -343,7 +339,7 @@ function TiktokForm({ data, tiktok }: { data: MarketplaceSettingsPage; tiktok: N
         const form = new FormData(e.currentTarget);
         const json: Record<string, unknown> = {};
         for (const key of ["app_key", "app_secret", "service_id", "redirect_base_url"]) json[key] = String(form.get(key) ?? "") || null;
-        void save(data.urls.tiktok, json, () => setFormKey((k) => k + 1));
+        void save(data.urls.tiktok, json);
       }}
     >
       <div className="card">
