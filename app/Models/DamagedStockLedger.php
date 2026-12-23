@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\ScopedToWarehouse;
+use App\Support\Frontend;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -84,7 +85,7 @@ class DamagedStockLedger extends Model
 
         return match ($this->source_type) {
             GoodsReceipt::class => $user?->can('receipts.view') ? route('inventory.receipts.show', $this->source_id) : null,
-            SalesReturn::class => $user?->can('returns.view') ? route('sales.returns.show', $this->source_id) : null,
+            SalesReturn::class => $user?->can('returns.view') ? Frontend::url('sales.returns.show', $this->source_id) : null,
             DamagedDocument::class => $user?->can('damaged.view') ? route('inventory.damaged.documents.show', $this->source_id) : null,
             default => null,
         };
