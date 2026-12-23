@@ -143,7 +143,7 @@ class DamagedStocks
     {
         return match ($ledger->source_type) {
             GoodsReceipt::class => $user->can('receipts.view') ? Frontend::url('inventory.receipts.show', $ledger->source_id) : null,
-            SalesReturn::class => $user->can('returns.view') ? route('sales.returns.show', $ledger->source_id) : null,
+            SalesReturn::class => $user->can('returns.view') ? Frontend::url('sales.returns.show', $ledger->source_id) : null,
             DamagedDocument::class => $user->can('damaged.view') ? Frontend::url('inventory.damaged.documents.show', $ledger->source_id) : null,
             default => null,
         };

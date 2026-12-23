@@ -81,7 +81,7 @@ class OrderDetail
                 'status' => $return->isDraft() ? 'draft' : 'received',
                 'status_label' => SalesReturn::STATUSES[$return->isDraft() ? 'draft' : 'received']['label'],
                 'status_hint' => SalesReturn::STATUSES[$return->isDraft() ? 'draft' : 'received']['hint'],
-                'url' => $user->can('returns.view') ? route('sales.returns.show', $return) : null,
+                'url' => $user->can('returns.view') ? Frontend::url('sales.returns.show', $return) : null,
             ])->values(),
             'history' => $this->history($order, $user),
         ];
@@ -133,7 +133,7 @@ class OrderDetail
                 $next = ['kind' => 'hand_to_customer', 'label' => 'Serahkan ke Pembeli', 'url' => route('api.sales.orders.hand-to-customer', $order),
                     'confirm' => "Barang diserahkan ke {$order->customer_name}. Stok keluar dari bin hasil picking dan pesanan selesai."];
             } elseif ($order->hasStatus('packed')) {
-                $next = ['kind' => 'handover', 'label' => 'Serah Terima', 'url' => route('sales.handovers.index')];
+                $next = ['kind' => 'handover', 'label' => 'Serah Terima', 'url' => Frontend::url('sales.handovers.index')];
             }
         }
 
@@ -157,7 +157,7 @@ class OrderDetail
                 'primary' => ! $order->isShipmentArranged() && $order->hasStatus('confirmed'),
             ] : null,
             'next' => $next,
-            'return_create' => $order->hasStatus('shipped') && $user->can('returns.create') ? route('sales.returns.create', ['order' => $order->id]) : null,
+            'return_create' => $order->hasStatus('shipped') && $user->can('returns.create') ? Frontend::url('sales.returns.create', ['order' => $order->id]) : null,
         ];
     }
 
@@ -276,7 +276,7 @@ class OrderDetail
                 'reason' => $order->cancel_reason,
             ] : null,
             'packed' => $order->hasStatus('packed') && ! $order->isSelfPickup() && $user->can('sales.fulfill') ? [
-                'handover_url' => route('sales.handovers.index'),
+                'handover_url' => Frontend::url('sales.handovers.index'),
             ] : null,
         ];
     }
@@ -368,7 +368,7 @@ class OrderDetail
             'packing_photo_url' => $order->packing_photo_path ? Storage::disk('public')->url($order->packing_photo_path) : null,
             'handover' => $order->handover ? [
                 'number' => $order->handover->number,
-                'url' => $user->can('sales.fulfill') ? route('sales.handovers.show', $order->handover) : null,
+                'url' => $user->can('sales.fulfill') ? Frontend::url('sales.handovers.show', $order->handover) : null,
             ] : null,
         ];
     }

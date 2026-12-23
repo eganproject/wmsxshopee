@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\ScopedToWarehouse;
+use App\Support\Frontend;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -51,7 +52,7 @@ class LostItem extends Model
     {
         return match ($this->source) {
             'transfer' => route('inventory.transfers.show', $this->source_id),
-            'return' => route('sales.returns.show', $this->source_id),
+            'return' => Frontend::url('sales.returns.show', $this->source_id),
             default => null,
         };
     }

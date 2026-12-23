@@ -198,7 +198,7 @@ class GlobalSearch
                     $return->return_date?->format('d/m/Y'),
                 ])->filter()->join(' · '),
                 'badge' => $return->statusLabel(),
-                'url' => route('sales.returns.show', $return),
+                'url' => Frontend::url('sales.returns.show', $return),
             ]);
     }
 

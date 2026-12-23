@@ -2119,3 +2119,172 @@ export type ReleaseForm = {
   max_upload_mb: number;
   urls: { back: string; submit: string };
 };
+
+/* ---------- Penjualan: Retur & Serah Terima (fase 5a) ---------- */
+
+export type ReturnRow = {
+  id: number;
+  number: string;
+  date: string;
+  order: { number: string; url: string | null } | null;
+  channel: string | null;
+  sender: string;
+  tracking: string | null;
+  warehouse: string;
+  good: number;
+  damaged: number;
+  missing: number;
+  status: DocStatus;
+  is_draft: boolean;
+  url: string;
+  edit_url: string;
+};
+
+export type ReturnList = {
+  query: Query;
+  filtered: boolean;
+  options: { statuses: Option[]; sources: Option[]; warehouses: WarehouseOption[] };
+  rows: ReturnRow[];
+  pagination: Pagination;
+  urls: { create: string; create_manual: string; export: string };
+  can: { create: boolean };
+};
+
+export type ReturnOrderLine = {
+  id: number;
+  product_variant_id: number;
+  sku: string;
+  barcode: string | null;
+  label: string;
+  bundle: string | null;
+  shipped: number;
+  returned: number;
+  remaining: number;
+};
+
+export type ReturnOrder = {
+  id: number;
+  number: string;
+  url: string;
+  customer_name: string;
+  channel_name: string | null;
+  external_number: string | null;
+  tracking_number: string | null;
+  warehouse_id: number;
+  shipped_at: string | null;
+  returns: string[];
+  items: ReturnOrderLine[];
+};
+
+export type ReturnLookup = { matched_tracking: boolean; orders: ReturnOrder[] };
+
+export type ReturnItemInput = {
+  sales_order_item_id: string;
+  product_variant_id: string;
+  qty_good: string | number;
+  qty_damaged: string | number;
+  qty_missing: string | number;
+  warehouse_location_id: string;
+  reason: string;
+  photo_path: string;
+  photo_url: string;
+  notes: string;
+};
+
+export type ReturnForm = {
+  locked: boolean;
+  message?: string;
+  redirect?: string;
+  record: {
+    id: number | null;
+    number: string | null;
+    source: "order" | "manual";
+    warehouse_id: number | null;
+    return_date: string;
+    tracking_number: string | null;
+    sender_name: string | null;
+    sender_phone: string | null;
+    channel_name: string | null;
+    external_number: string | null;
+    notes: string | null;
+    items: ReturnItemInput[];
+  };
+  order: ReturnOrder | null;
+  options: { warehouses: { id: number; label: string }[]; reasons: Option[]; locations: LocationOption[]; variants: VariantOption[]; today: string; number_example: string };
+  can: { receive: boolean };
+  urls: { back: string };
+};
+
+export type ReturnDetail = {
+  return: {
+    id: number;
+    number: string;
+    status: DocStatus;
+    is_draft: boolean;
+    date: string;
+    source: "order" | "manual";
+    sender: string;
+    sender_phone: string | null;
+    tracking: string | null;
+    channel: string;
+    order: { number: string; url: string | null } | null;
+    marketplace_status: string | null;
+    warehouse: { id: number; code: string; name: string };
+    notes: string | null;
+    movement: { number: string; url: string | null } | null;
+    damaged_url: string | null;
+    creator: string | null;
+    created_at: string;
+    receiver: string | null;
+    received_at: string | null;
+    totals: { good: number; damaged: number; missing: number };
+  };
+  items: {
+    no: number;
+    photo_url: string | null;
+    sku: string;
+    product: string;
+    name: string | null;
+    unit: string | null;
+    bundle: string | null;
+    outside_order: boolean;
+    good: number;
+    damaged: number;
+    missing: number;
+    location: string | null;
+    reason: string;
+    notes: string | null;
+  }[];
+  can: { edit: boolean; delete: boolean; receive: boolean };
+  urls: { list: string; edit: string };
+  history: ActivityHistoryData;
+};
+
+export type HandoverOrderRow = { id: number; code: string; number: string; customer: string; courier: string | null; time: string | null; url: string | null };
+
+export type HandoverList = {
+  query: Query;
+  today_count: number;
+  ready: { courier: string; count: number }[];
+  recent: HandoverOrderRow[];
+  rows: { id: number; number: string; date: string; warehouse: string; courier: string; orders_count: number; is_open: boolean; url: string; manifest_url: string }[];
+  pagination: Pagination;
+  statuses: Option[];
+};
+
+export type HandoverDetail = {
+  handover: {
+    id: number;
+    number: string;
+    date: string;
+    warehouse: string;
+    courier: string;
+    is_open: boolean;
+    last_scan: string | null;
+    creator: string | null;
+    orders_count: number;
+    signed: { receiver: string | null; at: string; signature_url: string | null } | null;
+  };
+  orders: HandoverOrderRow[];
+  urls: { list: string; manifest: string };
+};

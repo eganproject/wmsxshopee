@@ -37,9 +37,11 @@ use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\NotificationController as ApiNotificationController;
 use App\Http\Controllers\Api\ProfileController as ApiProfileController;
 use App\Http\Controllers\Api\ReportController as ApiReportController;
+use App\Http\Controllers\Api\Sales\HandoverController as ApiHandoverController;
 use App\Http\Controllers\Api\Sales\OrderController;
 use App\Http\Controllers\Api\Sales\QcController;
 use App\Http\Controllers\Api\Sales\QcLogController;
+use App\Http\Controllers\Api\Sales\ReturnController as ApiReturnController;
 use App\Http\Controllers\Api\Sales\SavedFilterController;
 use App\Http\Controllers\Api\SettingsController as ApiSettingsController;
 use Illuminate\Support\Facades\Route;
@@ -143,6 +145,20 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::post('qc/{order}/hold', [QcController::class, 'hold'])->middleware('can:sales.fulfill')->name('qc.hold');
         Route::post('qc/{order}/release', [QcController::class, 'release'])->middleware('can:sales.fulfill')->name('qc.release');
         Route::post('qc/{order}/substitute', [QcController::class, 'substitute'])->middleware('can:sales.qc_substitute')->name('qc.substitute');
+
+        // Serah Terima kurir & Retur Penjualan: permission sama dengan route web.
+        Route::get('handovers', [ApiHandoverController::class, 'index'])->middleware('can:sales.fulfill')->name('handovers.index');
+        Route::post('handovers/scan', [ApiHandoverController::class, 'scan'])->middleware('can:sales.fulfill')->name('handovers.scan');
+        Route::get('handovers/{handover}', [ApiHandoverController::class, 'show'])->middleware('can:sales.fulfill')->name('handovers.show');
+        Route::get('returns', [ApiReturnController::class, 'index'])->middleware('can:returns.view')->name('returns.index');
+        Route::get('returns/lookup', [ApiReturnController::class, 'lookup'])->middleware('can:returns.create')->name('returns.lookup');
+        Route::get('returns/form', [ApiReturnController::class, 'form'])->middleware('can:returns.create')->name('returns.create');
+        Route::post('returns', [ApiReturnController::class, 'store'])->middleware('can:returns.create')->name('returns.store');
+        Route::get('returns/{return}', [ApiReturnController::class, 'show'])->middleware('can:returns.view')->name('returns.show');
+        Route::get('returns/{return}/form', [ApiReturnController::class, 'form'])->middleware('can:returns.create')->name('returns.edit');
+        Route::put('returns/{return}', [ApiReturnController::class, 'update'])->middleware('can:returns.create')->name('returns.update');
+        Route::post('returns/{return}/receive', [ApiReturnController::class, 'receive'])->middleware('can:returns.receive')->name('returns.receive');
+        Route::delete('returns/{return}', [ApiReturnController::class, 'destroy'])->middleware('can:returns.delete')->name('returns.destroy');
     });
 
     // Inventori: permission sama dengan route web inventory.*.

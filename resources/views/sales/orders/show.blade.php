@@ -92,13 +92,13 @@
                     <x-heroicon-o-hand-raised class="size-5" /> Serahkan ke Pembeli
                 </button>
             @elseif ($order->hasStatus('packed'))
-                <a href="{{ route('sales.handovers.index') }}" class="btn-primary"><x-heroicon-o-paper-airplane class="size-5" /> Serah Terima</a>
+                <a href="{{ \App\Support\Frontend::url('sales.handovers.index') }}" class="btn-primary"><x-heroicon-o-paper-airplane class="size-5" /> Serah Terima</a>
             @endif
         @endcan
 
         @if ($order->hasStatus('shipped'))
             @can('returns.create')
-                <a href="{{ route('sales.returns.create', ['order' => $order->id]) }}" class="btn-secondary"><x-heroicon-o-arrow-uturn-left class="size-5" /> Buat Retur</a>
+                <a href="{{ \App\Support\Frontend::url('sales.returns.create', ['order' => $order->id]) }}" class="btn-secondary"><x-heroicon-o-arrow-uturn-left class="size-5" /> Buat Retur</a>
             @endcan
         @endif
     </x-page-header>
@@ -422,7 +422,7 @@
                     @if ($order->handover)
                         <p>Serah terima:
                             @can('sales.fulfill')
-                                <a href="{{ route('sales.handovers.show', $order->handover) }}" class="font-mono text-brand-600 hover:underline">{{ $order->handover->number }}</a>
+                                <a href="{{ \App\Support\Frontend::url('sales.handovers.show', $order->handover) }}" class="font-mono text-brand-600 hover:underline">{{ $order->handover->number }}</a>
                             @else
                                 <span class="font-mono">{{ $order->handover->number }}</span>
                             @endcan
@@ -539,7 +539,7 @@
         @can('sales.fulfill')
             <div class="mb-6 flex items-start gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
                 <x-heroicon-o-paper-airplane class="mt-0.5 size-5 shrink-0" />
-                <p>Paket sudah lolos QC. Scan resinya di <a href="{{ route('sales.handovers.index') }}" class="font-medium underline">Serah Terima</a> saat diserahkan ke kurir; pesanan otomatis jadi Dikirim dan stok keluar.</p>
+                <p>Paket sudah lolos QC. Scan resinya di <a href="{{ \App\Support\Frontend::url('sales.handovers.index') }}" class="font-medium underline">Serah Terima</a> saat diserahkan ke kurir; pesanan otomatis jadi Dikirim dan stok keluar.</p>
             </div>
         @endcan
         @can('sales.skip_scan')
@@ -699,7 +699,7 @@
             <div class="divide-y divide-slate-100">
                 @php($canViewReturn = auth()->user()->can('returns.view'))
                 @foreach ($order->returns as $return)
-                    <{{ $canViewReturn ? 'a' : 'div' }} @if ($canViewReturn) href="{{ route('sales.returns.show', $return) }}" @endif @class(['flex items-center justify-between gap-3 px-5 py-2.5 text-sm', 'hover:bg-slate-50/60' => $canViewReturn])>
+                    <{{ $canViewReturn ? 'a' : 'div' }} @if ($canViewReturn) href="{{ \App\Support\Frontend::url('sales.returns.show', $return) }}" @endif @class(['flex items-center justify-between gap-3 px-5 py-2.5 text-sm', 'hover:bg-slate-50/60' => $canViewReturn])>
                         <span class="flex items-center gap-3">
                             <span class="font-mono font-medium text-slate-900">{{ $return->number }}</span>
                             <span class="text-slate-500">{{ $return->return_date->format('d/m/Y') }}</span>
