@@ -40,7 +40,7 @@
 
     foreach ($actions as [$label, $route, $permission, $keywords]) {
         if ($user->canAny((array) $permission)) {
-            $pages->push(['kind' => 'action', 'title' => $label, 'subtitle' => 'Aksi cepat', 'url' => route($route), 'keywords' => $keywords]);
+            $pages->push(['kind' => 'action', 'title' => $label, 'subtitle' => 'Aksi cepat', 'url' => \App\Support\Frontend::url($route), 'keywords' => $keywords]);
         }
     }
 

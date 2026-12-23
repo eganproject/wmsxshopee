@@ -21,7 +21,7 @@
                 <x-heroicon-o-arrow-up-tray class="size-5" /> Impor Excel / CSV
             </a>
             {{-- Satu tombol: jenis Penjualan / Barang Keluar dipilih di formulir. --}}
-            <a href="{{ route('sales.orders.create', $outboundList ? ['kind' => 'outbound'] : []) }}" class="btn-primary"
+            <a href="{{ \App\Support\Frontend::url('sales.orders.create', $outboundList ? ['kind' => 'outbound'] : []) }}" class="btn-primary"
                data-hint-title="Pesanan Baru" data-hint="Buat penjualan manual (WhatsApp, toko offline, reseller) atau barang keluar tanpa penjualan (sampel, endorse, kirim ke kantor). Jenisnya dipilih di bagian atas formulir.">
                 <x-heroicon-o-plus class="size-5" /> Pesanan Baru
             </a>
@@ -658,14 +658,14 @@
                                 <div class="flex justify-end gap-0.5">
                                     @if ($order->isEditable())
                                         @can('sales.create')
-                                            <a href="{{ route('sales.orders.edit', $order) }}" class="btn-icon" title="Edit">
+                                            <a href="{{ \App\Support\Frontend::url('sales.orders.edit', $order) }}" class="btn-icon" title="Edit">
                                                 <x-heroicon-o-pencil-square class="size-5" />
                                             </a>
                                         @endcan
                                     @endif
                                     @can('sales.fulfill')
                                         @if ($order->canArrangeShipment() && ! ($order->isMarketplace() && $order->shipmentAlreadyArranged()))
-                                            <a href="{{ route('sales.orders.shipment', $order) }}" class="btn-icon" title="{{ $order->isShipmentArranged() ? 'Ubah pengiriman' : 'Atur pengiriman' }}">
+                                            <a href="{{ \App\Support\Frontend::url('sales.orders.shipment', $order) }}" class="btn-icon" title="{{ $order->isShipmentArranged() ? 'Ubah pengiriman' : 'Atur pengiriman' }}">
                                                 <x-heroicon-o-truck class="size-5" />
                                             </a>
                                         @endif
@@ -701,7 +701,7 @@
                     <tbody>
                         <x-empty-state :colspan="$canFulfill ? 5 : 4" icon="heroicon-o-shopping-cart" title="Belum ada pesanan" description="Input pesanan manual atau impor dari file Excel / CSV.">
                             @can('sales.create')
-                                <a href="{{ route('sales.orders.create', $outboundList ? ['kind' => 'outbound'] : []) }}" class="btn-primary"><x-heroicon-o-plus class="size-5" /> Buat Pesanan</a>
+                                <a href="{{ \App\Support\Frontend::url('sales.orders.create', $outboundList ? ['kind' => 'outbound'] : []) }}" class="btn-primary"><x-heroicon-o-plus class="size-5" /> Buat Pesanan</a>
                             @endcan
                         </x-empty-state>
                     </tbody>

@@ -79,9 +79,9 @@ class OrderRow
             ],
             'actions' => [
                 'show' => $showUrl,
-                'edit' => $order->isEditable() && $user->can('sales.create') ? route('sales.orders.edit', $order) : null,
+                'edit' => $order->isEditable() && $user->can('sales.create') ? Frontend::url('sales.orders.edit', $order) : null,
                 'shipment' => $user->can('sales.fulfill') && $order->canArrangeShipment() && ! ($order->isMarketplace() && $order->shipmentAlreadyArranged())
-                    ? ['url' => route('sales.orders.shipment', $order), 'label' => $order->isShipmentArranged() ? 'Ubah pengiriman' : 'Atur pengiriman']
+                    ? ['url' => Frontend::url('sales.orders.shipment', $order), 'label' => $order->isShipmentArranged() ? 'Ubah pengiriman' : 'Atur pengiriman']
                     : null,
                 'pick_list' => $order->hasStatus(...SalesOrder::RESERVING) ? route('sales.orders.pick-list', $order) : null,
                 'resync' => $order->isMarketplace() && $user->can('sales.confirm') ? [
