@@ -8,30 +8,34 @@ export type PageHeadProps = {
   icon?: ComponentType<SVGProps<SVGSVGElement>>;
   /** Remah roti tengah: tautan (href) atau teks saja. */
   crumb?: { label: string; href?: string };
+  /** Remah roti tambahan setelah `crumb` (mis. Pengaturan › Manajemen User › Buat Akun). */
+  crumbs?: { label: string; href?: string }[];
   /** Teks remah roti terakhir bila berbeda dari judul. */
   current?: string;
   children?: ReactNode;
 };
 
 /** Remah roti + kepala halaman (padanan x-page-header + slot breadcrumb di Blade). */
-export function PageHead({ title, description, icon: Icon, crumb, current, children }: PageHeadProps) {
+export function PageHead({ title, description, icon: Icon, crumb, crumbs = [], current, children }: PageHeadProps) {
+  const trail = crumb ? [crumb, ...crumbs] : crumbs;
+
   return (
     <>
       <div className="-mt-1 mb-4 flex items-center gap-1.5 text-sm text-slate-500">
         <HomeIcon className="size-4" />
         <ChevronRightIcon className="size-3.5" />
-        {crumb && (
-          <>
-            {crumb.href ? (
-              <AppLink href={crumb.href} className="hover:text-slate-700">
-                {crumb.label}
+        {trail.map((item) => (
+          <span key={item.label} className="contents">
+            {item.href ? (
+              <AppLink href={item.href} className="hover:text-slate-700">
+                {item.label}
               </AppLink>
             ) : (
-              <span>{crumb.label}</span>
+              <span>{item.label}</span>
             )}
             <ChevronRightIcon className="size-3.5" />
-          </>
-        )}
+          </span>
+        ))}
         <span className="font-medium text-slate-700">{current ?? title}</span>
       </div>
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

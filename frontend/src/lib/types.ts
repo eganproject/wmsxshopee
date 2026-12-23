@@ -1981,3 +1981,75 @@ export type BackupsPage = {
   can: { create: boolean; delete: boolean };
   urls: { store: string };
 };
+
+export type UserRow = {
+  id: number;
+  name: string;
+  username: string;
+  email: string;
+  initials: string;
+  roles: string[];
+  all_warehouses: boolean;
+  warehouses: string[];
+  all_shops: boolean;
+  shops: string[];
+  is_active: boolean;
+  last_login_human: string | null;
+  is_self: boolean;
+  manageable: boolean;
+  edit_url: string;
+};
+
+export type UsersPage = {
+  query: Query;
+  filtered: boolean;
+  roles: Option[];
+  rows: UserRow[];
+  pagination: Pagination;
+  can: MasterCan;
+  urls: { create: string };
+};
+
+export type PermissionGroup = { key: string; label: string; icon: string; permissions: { name: string; label: string }[] };
+
+export type ShopOption = { key: string; platform: "shopee" | "tiktok"; name: string; warehouse_id: number | null; warehouse: string | null; is_active: boolean };
+
+export type UserForm = {
+  record: {
+    id: number | null;
+    name: string | null;
+    username: string | null;
+    email: string | null;
+    phone: string | null;
+    is_active: boolean;
+    roles: number[];
+    permissions: string[];
+    all_warehouses: boolean;
+    warehouses: number[];
+    all_shops: boolean;
+    shops: string[];
+  };
+  is_self: boolean;
+  roles: { id: number; name: string; is_super_admin: boolean; permissions: string[] }[];
+  permission_groups: PermissionGroup[];
+  warehouses: WarehouseOption[];
+  can_grant_all_warehouses: boolean;
+  shops: ShopOption[];
+  can_grant_all_shops: boolean;
+  urls: { back: string; submit: string };
+};
+
+export type RoleRow = { id: number; name: string; is_super_admin: boolean; permissions_count: number; users_count: number; edit_url: string; users_url: string };
+
+export type RolesPage = {
+  total_permissions: number;
+  rows: RoleRow[];
+  can: MasterCan & { users: boolean };
+  urls: { create: string };
+};
+
+export type RoleForm = {
+  record: { id: number | null; name: string | null; permissions: string[] };
+  permission_groups: PermissionGroup[];
+  urls: { back: string; submit: string };
+};

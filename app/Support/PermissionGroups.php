@@ -33,6 +33,22 @@ class PermissionGroups
             ->values();
     }
 
+    /**
+     * Bentuk untuk frontend Next.js (ikon tanpa awalan heroicon-o-).
+     *
+     * @param  Collection<int, string>|null  $only
+     * @return list<array{key: string, label: string, icon: string, permissions: list<array{name: string, label: string}>}>
+     */
+    public static function api(?Collection $only = null): array
+    {
+        return self::all($only)->map(fn (array $group) => [
+            'key' => $group['key'],
+            'label' => $group['label'],
+            'icon' => $group['icon'],
+            'permissions' => $group['permissions']->values()->all(),
+        ])->values()->all();
+    }
+
     public static function label(string $permission): string
     {
         [$module, $action] = array_pad(explode('.', $permission, 2), 2, null);
