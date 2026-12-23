@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\Admin\ActivityLogController as ApiActivityLogController;
 use App\Http\Controllers\Api\Admin\BackupController as ApiBackupController;
+use App\Http\Controllers\Api\Admin\MobileAppController as ApiMobileAppController;
 use App\Http\Controllers\Api\Admin\PerformanceController as ApiPerformanceController;
 use App\Http\Controllers\Api\Admin\RoleController as ApiRoleController;
 use App\Http\Controllers\Api\Admin\UserController as ApiUserController;
@@ -33,6 +34,7 @@ use App\Http\Controllers\Api\Master\UnitController as MasterUnitController;
 use App\Http\Controllers\Api\Master\WarehouseController as MasterWarehouseController;
 use App\Http\Controllers\Api\Master\ZoneController as MasterZoneController;
 use App\Http\Controllers\Api\MeController;
+use App\Http\Controllers\Api\NotificationController as ApiNotificationController;
 use App\Http\Controllers\Api\ProfileController as ApiProfileController;
 use App\Http\Controllers\Api\ReportController as ApiReportController;
 use App\Http\Controllers\Api\Sales\OrderController;
@@ -89,7 +91,21 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::get('roles/{role}/form', [ApiRoleController::class, 'form'])->middleware('can:roles.edit')->name('roles.edit');
         Route::put('roles/{role}', [ApiRoleController::class, 'update'])->middleware('can:roles.edit')->name('roles.update');
         Route::delete('roles/{role}', [ApiRoleController::class, 'destroy'])->middleware('can:roles.delete')->name('roles.destroy');
+
+        Route::get('mobile-app', [ApiMobileAppController::class, 'page'])->middleware('can:mobile.access')->name('mobile-app');
+        Route::prefix('mobile-app/releases')->name('mobile-app.releases.')->middleware('can:mobile.releases')->group(function () {
+            Route::get('form', [ApiMobileAppController::class, 'form'])->name('create');
+            Route::post('/', [ApiMobileAppController::class, 'store'])->name('store');
+            Route::get('{release}/form', [ApiMobileAppController::class, 'form'])->name('edit');
+            Route::put('{release}', [ApiMobileAppController::class, 'update'])->name('update');
+            Route::delete('{release}', [ApiMobileAppController::class, 'destroy'])->name('destroy');
+        });
     });
+
+    // Notifikasi: lonceng (ringkasan) dan halaman lengkap; isinya sudah dibatasi hak akses per grup.
+    Route::get('notifications', [ApiNotificationController::class, 'index'])->name('notifications.index');
+    Route::get('notifications/summary', [ApiNotificationController::class, 'summary'])->name('notifications.summary');
+    Route::post('notifications/read', [ApiNotificationController::class, 'read'])->middleware('throttle:60,1')->name('notifications.read');
 
     Route::prefix('sales')->name('sales.')->group(function () {
         Route::get('orders', [OrderController::class, 'index'])->middleware('can:sales.view')->name('orders.index');

@@ -39,6 +39,7 @@ class PermissionCoverageTest extends TestCase
         'tiktok.settings.edit', 'tiktok.shops.index',
         // API frontend Next.js: profil sendiri; dashboard dicek per panel seperti route web-nya.
         'api.me', 'api.dashboard', 'api.session', 'api.settings', 'api.profile.show', 'api.profile.update', 'api.profile.password',
+        'api.notifications.index', 'api.notifications.summary', 'api.notifications.read',
     ];
 
     /** @return list<RouteDefinition> */

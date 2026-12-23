@@ -58,7 +58,7 @@ class MeController extends Controller
             'links' => [
                 'profile' => Frontend::url('profile.edit'),
                 'settings' => Frontend::url('settings'),
-                'notifications' => route('notifications.index'),
+                'notifications' => Frontend::url('notifications.index'),
                 'logout' => route('logout'),
             ],
         ]);

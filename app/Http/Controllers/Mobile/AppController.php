@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Mobile;
 
 use App\Http\Controllers\Controller;
 use App\Models\MobileAppRelease;
-use App\Support\Barcode;
+use App\Support\Admin\MobileReleases;
 use App\Support\MobileApp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,16 +17,7 @@ class AppController extends Controller
 {
     public function page(Request $request): View
     {
-        // Link di halaman & QR berlaku 7 hari, cukup untuk dibagikan ke HP tim gudang.
-        $app = MobileApp::version($request, 7);
-
-        return view('mobile-app.page', [
-            'app' => $app,
-            'qr' => Barcode::qr($app['url']),
-            'releases' => $request->user()->can('mobile.releases')
-                ? MobileAppRelease::with('creator')->orderByDesc('version_code')->get()
-                : collect(),
-        ]);
+        return view('mobile-app.page', (new MobileReleases($request))->pageViewData());
     }
 
     /** Versi APK terbaru, dipakai aplikasi untuk menawarkan (atau mewajibkan) update. */

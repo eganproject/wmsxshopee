@@ -7,7 +7,6 @@ import clsx from "clsx";
 import {
   ArrowRightStartOnRectangleIcon,
   Bars3Icon,
-  BellIcon,
   ChevronDoubleLeftIcon,
   ChevronDoubleRightIcon,
   ChevronDownIcon,
@@ -22,6 +21,7 @@ import {
 import type { Me, NavEntry } from "@/lib/types";
 import { Icon } from "@/components/icon";
 import { Avatar } from "@/components/avatar";
+import { NotificationBell } from "@/components/notifications/bell";
 import { AppLink } from "@/components/ui/app-link";
 import { logout } from "@/lib/session";
 import { useStored } from "@/lib/use-stored";
@@ -212,9 +212,7 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
 
           <div className="min-w-0 flex-1">{breadcrumb && <nav className="flex items-center gap-1.5 text-sm text-slate-500 [&_svg]:size-3.5 [&_svg]:shrink-0">{breadcrumb}</nav>}</div>
 
-          <a href={me.links.notifications} className="btn-icon" title="Notifikasi" aria-label="Notifikasi">
-            <BellIcon />
-          </a>
+          <NotificationBell href={me.links.notifications} />
 
           <button type="button" className="btn-icon" onClick={cycleTheme} title={themeLabels[theme]} aria-label={themeLabels[theme]}>
             {theme === "light" ? <SunIcon /> : theme === "dark" ? <MoonIcon /> : <ComputerDesktopIcon />}
