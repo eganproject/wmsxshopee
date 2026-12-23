@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\AlertService;
+use App\Support\Notifications;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -26,22 +27,10 @@ class NotificationController extends Controller
      * Tandai dibaca: satu baris (group + item), satu grup (group), atau semuanya.
      * Peringatannya tetap tampil selama masalahnya ada, hanya tidak dihitung baru lagi.
      */
-    public function read(Request $request, AlertService $alerts): RedirectResponse
+    public function read(Request $request, Notifications $notifications): RedirectResponse
     {
-        $data = $request->validate([
-            'group' => ['nullable', 'string', 'max:40', 'regex:/^[a-z_]+$/'],
-            'item' => ['nullable', 'string', 'max:191'],
-        ]);
+        [$type, $message] = $notifications->read($request, $request->user());
 
-        $user = $request->user();
-        $group = $data['group'] ?? null;
-
-        if ($group !== null && ! empty($data['item'])) {
-            $alerts->markItemRead($user, $group, $data['item']);
-        } else {
-            $alerts->markRead($user, $group);
-        }
-
-        return back()->with('success', $group === null ? 'Semua notifikasi ditandai sudah dibaca.' : 'Notifikasi ditandai sudah dibaca.');
+        return back()->with($type, $message);
     }
 }

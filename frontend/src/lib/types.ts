@@ -2053,3 +2053,69 @@ export type RoleForm = {
   permission_groups: PermissionGroup[];
   urls: { back: string; submit: string };
 };
+
+export type AlertTone = "rose" | "amber" | "slate";
+
+export type NotificationsSummary = {
+  total: number;
+  unread: number;
+  groups: { key: string; label: string; hint: string; count: number; unread: number; icon: string; tone: AlertTone }[];
+  urls: { index: string };
+};
+
+export type NotificationItem = {
+  key: string;
+  unread: boolean;
+  title: string;
+  title_url: string | null;
+  mono: boolean;
+  subtitle: string | null;
+  lines: { text: string; tone?: "rose" | "amber" | "emerald" | null; mono?: boolean }[];
+  right: { primary: string; primary_tone?: "rose" | "amber" | "muted" | null; secondary?: string | null; secondary_title?: string | null } | null;
+  action: { label: string; url: string; icon?: string } | null;
+};
+
+export type NotificationGroup = {
+  key: string;
+  label: string;
+  hint: string;
+  count: number;
+  unread: number;
+  icon: string;
+  tone: AlertTone;
+  actions: { label: string; url: string; primary: boolean }[];
+  items: NotificationItem[];
+  more: number;
+};
+
+export type NotificationsPage = { unread: number; total: number; groups: NotificationGroup[]; urls: { reorder: string | null } };
+
+export type MobileAppPage = {
+  app: { version_name: string; version_code: number; url: string; changelog: string | null };
+  qr: string | null;
+  host: string;
+  can: { releases: boolean };
+  releases: {
+    id: number;
+    version_name: string;
+    version_code: number;
+    changelog: string | null;
+    is_mandatory: boolean;
+    is_latest: boolean;
+    size: string;
+    created_at: string;
+    creator: string | null;
+    source: string;
+    download_url: string;
+    edit_url: string;
+  }[];
+  urls: { create: string | null };
+};
+
+export type ReleaseForm = {
+  record: { id: number | null; version_name: string | null; version_code: number | null; changelog: string | null; is_mandatory: boolean; size: string | null };
+  latest: { version_name: string; version_code: number } | null;
+  github_template: string;
+  max_upload_mb: number;
+  urls: { back: string; submit: string };
+};

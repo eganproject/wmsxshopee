@@ -50,6 +50,13 @@ import {
   TrashIcon,
   ArrowRightEndOnRectangleIcon,
   ArrowLeftStartOnRectangleIcon,
+  GiftIcon,
+  HandRaisedIcon,
+  ArchiveBoxXMarkIcon,
+  SignalSlashIcon,
+  DocumentIcon,
+  LinkIcon,
+  ShieldExclamationIcon,
 } from "@heroicons/react/24/outline";
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
@@ -106,6 +113,13 @@ const icons: Record<string, IconComponent> = {
   trash: TrashIcon,
   "arrow-right-end-on-rectangle": ArrowRightEndOnRectangleIcon,
   "arrow-left-start-on-rectangle": ArrowLeftStartOnRectangleIcon,
+  gift: GiftIcon,
+  "hand-raised": HandRaisedIcon,
+  "archive-box-x-mark": ArchiveBoxXMarkIcon,
+  "signal-slash": SignalSlashIcon,
+  document: DocumentIcon,
+  link: LinkIcon,
+  "shield-exclamation": ShieldExclamationIcon,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {
