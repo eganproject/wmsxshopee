@@ -108,6 +108,13 @@ proses `next start` dijaga Supervisor (`deploy/supervisor-optisync-web.conf`), n
 - Backend: `App\Http\Requests\Inventory\{StockCountRequest,StockCountLinesRequest,StockMovementRequest,SkuSettingsRequest}` + `App\Support\Inventory\{Counts,ManualMovements,SkuSettings}` dipakai controller Blade dan API. `StockMovementRequest::prepareForValidation()` menolak jenis mutasi yang bukan manual dengan 404 sebelum validasi (menjaga perilaku lama). `GlobalSearch` dan menu Catat Mutasi memakai `Frontend::url` supaya tautan ikut pindah ke Next saat flag aktif.
 - Masih Blade: cetak lembar hitung (`inventory.counts.sheet`), impor SKU per Gudang, impor stok awal.
 
+## Halaman Marketplace (fase 4b-1)
+
+- `/app/marketplace/toko` (Toko Marketplace), `/app/marketplace/status-produk` (Status Produk), `/app/marketplace/riwayat-sinkron` (Riwayat Sinkron). Backend: `App\Support\Marketplace\{Shops,ShopActions,ProductStatus,SyncLogs}` dipakai controller Blade dan `Api\Marketplace\*` (`GET /api/marketplace/shops|products|sync-logs`, aksi per toko `PUT/DELETE /api/marketplace/shops/{platform}/{shop}` + `/refresh`, `/sync`, `/order-processing`, `POST /api/marketplace/sync-products`, aksi riwayat `retry-stock`, `retry-push`, `failed-jobs/retry/{job?}`, `DELETE failed-jobs/{job?}`). Semua di balik `can:marketplace.view`; izin per platform (`shopee.connect`, `tiktok.sync`, dst.) dicek di tiap aksi.
+- Hubungkan toko (OAuth) tetap lewat Laravel: form di `ConnectCard` mem-POST ke `/shopee/shops/connect` atau `/tiktok/shops/connect` dengan `_token` dari `useMe().csrf_token`, lalu pengguna diarahkan ke Shopee / TikTok. Pemetaan SKU, Produk Channel, Salin Produk dan Pengaturan Marketplace masih Blade (fase 4b-2).
+- Aksi per baris (ganti gudang, Kirim stok, Proses pesanan di Optima, sinkron, perbarui token, hapus) memanggil API lalu `router.refresh()`; dialog konfirmasi memakai `ConfirmDialog`. `page.tsx` memberi `key` dari query + status tiap baris agar `value` select/checkbox ikut data terbaru.
+- Komponen: `src/components/marketplace/{marketplace-page (MarketplacePageHead, PlatformBadge), sync-products-button, shops-view, product-status-view, sync-logs-view}.tsx`. Tautan filter selalu diawali konstanta path halaman (`SHOPS_PATH` dll.) karena `withQuery()` hanya mengembalikan query string.
+
 ## Halaman Laporan (fase 4a)
 
 - Halaman: `/laporan` (kartu semua laporan) dan `/laporan/[laporan]` dengan slug `stok-per-lokasi`, `saldo-per-tanggal`, `pergerakan-barang`, `fast-slow-moving`, `stok-minimum`, `saran-pembelian`, `prakiraan-stok-habis`, `barang-hilang` (slug ada di `App\Support\ReportsMenu`). Data dari `GET /api/reports` dan `GET /api/reports/{slug}?...` dengan query string yang sama persis seperti halaman Blade.

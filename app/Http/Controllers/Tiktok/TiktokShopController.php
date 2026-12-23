@@ -3,13 +3,13 @@
 namespace App\Http\Controllers\Tiktok;
 
 use App\Http\Controllers\Controller;
-use App\Jobs\RunMarketplaceTask;
 use App\Models\TiktokShop;
 use App\Models\Warehouse;
 use App\Rules\AccessibleRecord;
 use App\Services\Tiktok\TiktokAuth;
 use App\Services\Tiktok\TiktokClient;
 use App\Services\Tiktok\TiktokException;
+use App\Support\Marketplace\ShopActions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -117,50 +117,31 @@ class TiktokShopController extends Controller
 
     public function update(Request $request, TiktokShop $shop): RedirectResponse
     {
-        $data = $request->validate([
-            'warehouse_id' => ['required', Rule::exists('warehouses', 'id'), new AccessibleRecord(Warehouse::class)],
-            'is_active' => ['nullable', 'boolean'],
-            'stock_push' => ['nullable', 'boolean'],
-        ], [], ['warehouse_id' => 'gudang pengirim']);
+        [$type, $message] = ShopActions::update($request, $shop);
 
-        $shop->update([...$data, 'is_active' => $data['is_active'] ?? false, 'stock_push' => ($data['stock_push'] ?? false) && $shop->process_orders]);
-
-        return back()->with('success', "Toko {$shop->displayName()} diperbarui.");
+        return back()->with($type, $message);
     }
 
-    public function refresh(TiktokShop $shop, TiktokAuth $auth): RedirectResponse
+    public function refresh(TiktokShop $shop): RedirectResponse
     {
-        try {
-            $client = TiktokClient::make();
-            $auth->refresh($shop, $client);
-            $auth->syncShopInfo($shop, $client);
-        } catch (TiktokException $e) {
-            return back()->with('error', $e->getMessage());
-        }
+        [$type, $message] = ShopActions::refresh($shop);
 
-        return back()->with('success', "Token toko {$shop->displayName()} diperbarui.");
+        return back()->with($type, $message);
     }
 
     /** Tarik pesanan lalu kirim stok sekarang (biasanya berjalan terjadwal). */
     public function sync(Request $request, TiktokShop $shop): RedirectResponse
     {
-        abort_unless($request->user()->canAccessWarehouse($shop->warehouse_id), 403, 'Anda tidak punya akses ke gudang toko ini.');
+        [$type, $message] = ShopActions::sync($request, $shop);
 
-        if (! $shop->isSyncable()) {
-            return back()->with('error', "Toko {$shop->displayName()} belum bisa disinkron: pastikan terhubung, aktif dan punya gudang pengirim.");
-        }
-
-        // Lewat antrean: sinkron toko besar bisa lebih lama dari batas waktu nginx (504).
-        return RunMarketplaceTask::start('orders', 'tiktok', $shop, $request->user()->id)
-            ? back()->with('success', RunMarketplaceTask::queuedMessage())
-            : back()->with('warning', RunMarketplaceTask::busyMessage());
+        return back()->with($type, $message);
     }
 
     /** Hapus koneksi di Optima. Akses app di sisi TikTok dicabut pemilik toko dari Seller Center. */
     public function destroy(TiktokShop $shop): RedirectResponse
     {
-        $shop->delete();
+        [$type, $message] = ShopActions::destroy($shop);
 
-        return redirect()->route('marketplace.shops', ['platform' => 'tiktok'])->with('success', "Koneksi toko {$shop->displayName()} dihapus.");
+        return redirect()->route('marketplace.shops', ['platform' => 'tiktok'])->with($type, $message);
     }
 }
