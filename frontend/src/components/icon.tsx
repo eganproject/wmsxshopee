@@ -41,6 +41,11 @@ import {
   UserCircleIcon,
   UsersIcon,
   ViewfinderCircleIcon,
+  ListBulletIcon,
+  ArrowUpTrayIcon,
+  WrenchScrewdriverIcon,
+  SparklesIcon,
+  PencilSquareIcon,
 } from "@heroicons/react/24/outline";
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
@@ -88,6 +93,11 @@ const icons: Record<string, IconComponent> = {
   "map-pin": MapPinIcon,
   "calendar-days": CalendarDaysIcon,
   "arrow-trending-up": ArrowTrendingUpIcon,
+  "list-bullet": ListBulletIcon,
+  "arrow-up-tray": ArrowUpTrayIcon,
+  "wrench-screwdriver": WrenchScrewdriverIcon,
+  sparkles: SparklesIcon,
+  "pencil-square": PencilSquareIcon,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {

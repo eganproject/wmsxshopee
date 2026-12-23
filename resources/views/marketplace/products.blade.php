@@ -82,7 +82,7 @@
                         @foreach ($columns as $column)
                             <th class="h-auto min-w-44 px-4 py-1.5 font-normal">
                                 <x-marketplace.platform-badge :platform="$column['platform']" />
-                                <a href="{{ route($column['platform'].'.mappings.index', $column['shop']) }}" class="mt-0.5 block hover:text-slate-700">{{ $column['shop']->displayName() }}</a>
+                                <a href="{{ \App\Support\Frontend::url($column['platform'].'.mappings.index', ['shop' => $column['shop']]) }}" class="mt-0.5 block hover:text-slate-700">{{ $column['shop']->displayName() }}</a>
                                 @if (($column['shop']->environment ?? null) === 'test')<span class="text-amber-600">test</span>@endif
                             </th>
                         @endforeach

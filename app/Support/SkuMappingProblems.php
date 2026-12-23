@@ -103,7 +103,7 @@ class SkuMappingProblems
         $canMap = (bool) $user?->can("{$p}.mapping");
         $canSync = (bool) $user?->can("{$p}.sync") && $shop->isSyncable() && $shop->stock_push;
         $list = fn (string $status, string $label = 'Lihat', string $icon = 'heroicon-o-list-bullet') => [
-            'label' => $label, 'href' => route("{$p}.mappings.index", [$shop, 'status' => $status]), 'method' => 'GET', 'icon' => $icon, 'primary' => false,
+            'label' => $label, 'href' => Frontend::url("{$p}.mappings.index", ['shop' => $shop, 'status' => $status]), 'method' => 'GET', 'icon' => $icon, 'primary' => false,
         ];
         $problems = [];
 

@@ -12,6 +12,7 @@ use App\Models\ShopeeSkuMapping;
 use App\Models\TiktokShop;
 use App\Models\TiktokSkuMapping;
 use App\Services\WarehouseSupply;
+use App\Support\Frontend;
 use App\Support\XlsxExport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -265,7 +266,7 @@ class ProductStatus
                 'platform' => $c['platform'],
                 'name' => $c['shop']->displayName(),
                 'test' => ($c['shop']->environment ?? null) === 'test',
-                'mappings_url' => route($c['platform'].'.mappings.index', $c['shop']),
+                'mappings_url' => Frontend::url($c['platform'].'.mappings.index', ['shop' => $c['shop']]),
             ])->values()->all(),
             'summary' => $this->summary(),
             'statuses' => collect(MarketplaceProductStatusController::STATUSES)->map(fn ($label, $key) => ['value' => $key, 'label' => $label])->values()->all(),

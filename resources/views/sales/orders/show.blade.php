@@ -203,7 +203,7 @@
                     @if ($order->hasStatus('draft') && $order->unmapped_skus !== null)
                         <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                             @can('shopee.view')
-                                <a href="{{ route('shopee.mappings.index', ['shop' => $order->shopee_shop_id, 'status' => 'unmapped']) }}" class="inline-flex items-center gap-1 font-medium underline"><x-heroicon-o-link class="size-4" /> Buka Pemetaan SKU</a>
+                                <a href="{{ \App\Support\Frontend::url('shopee.mappings.index', ['shop' => $order->shopee_shop_id, 'status' => 'unmapped']) }}" class="inline-flex items-center gap-1 font-medium underline"><x-heroicon-o-link class="size-4" /> Buka Pemetaan SKU</a>
                             @endcan
                             @if ($unmappedSkus->isNotEmpty())
                                 <a href="#sku-mapping" class="inline-flex items-center gap-1 font-medium underline"><x-heroicon-o-wrench-screwdriver class="size-4" /> Selesaikan di bawah</a>
@@ -248,7 +248,7 @@
                     @if ($order->hasStatus('draft') && $order->unmapped_skus !== null)
                         <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                             @can('tiktok.view')
-                                <a href="{{ route('tiktok.mappings.index', ['shop' => $order->tiktok_shop_id, 'status' => 'unmapped']) }}" class="inline-flex items-center gap-1 font-medium underline"><x-heroicon-o-link class="size-4" /> Buka Pemetaan SKU</a>
+                                <a href="{{ \App\Support\Frontend::url('tiktok.mappings.index', ['shop' => $order->tiktok_shop_id, 'status' => 'unmapped']) }}" class="inline-flex items-center gap-1 font-medium underline"><x-heroicon-o-link class="size-4" /> Buka Pemetaan SKU</a>
                             @endcan
                             @if ($unmappedSkus->isNotEmpty())
                                 <a href="#sku-mapping" class="inline-flex items-center gap-1 font-medium underline"><x-heroicon-o-wrench-screwdriver class="size-4" /> Selesaikan di bawah</a>

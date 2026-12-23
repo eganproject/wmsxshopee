@@ -41,6 +41,8 @@ return [
         'marketplace.shops' => '/marketplace/toko',
         'marketplace.products' => '/marketplace/status-produk',
         'marketplace.sync-logs' => '/marketplace/riwayat-sinkron',
+        'shopee.mappings.index' => '/marketplace/pemetaan/shopee/{shop}',
+        'tiktok.mappings.index' => '/marketplace/pemetaan/tiktok/{shop}',
         'reports.index' => '/laporan',
         'reports.stock-locations' => '/laporan/stok-per-lokasi',
         'reports.balance' => '/laporan/saldo-per-tanggal',
