@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Admin\PerformanceController as ApiPerformanceContro
 use App\Http\Controllers\Api\Admin\RoleController as ApiRoleController;
 use App\Http\Controllers\Api\Admin\UserController as ApiUserController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\Inventory\AreaController as ApiAreaController;
 use App\Http\Controllers\Api\Inventory\DamagedDocumentController as ApiDamagedDocumentController;
 use App\Http\Controllers\Api\Inventory\DamagedStockController as ApiDamagedStockController;
 use App\Http\Controllers\Api\Inventory\GoodsReceiptController as ApiGoodsReceiptController;
@@ -24,6 +25,7 @@ use App\Http\Controllers\Api\Marketplace\SettingController as ApiMarketplaceSett
 use App\Http\Controllers\Api\Marketplace\ShopController as ApiMarketplaceShopController;
 use App\Http\Controllers\Api\Marketplace\SkuMappingController as ApiMarketplaceSkuMappingController;
 use App\Http\Controllers\Api\Marketplace\SyncLogController as ApiMarketplaceSyncLogController;
+use App\Http\Controllers\Api\Master\BarcodeController as MasterBarcodeController;
 use App\Http\Controllers\Api\Master\BundleController as MasterBundleController;
 use App\Http\Controllers\Api\Master\CourierController as MasterCourierController;
 use App\Http\Controllers\Api\Master\LocationController as MasterLocationController;
@@ -305,5 +307,26 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
             Route::put("{$uri}/{{$param}}", [$controller, 'update'])->middleware("can:{$permission}.edit")->name("{$uri}.update");
             Route::delete("{$uri}/{{$param}}", [$controller, 'destroy'])->middleware("can:{$permission}.delete")->name("{$uri}.destroy");
         }
+    });
+
+    // Barcode alias & barcode tidak dikenali (permission sama dengan route web master.barcodes.*).
+    Route::prefix('master/barcodes')->name('master.barcodes.')->group(function () {
+        Route::middleware('can:products.view')->group(function () {
+            Route::get('/', [MasterBarcodeController::class, 'index'])->name('index');
+            Route::get('lookup', [MasterBarcodeController::class, 'lookup'])->name('lookup');
+            Route::get('misses', [MasterBarcodeController::class, 'misses'])->name('misses');
+        });
+        Route::middleware('can:products.edit')->group(function () {
+            Route::post('/', [MasterBarcodeController::class, 'store'])->name('store');
+            Route::delete('{barcode}', [MasterBarcodeController::class, 'destroy'])->name('destroy');
+            Route::post('misses/{miss}/resolve', [MasterBarcodeController::class, 'resolve'])->name('misses.resolve');
+        });
+    });
+
+    // Isi zona / rak / bin (tujuan QR label); areas.view = lihat stok atau lihat gudang.
+    Route::prefix('inventory/areas')->name('inventory.areas.')->middleware('can:areas.view')->group(function () {
+        Route::get('zones/{zone}', [ApiAreaController::class, 'zone'])->name('zone');
+        Route::get('racks/{rack}', [ApiAreaController::class, 'rack'])->name('rack');
+        Route::get('bins/{code}', [ApiAreaController::class, 'bin'])->where('code', '[^/]+')->name('bin');
     });
 });

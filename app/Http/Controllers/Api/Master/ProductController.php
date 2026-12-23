@@ -44,7 +44,6 @@ class ProductController extends MasterController
                 'labels' => route('labels.products'),
                 'bulk_update' => $can['edit'] ? route('master.products.bulk-update', $filters) : null,
                 'import' => $can['create'] ? route('master.products.import') : null,
-                'barcodes' => route('master.barcodes.index'),
             ],
             'can' => $can,
         ]);
