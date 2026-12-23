@@ -3,11 +3,8 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
-use App\Models\ShopeeSetting;
-use App\Models\ShopeeShop;
-use App\Models\TiktokSetting;
-use App\Models\TiktokShop;
 use App\Support\BackgroundTasks;
+use App\Support\Marketplace\Settings;
 use App\Support\Marketplace\ShopActions;
 use App\Support\Marketplace\Shops;
 use Illuminate\Http\JsonResponse;
@@ -80,18 +77,6 @@ class MarketplaceController extends Controller
 
     public function settings(Request $request): View
     {
-        $user = $request->user();
-        $tabs = collect(self::PLATFORMS)->filter(fn ($meta) => $user->can($meta['settings']));
-        $tab = $tabs->has($request->input('tab')) ? $request->input('tab') : $tabs->keys()->first();
-
-        return view('marketplace.settings', [
-            'tabs' => $tabs,
-            'tab' => $tab,
-            'shopee' => ShopeeSetting::current(),
-            'tiktok' => TiktokSetting::current(),
-            'shopeeHosts' => config('shopee.hosts'),
-            'tiktokHosts' => config('tiktok.hosts'),
-            'shopCounts' => ['shopee' => ShopeeShop::count(), 'tiktok' => TiktokShop::count()],
-        ]);
+        return view('marketplace.settings', (new Settings($request))->viewData());
     }
 }

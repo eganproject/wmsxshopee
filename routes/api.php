@@ -11,7 +11,10 @@ use App\Http\Controllers\Api\Inventory\StockController;
 use App\Http\Controllers\Api\Inventory\StockCountController as ApiStockCountController;
 use App\Http\Controllers\Api\Inventory\StockMovementController;
 use App\Http\Controllers\Api\Inventory\WarehouseTransferController as ApiWarehouseTransferController;
+use App\Http\Controllers\Api\Marketplace\ChannelProductController as ApiMarketplaceChannelProductController;
+use App\Http\Controllers\Api\Marketplace\ProductCopyController as ApiMarketplaceProductCopyController;
 use App\Http\Controllers\Api\Marketplace\ProductStatusController as ApiMarketplaceProductStatusController;
+use App\Http\Controllers\Api\Marketplace\SettingController as ApiMarketplaceSettingController;
 use App\Http\Controllers\Api\Marketplace\ShopController as ApiMarketplaceShopController;
 use App\Http\Controllers\Api\Marketplace\SkuMappingController as ApiMarketplaceSkuMappingController;
 use App\Http\Controllers\Api\Marketplace\SyncLogController as ApiMarketplaceSyncLogController;
@@ -116,11 +119,26 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
             Route::delete('{mapping}', [ApiMarketplaceSkuMappingController::class, 'destroy'])->whereNumber('mapping')->name('destroy');
         });
         Route::get('products', ApiMarketplaceProductStatusController::class)->name('products');
+        Route::get('channel-products', [ApiMarketplaceChannelProductController::class, 'index'])->name('channel-products');
+        Route::post('channel-products/auto-match', [ApiMarketplaceChannelProductController::class, 'autoMatch'])->name('channel-products.auto-match');
         Route::get('sync-logs', [ApiMarketplaceSyncLogController::class, 'index'])->name('sync-logs');
         Route::post('sync-logs/retry-stock', [ApiMarketplaceSyncLogController::class, 'retryStock'])->name('sync-logs.retry-stock');
         Route::post('sync-logs/retry-push', [ApiMarketplaceSyncLogController::class, 'retryPush'])->name('sync-logs.retry-push');
         Route::post('sync-logs/failed-jobs/retry/{job?}', [ApiMarketplaceSyncLogController::class, 'retryJob'])->name('sync-logs.retry-job');
         Route::delete('sync-logs/failed-jobs/{job?}', [ApiMarketplaceSyncLogController::class, 'forgetJob'])->name('sync-logs.forget-job');
+    });
+
+    Route::prefix('marketplace/copy-products')->name('marketplace.copy-products.')->middleware('can:shopee.copy')->group(function () {
+        Route::get('/', [ApiMarketplaceProductCopyController::class, 'index'])->name('index');
+        Route::post('/', [ApiMarketplaceProductCopyController::class, 'store'])->name('store');
+        Route::get('{copy}', [ApiMarketplaceProductCopyController::class, 'show'])->whereNumber('copy')->name('show');
+        Route::post('{copy}/retry', [ApiMarketplaceProductCopyController::class, 'retry'])->whereNumber('copy')->name('retry');
+    });
+
+    Route::prefix('marketplace/settings')->name('marketplace.settings.')->group(function () {
+        Route::get('/', [ApiMarketplaceSettingController::class, 'index'])->middleware('can:marketplace.settings')->name('index');
+        Route::put('shopee', [ApiMarketplaceSettingController::class, 'updateShopee'])->middleware('can:shopee.settings')->name('shopee');
+        Route::put('tiktok', [ApiMarketplaceSettingController::class, 'updateTiktok'])->middleware('can:tiktok.settings')->name('tiktok');
     });
 
     Route::prefix('reports')->name('reports.')->middleware('can:reports.view')->group(function () {

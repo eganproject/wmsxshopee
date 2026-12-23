@@ -10,6 +10,7 @@ use App\Rules\AccessibleRecord;
 use App\Services\Shopee\ShopeeAuth;
 use App\Services\Shopee\ShopeeClient;
 use App\Services\Shopee\ShopeeException;
+use App\Support\Frontend;
 use App\Support\Marketplace\ShopActions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +29,7 @@ class ShopeeShopController extends Controller
         $client = ShopeeClient::make();
 
         if (! $client->isConfigured()) {
-            return redirect()->route('marketplace.settings', ['tab' => 'shopee'])->with('error', 'Isi Partner ID & Partner Key Shopee dulu sebelum menghubungkan toko.');
+            return redirect(Frontend::url('marketplace.settings', ['tab' => 'shopee']))->with('error', 'Isi Partner ID & Partner Key Shopee dulu sebelum menghubungkan toko.');
         }
 
         $state = Str::random(32);

@@ -233,7 +233,7 @@
                         <tbody>
                             @foreach ($history as $batch)
                                 <tr class="border-t border-slate-100 hover:bg-slate-50/60">
-                                    <td class="px-4 py-2 whitespace-nowrap text-slate-600"><a href="{{ route('marketplace.copy-products.show', $batch) }}" class="font-medium text-slate-900 hover:underline">{{ $batch->created_at->translatedFormat('d M Y H:i') }}</a></td>
+                                    <td class="px-4 py-2 whitespace-nowrap text-slate-600"><a href="{{ \App\Support\Frontend::url('marketplace.copy-products.show', ['copy' => $batch]) }}" class="font-medium text-slate-900 hover:underline">{{ $batch->created_at->translatedFormat('d M Y H:i') }}</a></td>
                                     <td class="px-4 py-2 text-slate-700">{{ $batch->sourceShop?->displayName() ?? '-' }} → {{ $batch->targetShop?->displayName() ?? '-' }}</td>
                                     <td class="px-4 py-2 text-right tabular-nums">{{ $num($batch->total) }}</td>
                                     <td class="px-4 py-2 text-right tabular-nums text-emerald-700">{{ $num($batch->succeeded) }}</td>

@@ -1,5 +1,5 @@
 @php
-    use App\Http\Controllers\Marketplace\MarketplaceChannelProductController as Channel;
+    use App\Support\Marketplace\ChannelProducts as Channel;
     use App\Support\StockPushError;
 
     $money = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.');

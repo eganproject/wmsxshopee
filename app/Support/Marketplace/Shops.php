@@ -208,7 +208,7 @@ class Shops
                 'configured' => $configured,
                 'actions' => $connectable->keys()->mapWithKeys(fn ($p) => [$p => route("{$p}.shops.connect")])->all(),
                 'shopee_environment' => ShopeeSetting::ENVIRONMENTS[$shopee->environment] ?? $shopee->environment,
-                'settings_url' => $user->can('marketplace.settings') ? route('marketplace.settings') : null,
+                'settings_url' => $user->can('marketplace.settings') ? Frontend::url('marketplace.settings') : null,
             ],
             'warehouses' => $warehouses->map(fn ($w) => ['id' => $w->id, 'label' => "{$w->code} · {$w->name}"])->values()->all(),
             'rows' => $rows,
@@ -216,7 +216,7 @@ class Shops
             'sync_products' => self::syncProductsButton($this->request),
             'urls' => [
                 'products' => Frontend::url('marketplace.products', array_filter(['platform' => $platform])),
-                'settings' => route('marketplace.settings', array_filter(['tab' => $platform])),
+                'settings' => Frontend::url('marketplace.settings', array_filter(['tab' => $platform])),
             ],
             'filtered' => $this->request->hasAny(['search', 'status']),
         ];
