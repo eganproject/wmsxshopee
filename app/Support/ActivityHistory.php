@@ -19,7 +19,7 @@ class ActivityHistory
         $more = $logs->count() > $limit;
 
         return [
-            'more_url' => $more && $user->can('activity.view') ? route('admin.activity.index', ['search' => Activity::label($subject)]) : null,
+            'more_url' => $more && $user->can('activity.view') ? Frontend::url('admin.activity.index', ['search' => Activity::label($subject)]) : null,
             'logs' => $logs->take($limit)->map(fn ($log) => [
                 'id' => $log->id,
                 'event' => $log->event,

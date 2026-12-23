@@ -13,7 +13,7 @@ function format(value: unknown): string {
 }
 
 /** Tabel nilai sebelum → sesudah (x-activity.changes). */
-export function Changes({ log }: { log: OrderHistory["logs"][number] }) {
+export function Changes({ log }: { log: Pick<HistoryLog, "event" | "changes"> }) {
   const isCreate = log.event === "created";
   const isDelete = log.event === "deleted";
 
@@ -40,20 +40,28 @@ export function Changes({ log }: { log: OrderHistory["logs"][number] }) {
                   <>
                     {!isCreate && (
                       <td className="px-3 py-1.5">
-                        {oldList.length === 0 ? <span className="text-slate-400">—</span> : oldList.map((line, i) => (
-                          <p key={i} className={clsx("font-mono text-xs", !isDelete && !newList.includes(line) ? "text-rose-600 line-through decoration-rose-300" : "text-slate-600")}>
-                            {line}
-                          </p>
-                        ))}
+                        {oldList.length === 0 ? (
+                          <span className="text-slate-400">—</span>
+                        ) : (
+                          oldList.map((line, i) => (
+                            <p key={i} className={clsx("font-mono text-xs", !isDelete && !newList.includes(line) ? "text-rose-600 line-through decoration-rose-300" : "text-slate-600")}>
+                              {line}
+                            </p>
+                          ))
+                        )}
                       </td>
                     )}
                     {!isDelete && (
                       <td className="px-3 py-1.5">
-                        {newList.length === 0 ? <span className="text-slate-400">—</span> : newList.map((line, i) => (
-                          <p key={i} className={clsx("font-mono text-xs", !isCreate && !oldList.includes(line) ? "text-emerald-700" : "text-slate-600")}>
-                            {line}
-                          </p>
-                        ))}
+                        {newList.length === 0 ? (
+                          <span className="text-slate-400">—</span>
+                        ) : (
+                          newList.map((line, i) => (
+                            <p key={i} className={clsx("font-mono text-xs", !isCreate && !oldList.includes(line) ? "text-emerald-700" : "text-slate-600")}>
+                              {line}
+                            </p>
+                          ))
+                        )}
                       </td>
                     )}
                   </>

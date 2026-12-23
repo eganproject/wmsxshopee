@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Warehouse;
+use App\Support\Frontend;
 use App\Support\Navigation;
 use App\Support\SettingsMenu;
 use Illuminate\Http\JsonResponse;
@@ -49,14 +50,14 @@ class MeController extends Controller
                     'label' => $item['label'],
                     'description' => $item['description'],
                     'route' => $item['route'],
-                    'url' => route($item['route']),
+                    'url' => Frontend::url($item['route']),
                     'icon' => $item['icon'],
                 ])->values(),
             ])->values(),
             'warehouses' => Warehouse::query()->orderBy('code')->get(['id', 'code', 'name', 'is_active']),
             'links' => [
-                'profile' => route('profile.edit'),
-                'settings' => route('settings'),
+                'profile' => Frontend::url('profile.edit'),
+                'settings' => Frontend::url('settings'),
                 'notifications' => route('notifications.index'),
                 'logout' => route('logout'),
             ],
