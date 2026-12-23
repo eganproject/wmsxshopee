@@ -91,9 +91,12 @@ class ApiNotificationsMobileTest extends TestCase
         $admin = $this->superAdmin();
 
         $summary = $this->actingAs($admin)->getJson('/api/notifications/summary')->assertOk()->json();
-        $this->assertSame(2, $summary['unread']);
+        // Grup lain (mis. backup, tergantung jam CI) bisa ikut terhitung; yang pasti adalah grup pesanan tertunda.
+        $pending = collect($summary['groups'])->firstWhere('key', 'pending_orders');
+        $this->assertSame(2, $pending['unread']);
+        $this->assertGreaterThanOrEqual(2, $summary['unread']);
         $this->assertSame('/app/notifikasi', $summary['urls']['index']);
-        $this->assertSame('pending_orders', $summary['groups'][0]['key']);
+        $this->assertTrue($summary['groups'][0]['unread'] > 0, 'grup yang belum dibaca tampil lebih dulu');
 
         $this->postJson('/api/notifications/read', ['group' => 'pending_orders', 'item' => (string) $first->id])->assertOk()->assertJsonPath('type', 'success');
         $this->assertSame(1, app(AlertService::class)->groups($admin)['pending_orders']['unread']);
