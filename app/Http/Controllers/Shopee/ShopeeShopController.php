@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Shopee;
 
 use App\Http\Controllers\Controller;
-use App\Jobs\RunMarketplaceTask;
 use App\Models\ShopeeSetting;
 use App\Models\ShopeeShop;
 use App\Models\Warehouse;
@@ -11,6 +10,7 @@ use App\Rules\AccessibleRecord;
 use App\Services\Shopee\ShopeeAuth;
 use App\Services\Shopee\ShopeeClient;
 use App\Services\Shopee\ShopeeException;
+use App\Support\Marketplace\ShopActions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -80,53 +80,31 @@ class ShopeeShopController extends Controller
 
     public function update(Request $request, ShopeeShop $shop): RedirectResponse
     {
-        $data = $request->validate([
-            'warehouse_id' => ['required', Rule::exists('warehouses', 'id'), new AccessibleRecord(Warehouse::class)],
-            'is_active' => ['nullable', 'boolean'],
-            'stock_push' => ['nullable', 'boolean'],
-        ], [], ['warehouse_id' => 'gudang pengirim']);
+        [$type, $message] = ShopActions::update($request, $shop);
 
-        $shop->update([...$data, 'is_active' => $data['is_active'] ?? false, 'stock_push' => ($data['stock_push'] ?? false) && $shop->process_orders]);
-
-        return back()->with('success', "Toko {$shop->displayName()} diperbarui.");
+        return back()->with($type, $message);
     }
 
-    public function refresh(ShopeeShop $shop, ShopeeAuth $auth): RedirectResponse
+    public function refresh(ShopeeShop $shop): RedirectResponse
     {
-        try {
-            $client = ShopeeClient::make($shop->environment);
-            $auth->refresh($shop, $client);
-            $auth->syncShopInfo($client, $shop);
-        } catch (ShopeeException $e) {
-            return back()->with('error', $e->getMessage());
-        }
+        [$type, $message] = ShopActions::refresh($shop);
 
-        return back()->with('success', "Token toko {$shop->displayName()} diperbarui.");
+        return back()->with($type, $message);
     }
 
     /** Tarik pesanan, resi & retur lalu kirim stok sekarang (biasanya berjalan terjadwal). */
     public function sync(Request $request, ShopeeShop $shop): RedirectResponse
     {
-        abort_unless($request->user()->canAccessWarehouse($shop->warehouse_id), 403, 'Anda tidak punya akses ke gudang toko ini.');
+        [$type, $message] = ShopActions::sync($request, $shop);
 
-        if (! $shop->isSyncable()) {
-            return back()->with('error', "Toko {$shop->displayName()} belum bisa disinkron: pastikan terhubung, aktif dan punya gudang pengirim.");
-        }
-
-        // Lewat antrean: sinkron toko besar bisa lebih lama dari batas waktu nginx (504).
-        return RunMarketplaceTask::start('orders', 'shopee', $shop, $request->user()->id)
-            ? back()->with('success', RunMarketplaceTask::queuedMessage())
-            : back()->with('warning', RunMarketplaceTask::busyMessage());
+        return back()->with($type, $message);
     }
 
-    /**
-     * Hapus koneksi di Optima (token & pemetaan SKU ikut terhapus). Akses app
-     * di sisi Shopee dicabut pemilik toko dari Seller Centre bila perlu.
-     */
+    /** Hapus koneksi di Optima (token & pemetaan SKU ikut terhapus). */
     public function destroy(ShopeeShop $shop): RedirectResponse
     {
-        $shop->delete();
+        [$type, $message] = ShopActions::destroy($shop);
 
-        return redirect()->route('marketplace.shops', ['platform' => 'shopee'])->with('success', "Koneksi toko {$shop->displayName()} dihapus.");
+        return redirect()->route('marketplace.shops', ['platform' => 'shopee'])->with($type, $message);
     }
 }

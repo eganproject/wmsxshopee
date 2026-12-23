@@ -11,6 +11,9 @@ use App\Http\Controllers\Api\Inventory\StockController;
 use App\Http\Controllers\Api\Inventory\StockCountController as ApiStockCountController;
 use App\Http\Controllers\Api\Inventory\StockMovementController;
 use App\Http\Controllers\Api\Inventory\WarehouseTransferController as ApiWarehouseTransferController;
+use App\Http\Controllers\Api\Marketplace\ProductStatusController as ApiMarketplaceProductStatusController;
+use App\Http\Controllers\Api\Marketplace\ShopController as ApiMarketplaceShopController;
+use App\Http\Controllers\Api\Marketplace\SyncLogController as ApiMarketplaceSyncLogController;
 use App\Http\Controllers\Api\Master\BundleController as MasterBundleController;
 use App\Http\Controllers\Api\Master\CourierController as MasterCourierController;
 use App\Http\Controllers\Api\Master\LocationController as MasterLocationController;
@@ -89,6 +92,24 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
     });
 
     // Inventori: permission sama dengan route web inventory.*.
+    Route::prefix('marketplace')->name('marketplace.')->middleware('can:marketplace.view')->group(function () {
+        Route::get('shops', [ApiMarketplaceShopController::class, 'index'])->name('shops');
+        Route::post('sync-products', [ApiMarketplaceShopController::class, 'syncProducts'])->name('sync-products');
+        Route::prefix('shops/{platform}/{shop}')->whereIn('platform', ['shopee', 'tiktok'])->whereNumber('shop')->group(function () {
+            Route::put('/', [ApiMarketplaceShopController::class, 'update'])->name('shops.update');
+            Route::post('refresh', [ApiMarketplaceShopController::class, 'refresh'])->name('shops.refresh');
+            Route::post('sync', [ApiMarketplaceShopController::class, 'sync'])->name('shops.sync');
+            Route::delete('/', [ApiMarketplaceShopController::class, 'destroy'])->name('shops.destroy');
+            Route::put('order-processing', [ApiMarketplaceShopController::class, 'orderProcessing'])->name('shops.order-processing');
+        });
+        Route::get('products', ApiMarketplaceProductStatusController::class)->name('products');
+        Route::get('sync-logs', [ApiMarketplaceSyncLogController::class, 'index'])->name('sync-logs');
+        Route::post('sync-logs/retry-stock', [ApiMarketplaceSyncLogController::class, 'retryStock'])->name('sync-logs.retry-stock');
+        Route::post('sync-logs/retry-push', [ApiMarketplaceSyncLogController::class, 'retryPush'])->name('sync-logs.retry-push');
+        Route::post('sync-logs/failed-jobs/retry/{job?}', [ApiMarketplaceSyncLogController::class, 'retryJob'])->name('sync-logs.retry-job');
+        Route::delete('sync-logs/failed-jobs/{job?}', [ApiMarketplaceSyncLogController::class, 'forgetJob'])->name('sync-logs.forget-job');
+    });
+
     Route::prefix('reports')->name('reports.')->middleware('can:reports.view')->group(function () {
         Route::get('/', [ApiReportController::class, 'index'])->name('index');
         Route::get('{report}', [ApiReportController::class, 'show'])->name('show');

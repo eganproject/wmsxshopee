@@ -1570,3 +1570,136 @@ export type ReportPage = {
   query: Query;
   urls: { export: string; index: string };
 };
+
+/* ---------- Marketplace (fase 4b-1) ---------- */
+
+export type MarketplacePlatform = "shopee" | "tiktok";
+
+export type SyncProductsButton = { url: string; title: string } | null;
+
+export type MarketplaceShopRow = {
+  key: string;
+  id: number;
+  platform: MarketplacePlatform;
+  platform_name: string;
+  seller_center: string;
+  name: string;
+  meta: string;
+  environment: "Test" | "Live" | null;
+  status: { key: string; label: string };
+  is_active: boolean;
+  warehouse_id: number | null;
+  warehouse_label: string | null;
+  warehouse_missing: string | null;
+  stock_push: boolean;
+  process_orders: boolean;
+  open_orders: number;
+  authorization_until: string | null;
+  authorization_warn: boolean;
+  last_error: string | null;
+  access_until: string | null;
+  refresh_until: string | null;
+  refresh_warn: boolean;
+  synced_human: string | null;
+  mappings_count: number;
+  unmapped_count: number;
+  stock_error_count: number;
+  stock_error_hint: { title: string; body: string; next: string } | null;
+  syncable: boolean;
+  can: { connect: boolean; sync: boolean };
+  urls: { mappings: string; failed_mappings: string; update: string; refresh: string; sync: string; destroy: string; order_processing: string };
+};
+
+export type MarketplaceShopsPage = {
+  platforms: { key: MarketplacePlatform; label: string; can_connect: boolean; count: number }[];
+  platform: MarketplacePlatform | null;
+  total: number;
+  attention: number;
+  statuses: Option[];
+  connect: {
+    default: MarketplacePlatform;
+    configured: Record<MarketplacePlatform, boolean>;
+    actions: Partial<Record<MarketplacePlatform, string>>;
+    shopee_environment: string;
+    settings_url: string | null;
+  } | null;
+  warehouses: { id: number; label: string }[];
+  rows: MarketplaceShopRow[];
+  can: { settings: boolean; super_admin: boolean };
+  sync_products: SyncProductsButton;
+  urls: { products: string; settings: string };
+  filtered: boolean;
+  query: Query;
+};
+
+export type ProductStatusBreakdown = { own: number; supply: number; transit: number; held: number; pushable: number; has_supply: boolean };
+
+export type ProductStatusCell = {
+  state: "none" | "ok" | "error";
+  error: string | null;
+  pushed: number | null;
+  pushed_human: string | null;
+  breakdown: ProductStatusBreakdown | null;
+  listings: number;
+};
+
+export type ProductStatusRow = { id: number; sku: string; name: string; cells: Record<string, ProductStatusCell> };
+
+export type ProductStatusPage = {
+  type: "variant" | "bundle";
+  platforms: MarketplacePlatform[];
+  platform: MarketplacePlatform | null;
+  shop_key: string | null;
+  columns: { key: string; platform: MarketplacePlatform; name: string; test: boolean; mappings_url: string }[];
+  summary: { total: number; linked: number; unlinked: number; error: number };
+  statuses: Option[];
+  rows: ProductStatusRow[];
+  pagination: Pagination;
+  urls: { export: string };
+  sync_products: SyncProductsButton;
+  filtered: boolean;
+  query: Query;
+};
+
+export type SyncLogTime = { text: string; title: string; human: string };
+
+export type SyncLogRow = {
+  id: number;
+  time: SyncLogTime;
+  platform: MarketplacePlatform;
+  shop: string;
+  part: string;
+  trigger: string;
+  ok: boolean;
+  summary: string | null;
+  error: string | null;
+  duration: string;
+};
+
+export type SyncPushRow = {
+  id: number;
+  time: SyncLogTime;
+  platform: MarketplacePlatform;
+  shop: string;
+  type: string;
+  order_id: string | null;
+  status: { key: string; label: string };
+  error: string | null;
+  attempts: number;
+};
+
+export type FailedJobRow = { id: string; time: SyncLogTime; label: string; error: string; detail: string };
+
+export type SyncLogsPage = {
+  tab: "logs" | "push" | "jobs";
+  jobs_visible: boolean;
+  health: { title: string; body: string }[];
+  summary: { failed_today: number; failed_stock: number; failed_push: number; failed_jobs: number; last_push: { human: string; title: string } | null };
+  options: { shops: Option[]; parts: Option[]; statuses: Option[] };
+  rows: SyncLogRow[] | SyncPushRow[] | FailedJobRow[];
+  pagination: Pagination;
+  can: { retry: boolean };
+  urls: { products_error: string; retry_stock: string; retry_push: string; retry_job: string; forget_job: string };
+  filtered: boolean;
+  query: Query;
+};
