@@ -7,7 +7,7 @@ export type ConfirmOptions = {
   title: string;
   message: string;
   confirmText?: string;
-  variant?: "primary" | "danger";
+  variant?: "primary" | "danger" | "warning";
 };
 
 /** Dialog konfirmasi sebelum aksi, pengganti [data-confirm] di Blade. */
@@ -45,7 +45,7 @@ export function ConfirmDialog({ options, onConfirm, onCancel, busy = false }: { 
           <button
             ref={confirmRef}
             type="button"
-            className={clsx(options.variant === "danger" ? "btn-danger" : "btn-primary")}
+            className={clsx(options.variant === "danger" ? "btn-danger" : options.variant === "warning" ? "btn-primary bg-amber-600 hover:bg-amber-700" : "btn-primary")}
             onClick={onConfirm}
             disabled={busy}
           >

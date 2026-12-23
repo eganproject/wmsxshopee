@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\Admin\ActivityLogController as ApiActivityLogController;
 use App\Http\Controllers\Api\Admin\BackupController as ApiBackupController;
 use App\Http\Controllers\Api\Admin\PerformanceController as ApiPerformanceController;
+use App\Http\Controllers\Api\Admin\RoleController as ApiRoleController;
+use App\Http\Controllers\Api\Admin\UserController as ApiUserController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\Inventory\DamagedDocumentController as ApiDamagedDocumentController;
 use App\Http\Controllers\Api\Inventory\DamagedStockController as ApiDamagedStockController;
@@ -72,6 +74,21 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::get('backups', [ApiBackupController::class, 'index'])->middleware('can:backups.view')->name('backups.index');
         Route::post('backups', [ApiBackupController::class, 'store'])->middleware('can:backups.create')->name('backups.store');
         Route::delete('backups/{name}', [ApiBackupController::class, 'destroy'])->middleware('can:backups.delete')->name('backups.destroy');
+
+        Route::get('users', [ApiUserController::class, 'index'])->middleware('can:users.view')->name('users.index');
+        Route::get('users/form', [ApiUserController::class, 'form'])->middleware('can:users.create')->name('users.create');
+        Route::post('users', [ApiUserController::class, 'store'])->middleware('can:users.create')->name('users.store');
+        Route::get('users/{user}/form', [ApiUserController::class, 'form'])->middleware('can:users.edit')->name('users.edit');
+        Route::put('users/{user}', [ApiUserController::class, 'update'])->middleware('can:users.edit')->name('users.update');
+        Route::patch('users/{user}/status', [ApiUserController::class, 'status'])->middleware('can:users.edit')->name('users.status');
+        Route::delete('users/{user}', [ApiUserController::class, 'destroy'])->middleware('can:users.delete')->name('users.destroy');
+
+        Route::get('roles', [ApiRoleController::class, 'index'])->middleware('can:roles.view')->name('roles.index');
+        Route::get('roles/form', [ApiRoleController::class, 'form'])->middleware('can:roles.create')->name('roles.create');
+        Route::post('roles', [ApiRoleController::class, 'store'])->middleware('can:roles.create')->name('roles.store');
+        Route::get('roles/{role}/form', [ApiRoleController::class, 'form'])->middleware('can:roles.edit')->name('roles.edit');
+        Route::put('roles/{role}', [ApiRoleController::class, 'update'])->middleware('can:roles.edit')->name('roles.update');
+        Route::delete('roles/{role}', [ApiRoleController::class, 'destroy'])->middleware('can:roles.delete')->name('roles.destroy');
     });
 
     Route::prefix('sales')->name('sales.')->group(function () {

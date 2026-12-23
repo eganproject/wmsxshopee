@@ -74,7 +74,7 @@
                     <x-heroicon-o-user-group class="size-5 text-slate-400" />
                     {{ $role->users_count }} user
                     @can('users.view')
-                        <a href="{{ route('admin.users.index', ['role' => $role->name]) }}" class="ml-auto text-sm text-slate-600 hover:text-slate-900">Lihat user</a>
+                        <a href="{{ \App\Support\Frontend::url('admin.users.index', ['role' => $role->name]) }}" class="ml-auto text-sm text-slate-600 hover:text-slate-900">Lihat user</a>
                     @endcan
                 </div>
             </div>
