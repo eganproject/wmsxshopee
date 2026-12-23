@@ -238,13 +238,13 @@
                                 @endif
                             </td>
                             <td class="px-4 py-2.5">
-                                <a href="{{ route($p.'.mappings.index', $shop) }}" class="font-medium text-slate-900 hover:underline">{{ $shop->mappings_count }} SKU</a>
+                                <a href="{{ \App\Support\Frontend::url($p.'.mappings.index', ['shop' => $shop]) }}" class="font-medium text-slate-900 hover:underline">{{ $shop->mappings_count }} SKU</a>
                                 @if ($shop->unmapped_count)
                                     <p class="text-xs text-amber-600">{{ $shop->unmapped_count }} belum dipetakan</p>
                                 @endif
                                 @if ($shop->stock_error_count)
                                     @php($hint = StockPushError::summary($p, $shop->failedStockMappings))
-                                    <a href="{{ route($p.'.mappings.index', [$shop, 'status' => 'failed']) }}"
+                                    <a href="{{ \App\Support\Frontend::url($p.'.mappings.index', ['shop' => $shop, 'status' => 'failed']) }}"
                                        class="inline-flex items-center gap-1 text-xs text-rose-600 underline decoration-dotted underline-offset-2 hover:text-rose-700"
                                        data-hint-title="{{ $hint['title'] }}" data-hint="{{ $hint['body'] }}" data-hint-next="{{ $hint['next'] }}">
                                         {{ $shop->stock_error_count }} gagal kirim stok
@@ -254,7 +254,7 @@
                             </td>
                             <td class="px-4 py-2.5">
                                 <div class="flex items-center justify-end gap-1">
-                                    <a href="{{ route($p.'.mappings.index', $shop) }}" class="btn-icon" title="Pemetaan SKU"><x-heroicon-o-arrows-right-left class="size-5" /></a>
+                                    <a href="{{ \App\Support\Frontend::url($p.'.mappings.index', ['shop' => $shop]) }}" class="btn-icon" title="Pemetaan SKU"><x-heroicon-o-arrows-right-left class="size-5" /></a>
                                     @if ($can('sync'))
                                         <form method="POST" action="{{ route($p.'.shops.sync', $shop) }}" x-data="{ busy: false }" @submit="busy = true" @pageshow.window="busy = false">
                                             @csrf

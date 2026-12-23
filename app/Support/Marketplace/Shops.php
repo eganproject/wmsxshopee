@@ -186,8 +186,8 @@ class Shops
                 'syncable' => $shop->isSyncable(),
                 'can' => ['connect' => $user->can("{$p}.connect"), 'sync' => $user->can("{$p}.sync")],
                 'urls' => [
-                    'mappings' => route("{$p}.mappings.index", $shop),
-                    'failed_mappings' => route("{$p}.mappings.index", [$shop, 'status' => 'failed']),
+                    'mappings' => Frontend::url("{$p}.mappings.index", ['shop' => $shop]),
+                    'failed_mappings' => Frontend::url("{$p}.mappings.index", ['shop' => $shop, 'status' => 'failed']),
                     'update' => $base,
                     'refresh' => "{$base}/refresh",
                     'sync' => "{$base}/sync",

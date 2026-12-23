@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\Inventory\StockMovementController;
 use App\Http\Controllers\Api\Inventory\WarehouseTransferController as ApiWarehouseTransferController;
 use App\Http\Controllers\Api\Marketplace\ProductStatusController as ApiMarketplaceProductStatusController;
 use App\Http\Controllers\Api\Marketplace\ShopController as ApiMarketplaceShopController;
+use App\Http\Controllers\Api\Marketplace\SkuMappingController as ApiMarketplaceSkuMappingController;
 use App\Http\Controllers\Api\Marketplace\SyncLogController as ApiMarketplaceSyncLogController;
 use App\Http\Controllers\Api\Master\BundleController as MasterBundleController;
 use App\Http\Controllers\Api\Master\CourierController as MasterCourierController;
@@ -101,6 +102,18 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
             Route::post('sync', [ApiMarketplaceShopController::class, 'sync'])->name('shops.sync');
             Route::delete('/', [ApiMarketplaceShopController::class, 'destroy'])->name('shops.destroy');
             Route::put('order-processing', [ApiMarketplaceShopController::class, 'orderProcessing'])->name('shops.order-processing');
+        });
+        Route::get('mapping-targets', [ApiMarketplaceSkuMappingController::class, 'lookup'])->name('mapping-targets');
+        Route::prefix('shops/{platform}/{shop}/mappings')->whereIn('platform', ['shopee', 'tiktok'])->whereNumber('shop')->name('mappings.')->group(function () {
+            Route::get('/', [ApiMarketplaceSkuMappingController::class, 'index'])->name('index');
+            Route::post('/', [ApiMarketplaceSkuMappingController::class, 'store'])->name('store');
+            Route::post('auto-match', [ApiMarketplaceSkuMappingController::class, 'autoMatch'])->name('auto-match');
+            Route::post('pull', [ApiMarketplaceSkuMappingController::class, 'pull'])->name('pull');
+            Route::post('fix', [ApiMarketplaceSkuMappingController::class, 'fix'])->name('fix');
+            Route::post('retry-stock', [ApiMarketplaceSkuMappingController::class, 'retryStock'])->name('retry-stock');
+            Route::post('{mapping}/not-bundle', [ApiMarketplaceSkuMappingController::class, 'notBundle'])->whereNumber('mapping')->name('not-bundle');
+            Route::put('{mapping}', [ApiMarketplaceSkuMappingController::class, 'update'])->whereNumber('mapping')->name('update');
+            Route::delete('{mapping}', [ApiMarketplaceSkuMappingController::class, 'destroy'])->whereNumber('mapping')->name('destroy');
         });
         Route::get('products', ApiMarketplaceProductStatusController::class)->name('products');
         Route::get('sync-logs', [ApiMarketplaceSyncLogController::class, 'index'])->name('sync-logs');

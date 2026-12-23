@@ -218,7 +218,7 @@ class OrderDetail
                 'sync_error' => $error,
                 'unmapped' => $error && $unmapped ? [
                     'mapping_url' => $user->can($order->marketplacePlatform().'.view')
-                        ? route($order->marketplacePlatform().'.mappings.index', ['shop' => $order->isTiktok() ? $order->tiktok_shop_id : $order->shopee_shop_id, 'status' => 'unmapped'])
+                        ? Frontend::url($order->marketplacePlatform().'.mappings.index', ['shop' => $order->isTiktok() ? $order->tiktok_shop_id : $order->shopee_shop_id, 'status' => 'unmapped'])
                         : null,
                     'has_card' => $hasMappingCard,
                 ] : null,

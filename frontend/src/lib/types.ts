@@ -1703,3 +1703,47 @@ export type SyncLogsPage = {
   filtered: boolean;
   query: Query;
 };
+
+export type SkuMappingProblem = {
+  key: string;
+  level: "danger" | "warning" | "info";
+  count: number;
+  title: string;
+  body: string;
+  actions: { label: string; href: string; method: "GET" | "POST"; icon: string; primary: boolean }[];
+};
+
+export type SkuMappingRow = {
+  id: number;
+  name: string;
+  variation: string | null;
+  ids: string;
+  sku: string | null;
+  removed_since: string | null;
+  bundle_like: boolean;
+  target: { value: string; text: string } | null;
+  auto: boolean;
+  stock_pushed: number | null;
+  stock_pushed_human: string | null;
+  stock_error: { title: string; detail: string; fix: string } | null;
+  create_bundle_url: string | null;
+  urls: { update: string; destroy: string; not_bundle: string };
+};
+
+export type SkuMappingField = { name: string; label: string; type?: string; inputmode?: string; required?: boolean; min?: number; hint?: string; tip?: string };
+
+export type SkuMappingsPage = {
+  platform: MarketplacePlatform;
+  platform_name: string;
+  shop: { id: number; name: string; connected: boolean };
+  summary: { total: number; unmapped: number; failed: number; removed: number; bundleLike: number; mapped: number };
+  problems: SkuMappingProblem[];
+  statuses: Option[];
+  rows: SkuMappingRow[];
+  pagination: Pagination;
+  can: { map: boolean };
+  fields: SkuMappingField[];
+  urls: { shops: string; export: string; lookup: string; store: string; auto_match: string; pull: string };
+  filtered: boolean;
+  query: Query;
+};

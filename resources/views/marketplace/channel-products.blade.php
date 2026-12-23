@@ -160,7 +160,7 @@
                                         <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                                             <x-marketplace.platform-badge :platform="$listing->platform" />
                                             @if ($shopModel)
-                                                <a href="{{ route($listing->platform.'.mappings.index', $shopModel) }}" class="hover:text-slate-700">{{ $shopModel->displayName() }}</a>
+                                                <a href="{{ \App\Support\Frontend::url($listing->platform.'.mappings.index', ['shop' => $shopModel]) }}" class="hover:text-slate-700">{{ $shopModel->displayName() }}</a>
                                                 @if (($shopModel->environment ?? null) === 'test')<span class="text-amber-600">test</span>@endif
                                             @endif
                                             <span>· ID <span class="font-mono">{{ $listing->listing_id }}</span></span>

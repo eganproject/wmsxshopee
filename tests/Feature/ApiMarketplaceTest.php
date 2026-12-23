@@ -63,6 +63,7 @@ class ApiMarketplaceTest extends TestCase
     {
         config(['frontend.enabled' => true, 'frontend.pages' => [
             'marketplace.shops' => '/marketplace/toko', 'marketplace.products' => '/marketplace/status-produk', 'marketplace.sync-logs' => '/marketplace/riwayat-sinkron',
+            'shopee.mappings.index' => '/marketplace/pemetaan/shopee/{shop}', 'tiktok.mappings.index' => '/marketplace/pemetaan/tiktok/{shop}',
         ]]);
     }
 
@@ -87,7 +88,7 @@ class ApiMarketplaceTest extends TestCase
         $this->assertTrue($shopee['stock_push']);
         $this->assertNotNull($shopee['stock_error_hint']['title']);
         $this->assertSame("/api/marketplace/shops/shopee/{$this->shopee->id}/sync", $shopee['urls']['sync']);
-        $this->assertSame(route('shopee.mappings.index', $this->shopee), $shopee['urls']['mappings']);
+        $this->assertSame('/app/marketplace/pemetaan/shopee/'.$this->shopee->id, $shopee['urls']['mappings']);
 
         $tiktok = collect($res['rows'])->firstWhere('key', 'tiktok-'.$this->tiktok->id);
         $this->assertFalse($tiktok['is_active']);
@@ -210,6 +211,57 @@ class ApiMarketplaceTest extends TestCase
         $this->deleteJson('/api/marketplace/sync-logs/failed-jobs')->assertOk()->assertJsonPath('type', 'success');
     }
 
+    public function test_sku_mappings_page_actions_and_links(): void
+    {
+        Queue::fake();
+        $this->enableNext();
+        $base = "/api/marketplace/shops/shopee/{$this->shopee->id}/mappings";
+
+        $res = $this->getJson($base)->assertOk()->json();
+        $this->assertSame('Toko Uji', $res['shop']['name']);
+        $this->assertSame(['total' => 2, 'unmapped' => 1, 'failed' => 1, 'removed' => 0, 'bundleLike' => 0, 'mapped' => 1], $res['summary']);
+        $this->assertCount(2, $res['rows']);
+        $this->assertSame(['failed', 'unmapped'], collect($res['problems'])->pluck('key')->all());
+        $retry = collect($res['problems'][0]['actions'])->firstWhere('method', 'POST');
+        $this->assertSame("{$base}/retry-stock", $retry['href']);
+        $this->assertSame('/app/marketplace/pemetaan/shopee/'.$this->shopee->id.'?status=failed', collect($res['problems'][0]['actions'])->firstWhere('method', 'GET')['href']);
+        $this->assertSame('/app/marketplace/toko?platform=shopee', $res['urls']['shops']);
+        $kaosM = collect($res['rows'])->firstWhere('sku', 'KAOS-M');
+        $this->assertSame('variant:'.$this->kaosM->id, $kaosM['target']['value']);
+        $this->assertSame('Gagal kirim stok', $kaosM['stock_error']['detail']);
+        $this->assertSame(7, $kaosM['stock_pushed']);
+        $this->assertSame('item_id', $res['fields'][0]['name']);
+
+        $this->assertCount(1, $this->getJson("{$base}?status=unmapped")->json('rows'));
+        $this->assertCount(1, $this->getJson("{$base}?search=belum")->json('rows'));
+        $this->assertSame('/app/marketplace/pemetaan/shopee/'.$this->shopee->id, $this->getJson('/api/marketplace/shops')->json('rows.0.urls.mappings'));
+
+        // Petakan manual lewat target "variant:ID", lalu kosongkan.
+        $unmapped = collect($res['rows'])->firstWhere('sku', 'XX-BELUM');
+        $this->putJson($unmapped['urls']['update'], ['target' => 'variant:'.$this->kaosL->id])->assertOk()->assertJsonPath('type', 'success');
+        $this->assertSame($this->kaosL->id, $this->shopee->mappings()->find($unmapped['id'])->product_variant_id);
+        $this->putJson($unmapped['urls']['update'], ['target' => 'variant:999999'])->assertUnprocessable()->assertJsonValidationErrors('target');
+        $this->putJson($unmapped['urls']['update'], ['target' => ''])->assertOk()->assertJsonPath('message', 'Pemetaan SKU dikosongkan.');
+
+        // Tambah baris manual + validasi unik, cocokkan otomatis, tarik produk (antrean), hapus.
+        $this->postJson($base, ['item_id' => 1, 'model_id' => 11])->assertUnprocessable()->assertJsonValidationErrors('item_id');
+        $this->postJson($base, ['item_id' => 9, 'model_id' => 0, 'shopee_sku' => 'KAOS-L'])->assertOk()->assertJsonPath('type', 'success');
+        $this->assertSame($this->kaosL->id, $this->shopee->mappings()->where('item_id', 9)->value('product_variant_id'));
+        $this->postJson("{$base}/auto-match")->assertOk()->assertJsonPath('type', 'success');
+        $this->postJson("{$base}/pull")->assertOk()->assertJsonPath('type', 'success');
+        Queue::assertPushed(RunMarketplaceTask::class, 1);
+        $this->postJson("{$base}/fix", ['problem' => 'lainnya'])->assertUnprocessable();
+        $this->deleteJson($unmapped['urls']['destroy'])->assertOk();
+        $this->assertDatabaseMissing('shopee_sku_mappings', ['id' => $unmapped['id']]);
+        // Baris toko lain tidak bisa dijangkau lewat toko ini.
+        $this->deleteJson("/api/marketplace/shops/tiktok/{$this->tiktok->id}/mappings/999999")->assertNotFound();
+
+        $this->assertSame(['value' => 'variant:'.$this->kaosM->id, 'text' => $this->kaosM->displayName()], $this->getJson('/api/marketplace/mapping-targets?q=KAOS-M')->assertOk()->json('0'));
+        $tiktok = $this->getJson("/api/marketplace/shops/tiktok/{$this->tiktok->id}/mappings")->assertOk()->json();
+        $this->assertSame('product_id', $tiktok['fields'][0]['name']);
+        $this->assertSame('1001/2002', $tiktok['rows'][0]['ids']);
+    }
+
     public function test_permissions_per_platform(): void
     {
         $viewer = User::factory()->create(['is_active' => true]);
@@ -237,6 +289,10 @@ class ApiMarketplaceTest extends TestCase
         // Bukan Super Admin: 403 juga untuk id yang tidak ada (tidak membocorkan toko di luar cakupan).
         $this->putJson('/api/marketplace/shops/shopee/999999/order-processing', ['process_orders' => false])->assertForbidden();
         $this->postJson('/api/marketplace/sync-products')->assertForbidden();
+        $this->getJson("/api/marketplace/shops/shopee/{$this->shopee->id}/mappings")->assertOk()->assertJsonPath('can.map', false);
+        $this->getJson("/api/marketplace/shops/tiktok/{$this->tiktok->id}/mappings")->assertForbidden();
+        $this->postJson("/api/marketplace/shops/shopee/{$this->shopee->id}/mappings/auto-match")->assertForbidden();
+        $this->getJson('/api/marketplace/mapping-targets?q=KAOS')->assertForbidden();
         $this->postJson('/api/marketplace/sync-logs/retry-stock')->assertForbidden();
         $this->postJson('/api/marketplace/sync-logs/retry-push')->assertForbidden();
         $this->deleteJson('/api/marketplace/sync-logs/failed-jobs')->assertForbidden();

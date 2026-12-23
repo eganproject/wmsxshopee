@@ -3,17 +3,26 @@ import clsx from "clsx";
 import { ChevronRightIcon, HomeIcon, MusicalNoteIcon } from "@heroicons/react/24/outline";
 import { ShoppingBagIcon as ShoppingBagSolid, MusicalNoteIcon as MusicalNoteSolid } from "@heroicons/react/24/solid";
 import type { MarketplacePlatform } from "@/lib/types";
+import { AppLink } from "@/components/ui/app-link";
 
 /** Remah roti + kepala halaman Marketplace (padanan x-page-header di Blade). */
-export function MarketplacePageHead({ title, description, icon: Icon, children }: { title: string; description: string; icon: ComponentType<SVGProps<SVGSVGElement>>; children?: ReactNode }) {
+type HeadProps = { title: string; description: string; icon: ComponentType<SVGProps<SVGSVGElement>>; crumb?: { label: string; href: string }; current?: string; children?: ReactNode };
+
+export function MarketplacePageHead({ title, description, icon: Icon, crumb, current, children }: HeadProps) {
   return (
     <>
       <div className="-mt-1 mb-4 flex items-center gap-1.5 text-sm text-slate-500">
         <HomeIcon className="size-4" />
         <ChevronRightIcon className="size-3.5" />
-        <span>Marketplace</span>
+        {crumb ? (
+          <AppLink href={crumb.href} className="hover:text-slate-700">
+            {crumb.label}
+          </AppLink>
+        ) : (
+          <span>Marketplace</span>
+        )}
         <ChevronRightIcon className="size-3.5" />
-        <span className="font-medium text-slate-700">{title}</span>
+        <span className="font-medium text-slate-700">{current ?? title}</span>
       </div>
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
