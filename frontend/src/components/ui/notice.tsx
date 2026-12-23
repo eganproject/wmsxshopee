@@ -5,7 +5,10 @@ export type Notice = { text: string; type: string } | null;
 
 /** Pesan dari ?notice=&notice_type= setelah pindah halaman penuh (padanan flash session di Blade). */
 export function noticeFrom(params: Record<string, string | string[] | undefined>): Notice {
-  return typeof params.notice === "string" && params.notice !== "" ? { text: params.notice, type: typeof params.notice_type === "string" ? params.notice_type : "info" } : null;
+  if (typeof params.notice !== "string" || params.notice === "") return null;
+  // Hanya jenis yang dikenal; teks dari URL dibatasi panjangnya dan ditampilkan sebagai teks biasa.
+  const type = typeof params.notice_type === "string" && ["success", "error", "info"].includes(params.notice_type) ? params.notice_type : "info";
+  return { text: params.notice.slice(0, 300), type };
 }
 
 export function NoticeBanner({ notice }: { notice: Notice }) {
