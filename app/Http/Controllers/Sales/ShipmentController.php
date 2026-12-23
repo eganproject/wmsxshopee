@@ -3,22 +3,20 @@
 namespace App\Http\Controllers\Sales;
 
 use App\Http\Controllers\Controller;
-use App\Models\Courier;
 use App\Models\SalesOrder;
 use App\Services\ShippingLabelCache;
 use App\Services\Shopee\ShopeeException;
 use App\Services\Shopee\ShopeeLogistics;
 use App\Services\Tiktok\TiktokException;
 use App\Services\Tiktok\TiktokLogistics;
-use App\Support\Activity;
 use App\Support\Barcode;
 use App\Support\Sales\OrderBulkActions;
+use App\Support\Sales\Shipments;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -51,127 +49,30 @@ class ShipmentController extends Controller
 
     public function create(SalesOrder $order, ShopeeLogistics $logistics, TiktokLogistics $tiktok): View|RedirectResponse
     {
-        if (! $order->canArrangeShipment()) {
-            return redirect()->route('sales.orders.show', $order)->with('error', match (true) {
-                $order->shopeeShipmentArranged() => "Pengiriman {$order->number} sudah diatur di Shopee.",
-                $order->tiktokShipmentArranged() => "Pengiriman {$order->number} sudah diatur di TikTok.",
-                $order->isTiktok() && $order->tiktok_cancel_requested => "Pembeli {$order->number} mengajukan pembatalan di TikTok. Tunggu keputusan di Seller Center.",
-                default => "Pengiriman {$order->number} bisa diatur setelah pesanan dikonfirmasi dan sebelum dikirim.",
-            });
+        if ($blocked = Shipments::blocked($order)) {
+            return redirect()->route('sales.orders.show', $order)->with('error', $blocked);
         }
 
         $order->load(['warehouse', 'courier', 'shopeeShop', 'tiktokShop']);
-        $options = null;
-        $error = null;
-
-        if ($order->isShopee()) {
-            try {
-                $options = $logistics->options($order);
-            } catch (ShopeeException $e) {
-                $error = $e->getMessage();
-            }
-        } elseif ($order->isTiktok()) {
-            try {
-                $options = $tiktok->options($order);
-            } catch (TiktokException|ValidationException $e) {
-                $error = $e instanceof ValidationException ? collect($e->errors())->flatten()->first() : $e->getMessage();
-            }
-        }
+        [$options, $error] = Shipments::options($order, $logistics, $tiktok);
 
         return view('sales.orders.shipment', [
             'order' => $order,
             'options' => $options,
             'shopeeError' => $error,
-            'couriers' => Courier::query()
-                ->where(fn ($q) => $q->where('is_active', true)->when($order->courier_id, fn ($q) => $q->orWhere('id', $order->courier_id)))
-                ->orderBy('name')
-                ->get(),
+            'couriers' => Shipments::couriers($order),
         ]);
     }
 
     public function store(Request $request, SalesOrder $order, ShopeeLogistics $logistics, TiktokLogistics $tiktok): RedirectResponse
     {
-        abort_unless($order->canArrangeShipment(), 403, 'Pengiriman pesanan ini tidak bisa diatur.');
+        $result = Shipments::store($request, $order, $logistics, $tiktok);
 
-        if ($order->isTiktok()) {
-            $data = $request->validate([
-                'method' => ['required', Rule::in(['pickup', 'dropoff'])],
-                'pickup_slot' => ['nullable', 'string', 'max:50'],
-            ], [], ['method' => 'cara kirim', 'pickup_slot' => 'jadwal pickup']);
-
-            try {
-                Activity::track($order, fn () => $tiktok->arrange($order, $data['method'], $data, $request->user()->id));
-            } catch (TiktokException $e) {
-                return back()->withInput()->with('error', $e->getMessage());
-            }
-
-            $order->refresh();
-            ShippingLabelCache::queue(collect([$order]));
-
-            return redirect()->route('sales.orders.show', $order)->with('success', "Pengiriman {$order->number} diatur di TikTok ({$order->shippingMethodLabel()}).".($order->tracking_number ? " Resi {$order->tracking_number}." : ' Resi terisi otomatis begitu terbit.'));
+        if ($result['type'] === 'error') {
+            return back()->withInput()->with('error', $result['message']);
         }
 
-        if ($order->isShopee()) {
-            $data = $request->validate([
-                'method' => ['required', Rule::in(['pickup', 'dropoff', 'non_integrated'])],
-                'address_id' => ['nullable', 'integer'],
-                'pickup_time_id' => ['nullable', 'string', 'max:100'],
-                'branch_id' => ['nullable', 'integer'],
-                'sender_real_name' => ['nullable', 'string', 'max:100'],
-                'slug' => ['nullable', 'string', 'max:50'],
-                'tracking_number' => ['nullable', 'string', 'max:100'],
-            ], [], ['method' => 'cara kirim']);
-
-            try {
-                Activity::track($order, fn () => $logistics->arrange($order, $data['method'], $data, $request->user()->id));
-            } catch (ShopeeException $e) {
-                return back()->withInput()->with('error', $e->getMessage());
-            }
-
-            $order->refresh();
-            ShippingLabelCache::queue(collect([$order]));
-
-            return redirect()->route('sales.orders.show', $order)->with('success', "Pengiriman {$order->number} diatur di Shopee ({$order->shippingMethodLabel()}).".($order->tracking_number ? " Resi {$order->tracking_number}." : ' Resi terisi otomatis begitu terbit.'));
-        }
-
-        $data = $request->validate([
-            'shipping_method' => ['required', Rule::in(array_keys(SalesOrder::SHIPPING_METHODS))],
-            'pickup_at' => ['nullable', 'required_if:shipping_method,pickup', 'date'],
-            'pickup_address' => ['nullable', 'string', 'max:1000'],
-            'dropoff_point' => ['nullable', 'required_if:shipping_method,dropoff', 'string', 'max:255'],
-            'courier_id' => ['nullable', 'integer', Rule::exists('couriers', 'id')->where(fn ($q) => $q->where('is_active', true)->orWhere('id', $order->courier_id))],
-            'courier_service' => ['nullable', 'string', 'max:50'],
-            'tracking_number' => ['nullable', 'string', 'max:100'],
-        ], [], [
-            'shipping_method' => 'cara kirim',
-            'pickup_at' => 'jadwal pickup',
-            'pickup_address' => 'alamat pickup',
-            'dropoff_point' => 'lokasi drop off',
-            'courier_id' => 'kurir',
-            'courier_service' => 'layanan',
-            'tracking_number' => 'nomor resi',
-        ]);
-
-        if (filled($data['tracking_number'] ?? null) && ($taken = SalesOrder::trackingUsedBy($data['tracking_number'], $order->id))) {
-            throw ValidationException::withMessages(['tracking_number' => "Nomor resi ini sudah dipakai {$taken}."]);
-        }
-
-        $pickup = $data['shipping_method'] === 'pickup';
-
-        Activity::track($order, fn () => $order->update([
-            'shipping_method' => $data['shipping_method'],
-            'pickup_at' => $pickup ? Date::parse($data['pickup_at']) : null,
-            'pickup_slot' => null,
-            'pickup_address' => $pickup ? ($data['pickup_address'] ?? null) : null,
-            'dropoff_point' => $pickup ? null : $data['dropoff_point'],
-            'courier_id' => $data['courier_id'] ?? $order->courier_id,
-            'courier_service' => $data['courier_service'] ?? $order->courier_service,
-            'tracking_number' => filled($data['tracking_number'] ?? null) ? trim($data['tracking_number']) : $order->tracking_number,
-            'shipment_arranged_at' => now(),
-            'shipment_arranged_by' => $request->user()->id,
-        ]));
-
-        return redirect()->route('sales.orders.show', $order)->with('success', "Pengiriman {$order->number} dicatat: {$order->shippingMethodLabel()}.");
+        return redirect()->route('sales.orders.show', $order)->with('success', $result['message']);
     }
 
     /** Atur banyak pesanan Shopee & TikTok sekaligus dengan pilihan otomatis. */

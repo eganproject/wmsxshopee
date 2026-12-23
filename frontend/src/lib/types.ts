@@ -2288,3 +2288,118 @@ export type HandoverDetail = {
   orders: HandoverOrderRow[];
   urls: { list: string; manifest: string };
 };
+
+/* ---------- Pesanan: form buat / edit, picking, atur pengiriman (fase 5b) ---------- */
+
+/** Satu baris form pesanan: ref gabungan v:<id varian> atau b:<id paket>. */
+export type OrderItemInput = { ref: string; qty: string | number; price: string | number; notes: string };
+
+export type OrderFormVariant = { ref: string; sku: string; barcode: string | null; aliases: string[]; label: string; price: number | null };
+
+export type OrderForm = {
+  locked: boolean;
+  message?: string;
+  redirect?: string;
+  record: {
+    id: number | null;
+    number: string | null;
+    kind: "sale" | "outbound";
+    outbound_purpose: string | null;
+    warehouse_id: number | null;
+    order_date: string | null;
+    channel_name: string | null;
+    external_number: string | null;
+    customer_name: string | null;
+    customer_phone: string | null;
+    delivery_type: string;
+    shipping_address: string | null;
+    courier_id: number | null;
+    courier_service: string | null;
+    shipping_fee: number | string;
+    discount: number | string;
+    payment_method: string | null;
+    payment_status: string | null;
+    notes: string | null;
+    items: OrderItemInput[];
+  };
+  number_example: string;
+  today: string;
+  can_confirm: boolean;
+  options: {
+    warehouses: { id: number; label: string }[];
+    couriers: { id: number; name: string }[];
+    channels: string[];
+    variants: OrderFormVariant[];
+    outbound_purposes: Option[];
+    delivery_types: { value: string; label: string; description: string; icon: string }[];
+    payment_methods: Option[];
+    payment_statuses: Option[];
+  };
+  urls: { save: string; back: string; list: string; create_sale: string; create_outbound: string };
+};
+
+export type PickingRow = { warehouse_location_id: string; qty: string | number };
+
+export type PickingItem = {
+  id: number;
+  sku: string;
+  name: string;
+  bundle_sku: string | null;
+  qty: number;
+  unit: string;
+  unbinned: number;
+  rows: PickingRow[];
+  options: { value: string; text: string }[];
+};
+
+export type PickingData = {
+  blocked: boolean;
+  message?: string;
+  redirect?: string;
+  order: { id: number; number: string; warehouse: string; url: string };
+  shortage: { sku: string; needed: number; free: number; short: number }[];
+  items: PickingItem[];
+  urls: { pick: string; pick_list: string; transfers: string | null };
+};
+
+export type ShipmentMethod = { value: string; label: string; description: string; icon: string };
+
+export type ShipmentForm = {
+  blocked: boolean;
+  message?: string;
+  redirect?: string;
+  order: {
+    id: number;
+    number: string;
+    platform: "shopee" | "tiktok" | null;
+    platform_name: string;
+    customer_name: string;
+    customer_phone: string | null;
+    shipping_address: string | null;
+    courier: string | null;
+    ship_by: { label: string; urgent: boolean } | null;
+    url: string;
+  };
+  record: {
+    shipping_method: string | null;
+    pickup_at: string;
+    pickup_address: string;
+    dropoff_point: string | null;
+    courier_id: number | null;
+    courier_service: string | null;
+    tracking_number: string | null;
+    sender_real_name: string | null;
+  };
+  error: string | null;
+  methods: ShipmentMethod[];
+  default_method: string | null;
+  shopee: {
+    pickup: { needs: string[]; addresses: { address_id: string; label: string; flags: string[]; slots: { pickup_time_id: string; label: string; recommended: boolean }[] }[] } | null;
+    dropoff: { needs: string[]; branches: Option[]; slugs: Option[] } | null;
+    non_integrated: boolean;
+  } | null;
+  tiktok: { pickup: { slots: Option[] } | null; dropoff: { url: string | null } | null } | null;
+  raw: unknown;
+  couriers: { id: number; name: string }[];
+  urls: { save: string; self: string };
+};

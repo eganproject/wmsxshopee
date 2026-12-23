@@ -5,6 +5,7 @@ import { ChevronRightIcon, HomeIcon } from "@heroicons/react/24/outline";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { OrderDetail } from "@/lib/types";
 import { OrderDetailView } from "@/components/order-detail/order-detail-view";
+import { NoticeBanner, noticeFrom } from "@/components/ui/notice";
 
 export const dynamic = "force-dynamic";
 
@@ -26,9 +27,11 @@ export async function generateMetadata({ params }: PageProps<"/pesanan/[id]">): 
   return { title: data.order.number };
 }
 
-export default async function OrderDetailPage({ params }: PageProps<"/pesanan/[id]">) {
+export default async function OrderDetailPage({ params, searchParams }: PageProps<"/pesanan/[id]">) {
   const { id } = await params;
   const data = await load(id);
+  // Pesan dari halaman Picking / Atur Pengiriman yang dialihkan ke sini (pesanan tidak dalam status yang tepat).
+  const notice = noticeFrom(await searchParams);
 
   return (
     <>
@@ -41,6 +44,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/pesanan/[i
         <ChevronRightIcon className="size-3.5" />
         <span className="font-medium text-slate-700">{data.order.number}</span>
       </div>
+      <NoticeBanner notice={notice} />
       <OrderDetailView data={data} />
     </>
   );

@@ -50,7 +50,7 @@
                 </button>
             @endcan
             @can('sales.create')
-                <a href="{{ route('sales.orders.edit', $order) }}" class="btn-secondary"><x-heroicon-o-pencil-square class="size-5" /> Edit</a>
+                <a href="{{ \App\Support\Frontend::url('sales.orders.edit', $order) }}" class="btn-secondary"><x-heroicon-o-pencil-square class="size-5" /> Edit</a>
             @endcan
             @can('sales.confirm')
                 <form id="confirm-order" method="POST" action="{{ route('sales.orders.confirm', $order) }}">@csrf</form>
@@ -77,12 +77,12 @@
                 <a href="{{ route('sales.orders.shipping-label', $order) }}" target="_blank" class="btn-secondary"><x-heroicon-o-printer class="size-5" /> Cetak Resi</a>
             @endif
             @if ($order->canArrangeShipment())
-                <a href="{{ route('sales.orders.shipment', $order) }}" @class(['btn-primary' => ! $order->isShipmentArranged() && $order->hasStatus('confirmed'), 'btn-secondary' => $order->isShipmentArranged() || ! $order->hasStatus('confirmed')])>
+                <a href="{{ \App\Support\Frontend::url('sales.orders.shipment', $order) }}" @class(['btn-primary' => ! $order->isShipmentArranged() && $order->hasStatus('confirmed'), 'btn-secondary' => $order->isShipmentArranged() || ! $order->hasStatus('confirmed')])>
                     <x-heroicon-o-truck class="size-5" /> {{ $order->isShipmentArranged() ? 'Ubah Pengiriman' : 'Atur Pengiriman' }}
                 </a>
             @endif
             @if ($order->hasStatus('confirmed') && ! $order->marketplaceCancelPending())
-                <a href="{{ route('sales.orders.picking', $order) }}" class="btn-primary"><x-heroicon-o-hand-raised class="size-5" /> Picking</a>
+                <a href="{{ \App\Support\Frontend::url('sales.orders.picking', $order) }}" class="btn-primary"><x-heroicon-o-hand-raised class="size-5" /> Picking</a>
             @elseif ($order->hasStatus('picking'))
                 <a href="{{ route('sales.qc.show', $order) }}" class="btn-primary"><x-heroicon-o-viewfinder-circle class="size-5" /> QC Scan</a>
             @elseif ($order->hasStatus('packed') && $order->isSelfPickup())

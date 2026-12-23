@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import { AppLink } from "@/components/ui/app-link";
 import {
   ArrowPathIcon,
   ArrowUpTrayIcon,
@@ -54,12 +55,7 @@ export function OrderRow({ order, canFulfill, selected, onSelect, onHistory, onR
 
   return (
     <tbody
-      className={clsx(
-        "border-t border-slate-200",
-        order.sync_issue && "bg-rose-50/40",
-        !order.sync_issue && order.qc.unchecked && "bg-amber-50/60 dark:bg-amber-950/20",
-        selected && "bg-sky-50/60",
-      )}
+      className={clsx("border-t border-slate-200", order.sync_issue && "bg-rose-50/40", !order.sync_issue && order.qc.unchecked && "bg-amber-50/60 dark:bg-amber-950/20", selected && "bg-sky-50/60")}
       data-testid="order-row"
     >
       <tr className="bg-slate-50/70 text-xs">
@@ -83,7 +79,10 @@ export function OrderRow({ order, canFulfill, selected, onSelect, onHistory, onR
                 <ShieldExclamationIcon className="size-3.5" /> Terlewat QC · cek
               </a>
             ) : order.qc.checked ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-slate-500 dark:bg-slate-800" title={`Terlewat QC, sudah dicek${order.qc.note ? `: ${order.qc.note}` : ""}`}>
+              <span
+                className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-slate-500 dark:bg-slate-800"
+                title={`Terlewat QC, sudah dicek${order.qc.note ? `: ${order.qc.note}` : ""}`}
+              >
                 <ShieldCheckIcon className="size-3.5" /> Terlewat QC · sudah dicek
               </span>
             ) : null}
@@ -127,7 +126,11 @@ export function OrderRow({ order, canFulfill, selected, onSelect, onHistory, onR
           {shipment && (
             <div>
               <span
-                className={clsx("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap", shipmentTones[shipment.tone], shipment.title && "cursor-help")}
+                className={clsx(
+                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap",
+                  shipmentTones[shipment.tone],
+                  shipment.title && "cursor-help",
+                )}
                 title={shipment.title ?? undefined}
               >
                 {shipment.kind === "self_pickup" && <HandRaisedIcon className="size-3.5" />}
@@ -188,7 +191,10 @@ export function OrderRow({ order, canFulfill, selected, onSelect, onHistory, onR
               <div className="max-w-56 space-y-0.5">
                 {mp.raw ? (
                   <>
-                    <span className={clsx("inline-flex cursor-help items-center gap-1.5 rounded-full border bg-white px-2 py-0.5 text-xs whitespace-nowrap", mpColors[mp.color] ?? mpColors.slate)} title={mp.hint}>
+                    <span
+                      className={clsx("inline-flex cursor-help items-center gap-1.5 rounded-full border bg-white px-2 py-0.5 text-xs whitespace-nowrap", mpColors[mp.color] ?? mpColors.slate)}
+                      title={mp.hint}
+                    >
                       <MarketplaceLogo platform={mp.platform} className="size-3.5" /> {mp.label}
                     </span>
                     <p className="font-mono text-[10.5px] whitespace-nowrap text-slate-400" title={`Kode status asli dari ${mp.platform_name}${mp.synced_at ? ` · disinkron ${mp.synced_at}` : ""}`}>
@@ -213,7 +219,10 @@ export function OrderRow({ order, canFulfill, selected, onSelect, onHistory, onR
                   <>
                     <p className="text-[11px] whitespace-nowrap text-slate-500">Dikirim otomatis dari {mp.platform === "shopee" ? "Shopee" : "TikTok"}</p>
                     {mp.qc === "unchecked" && (
-                      <p className="flex cursor-help items-center gap-1 text-[11px] font-medium whitespace-nowrap text-amber-600" title="Paket diambil kurir sebelum QC kemas / serah terima di gudang. Buka pesanan, cek barang & bin, lalu tandai sudah dicek.">
+                      <p
+                        className="flex cursor-help items-center gap-1 text-[11px] font-medium whitespace-nowrap text-amber-600"
+                        title="Paket diambil kurir sebelum QC kemas / serah terima di gudang. Buka pesanan, cek barang & bin, lalu tandai sudah dicek."
+                      >
                         <ShieldExclamationIcon className="size-3.5" /> Terlewat QC, belum dicek
                       </p>
                     )}
@@ -227,14 +236,14 @@ export function OrderRow({ order, canFulfill, selected, onSelect, onHistory, onR
         <td className="px-3 py-3">
           <div className="flex justify-end gap-0.5">
             {order.actions.edit && (
-              <a href={order.actions.edit} className="btn-icon" title="Edit">
+              <AppLink href={order.actions.edit} className="btn-icon" title="Edit">
                 <PencilSquareIcon className="size-5" />
-              </a>
+              </AppLink>
             )}
             {order.actions.shipment && (
-              <a href={order.actions.shipment.url} className="btn-icon" title={order.actions.shipment.label}>
+              <AppLink href={order.actions.shipment.url} className="btn-icon" title={order.actions.shipment.label}>
                 <TruckIcon className="size-5" />
-              </a>
+              </AppLink>
             )}
             {order.actions.pick_list && (
               <a href={order.actions.pick_list} target="_blank" rel="noreferrer" className="btn-icon" title="Cetak picking list">

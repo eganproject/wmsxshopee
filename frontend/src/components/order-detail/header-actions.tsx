@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import { AppLink } from "@/components/ui/app-link";
 import {
   ArrowLeftIcon,
   ArrowPathIcon,
@@ -45,9 +46,9 @@ export function HeaderActions({ data, onCommand, busy }: { data: OrderDetail; on
         </button>
       )}
       {actions.edit && (
-        <a href={actions.edit} className="btn-secondary">
+        <AppLink href={actions.edit} className="btn-secondary">
           <PencilSquareIcon className="size-5" /> Edit
-        </a>
+        </AppLink>
       )}
       {actions.confirm && (
         <button type="button" className="btn-primary" onClick={() => onCommand("confirm")} disabled={busy}>
@@ -70,24 +71,24 @@ export function HeaderActions({ data, onCommand, busy }: { data: OrderDetail; on
         </a>
       )}
       {actions.shipment && (
-        <a href={actions.shipment.url} className={clsx(actions.shipment.primary ? "btn-primary" : "btn-secondary")}>
+        <AppLink href={actions.shipment.url} className={clsx(actions.shipment.primary ? "btn-primary" : "btn-secondary")}>
           <TruckIcon className="size-5" /> {actions.shipment.label}
-        </a>
+        </AppLink>
       )}
       {next?.kind === "picking" && (
-        <a href={next.url} className="btn-primary">
+        <AppLink href={next.url} className="btn-primary">
           <HandRaisedIcon className="size-5" /> {next.label}
-        </a>
+        </AppLink>
       )}
       {next?.kind === "qc" && (
-        <a href={next.url} className="btn-primary">
+        <AppLink href={next.url} className="btn-primary">
           <ViewfinderCircleIcon className="size-5" /> {next.label}
-        </a>
+        </AppLink>
       )}
       {next?.kind === "handover" && (
-        <a href={next.url} className="btn-primary">
+        <AppLink href={next.url} className="btn-primary">
           <PaperAirplaneIcon className="size-5" /> {next.label}
-        </a>
+        </AppLink>
       )}
       {next?.kind === "hand_to_customer" && (
         <button type="button" className="btn-primary" onClick={() => onCommand("hand_to_customer")} disabled={busy}>

@@ -3,34 +3,30 @@
 namespace App\Http\Controllers\Sales;
 
 use App\Http\Controllers\Controller;
-use App\Models\Bundle;
 use App\Models\Courier;
-use App\Models\ProductVariant;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
 use App\Models\SavedFilter;
 use App\Models\Warehouse;
-use App\Rules\AccessibleRecord;
 use App\Services\AlertService;
 use App\Services\FulfillmentScan;
 use App\Services\MarketplaceOrderRelink;
 use App\Services\OrderSkuResolver;
 use App\Services\SalesOrderService;
 use App\Services\WarehouseSupply;
-use App\Support\Activity;
-use App\Support\Barcodes;
+use App\Support\Frontend;
 use App\Support\PickPath;
 use App\Support\PickWave;
 use App\Support\Sales\OrderBulkActions;
 use App\Support\Sales\OrderList;
+use App\Support\Sales\Orders;
+use App\Support\Sales\Picking;
 use App\Support\ShopeeIncome;
 use App\Support\XlsxCell;
 use App\Support\XlsxExport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -172,31 +168,15 @@ class SalesOrderController extends Controller
 
     public function create(Request $request): View
     {
-        $outbound = $request->query('kind') === 'outbound';
-
         return view('sales.orders.create', [
-            'order' => new SalesOrder($outbound
-                ? ['order_date' => now(), 'delivery_type' => 'courier', 'kind' => 'outbound']
-                : ['order_date' => now(), 'delivery_type' => 'courier', 'payment_status' => 'unpaid', 'kind' => 'sale']),
-            ...$this->formData(),
+            'order' => Orders::blank($request->query('kind') === 'outbound'),
+            ...Orders::formData(),
         ]);
     }
 
     public function store(Request $request, SalesOrderService $service): RedirectResponse
     {
-        $data = $this->validated($request);
-
-        $order = DB::transaction(function () use ($request, $data, $service) {
-            $order = SalesOrder::create([
-                ...$data['header'],
-                'number' => SalesOrder::nextNumber($data['header']['kind']),
-                'status' => 'draft',
-                'created_by' => $request->user()->id,
-            ]);
-            $service->fillLines($order, $data['items'], $data['bundles']);
-
-            return $order;
-        });
+        $order = Orders::store($request, $service);
 
         return $this->afterSave($request, $order, $service, 'disimpan sebagai draft');
     }
@@ -231,20 +211,12 @@ class SalesOrderController extends Controller
 
         $order->load(['looseItems', 'bundles']);
 
-        return view('sales.orders.edit', ['order' => $order, ...$this->formData($order)]);
+        return view('sales.orders.edit', ['order' => $order, ...Orders::formData($order)]);
     }
 
     public function update(Request $request, SalesOrder $order, SalesOrderService $service): RedirectResponse
     {
-        abort_unless($order->isEditable(), 403, 'Hanya pesanan draft yang bisa diubah.');
-
-        $data = $this->validated($request, $order);
-
-        Activity::track($order, fn () => DB::transaction(function () use ($order, $data, $service) {
-            // Diisi manual: tidak lagi dihubungkan ulang otomatis dari item marketplace.
-            $order->update([...$data['header'], 'unmapped_skus' => null]);
-            $service->fillLines($order, $data['items'], $data['bundles']);
-        }));
+        Orders::update($request, $order, $service);
 
         return $this->afterSave($request, $order, $service, 'diperbarui');
     }
@@ -269,46 +241,18 @@ class SalesOrderController extends Controller
 
     public function picking(SalesOrder $order, SalesOrderService $service): View|RedirectResponse
     {
-        if (! $order->hasStatus('confirmed')) {
-            return redirect()->route('sales.orders.show', $order)->with('error', "{$order->number} tidak dalam status Dikonfirmasi.");
+        if ($blocked = Picking::blocked($order, $service)) {
+            return redirect()->route('sales.orders.show', $order)->with('error', $blocked);
         }
 
-        // Pembeli minta batal / sudah batal di marketplace: jangan sampai barang diambil dari bin.
-        try {
-            $service->ensureNotCancelRequested($order);
-        } catch (ValidationException $e) {
-            return redirect()->route('sales.orders.show', $order)->with('error', collect($e->errors())->flatten()->first());
-        }
-
-        $order->load(['warehouse', 'items.variant.product.unit', 'items.bundleLine.bundle']);
-        $variantIds = $order->items->pluck('product_variant_id')->all();
-
-        return view('sales.orders.picking', [
-            'order' => $order,
-            'shortage' => $service->shortage($order),
-            'suggestion' => $service->suggestPicks($order),
-            'slots' => $service->freeByLocation($order->warehouse_id, $variantIds, $order->id),
-        ]);
+        return view('sales.orders.picking', Picking::viewData($order, $service));
     }
 
     public function pick(Request $request, SalesOrder $order, SalesOrderService $service): RedirectResponse
     {
-        $data = $request->validate([
-            'picks' => ['required', 'array'],
-            'picks.*' => ['array'],
-            'picks.*.*.warehouse_location_id' => ['nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $order->warehouse_id)],
-            'picks.*.*.qty' => ['nullable', 'integer', 'min:0', 'max:1000000'],
-        ], [], [
-            'picks.*.*.warehouse_location_id' => 'lokasi bin',
-            'picks.*.*.qty' => 'jumlah diambil',
-        ]);
+        $message = Picking::pick($request, $order, $service);
 
-        $service->pick($order, collect($data['picks'])->map(fn ($rows) => collect($rows)->map(fn ($row) => [
-            'warehouse_location_id' => $row['warehouse_location_id'] ?? null,
-            'qty' => (int) ($row['qty'] ?? 0),
-        ])->values()->all())->all());
-
-        return redirect()->route('sales.orders.show', $order)->with('success', "Picking {$order->number} selesai. Lanjut kemas barangnya.");
+        return redirect()->route('sales.orders.show', $order)->with('success', $message);
     }
 
     /**
@@ -526,27 +470,20 @@ class SalesOrderController extends Controller
     {
         $service->reopen($order);
 
-        return redirect()->route('sales.orders.edit', $order)->with('success', "{$order->number} dikembalikan ke draft. Cadangan stok dilepas sampai dikonfirmasi lagi.");
+        return redirect(Frontend::url('sales.orders.edit', $order))->with('success', "{$order->number} dikembalikan ke draft. Cadangan stok dilepas sampai dikonfirmasi lagi.");
     }
 
     /** Tombol "Simpan & Konfirmasi" langsung mencadangkan stok setelah draft tersimpan. */
     private function afterSave(Request $request, SalesOrder $order, SalesOrderService $service, string $verb): RedirectResponse
     {
-        if ($request->input('action') === 'confirm') {
-            abort_unless($request->user()->can('sales.confirm'), 403);
+        $result = Orders::afterSave($request, $order, $service, $verb);
+        $redirect = redirect()->route('sales.orders.show', $order);
 
-            try {
-                $service->confirm($order);
-            } catch (ValidationException $e) {
-                return redirect()->route('sales.orders.show', $order)
-                    ->withErrors($e->errors())
-                    ->with('error', "Pesanan {$order->number} tersimpan sebagai draft, tapi belum bisa dikonfirmasi.");
-            }
-
-            return redirect()->route('sales.orders.show', $order)->with('success', "Pesanan {$order->number} disimpan dan dikonfirmasi. Stok sudah dicadangkan.");
+        if ($result['type'] === 'warning') {
+            return $redirect->withErrors($result['errors'])->with('error', $result['message']);
         }
 
-        return redirect()->route('sales.orders.show', $order)->with('success', "Pesanan {$order->number} berhasil {$verb}.");
+        return $redirect->with('success', $result['message']);
     }
 
     /**
@@ -737,172 +674,5 @@ class SalesOrderController extends Controller
         $add('Urutan', $request->filled('sort') ? (self::SORTS[(string) $request->input('sort')] ?? null) : null);
 
         return $rows;
-    }
-
-    private function channels(): Collection
-    {
-        return SalesOrder::query()->whereNotNull('channel_name')->distinct()->orderBy('channel_name')->pluck('channel_name');
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function formData(?SalesOrder $order = null): array
-    {
-        return [
-            'warehouses' => Warehouse::query()
-                ->where(fn ($q) => $q->where('is_active', true)->when($order, fn ($q) => $q->orWhere('id', $order->warehouse_id)))
-                ->orderBy('code')
-                ->get(),
-            'couriers' => Courier::query()
-                ->where(fn ($q) => $q->where('is_active', true)->when($order?->courier_id, fn ($q) => $q->orWhere('id', $order->courier_id)))
-                ->orderBy('name')
-                ->get(),
-            'channels' => $this->channels(),
-            'variants' => ProductVariant::query()
-                ->with('product:id,name')
-                ->where('is_active', true)
-                ->whereHas('product', fn ($q) => $q->where('is_active', true))
-                ->orderBy('sku')
-                ->get()
-                ->map(fn ($variant) => ['ref' => "v:{$variant->id}", 'sku' => $variant->sku, 'barcode' => $variant->barcode, 'aliases' => Barcodes::aliasesOf($variant->id), 'label' => $variant->displayName(), 'price' => null])
-                ->concat(Bundle::query()
-                    ->where(fn ($q) => $q->where('is_active', true)->when($order, fn ($q) => $q->orWhereIn('id', $order->bundles()->select('bundle_id'))))
-                    ->whereHas('items')
-                    ->orderBy('sku')
-                    ->get()
-                    ->map(fn ($bundle) => ['ref' => "b:{$bundle->id}", 'sku' => $bundle->sku, 'barcode' => $bundle->barcode, 'label' => '[Paket] '.$bundle->displayName(), 'price' => (float) $bundle->price]))
-                ->values(),
-        ];
-    }
-
-    /**
-     * Baris berisi product_variant_id (barang biasa) atau bundle_id (produk paket).
-     *
-     * @return array{header: array<string, mixed>, items: array<int, array<string, mixed>>, bundles: array<int, array<string, mixed>>}
-     */
-    private function validated(Request $request, ?SalesOrder $order = null): array
-    {
-        $active = fn (string $table, ?int $current) => Rule::exists($table, 'id')
-            ->where(fn ($q) => $q->where('is_active', true)->when($current, fn ($q) => $q->orWhere('id', $current)));
-
-        // Jenis dokumen ditentukan saat dibuat dan tidak berubah saat diedit.
-        $kind = $order ? ($order->kind ?: 'sale') : ($request->input('kind') === 'outbound' ? 'outbound' : 'sale');
-        $outbound = $kind === 'outbound';
-
-        $data = $request->validate([
-            'outbound_purpose' => [Rule::requiredIf($outbound), 'nullable', Rule::in(array_keys(SalesOrder::OUTBOUND_PURPOSES))],
-            'warehouse_id' => ['required', 'integer', $active('warehouses', $order?->warehouse_id), new AccessibleRecord(Warehouse::class)],
-            'order_date' => ['required', 'date', 'before_or_equal:today'],
-            'channel_name' => ['nullable', 'string', 'max:100'],
-            'external_number' => ['nullable', 'string', 'max:100'],
-            'customer_name' => ['required', 'string', 'max:150'],
-            'customer_phone' => ['nullable', 'string', 'max:30'],
-            'delivery_type' => ['nullable', Rule::in(array_keys(SalesOrder::DELIVERY_TYPES))],
-            'shipping_address' => ['nullable', 'string', 'max:1000'],
-            'courier_id' => ['nullable', 'integer', $active('couriers', $order?->courier_id)],
-            'courier_service' => ['nullable', 'string', 'max:50'],
-            'shipping_fee' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
-            'discount' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
-            'payment_method' => ['nullable', Rule::in(array_keys(SalesOrder::PAYMENT_METHODS))],
-            'payment_status' => ['nullable', Rule::in(array_keys(SalesOrder::PAYMENT_STATUSES))],
-            'notes' => ['nullable', 'string', 'max:1000'],
-            'items' => ['required', 'array', 'min:1', 'max:200'],
-            'items.*.product_variant_id' => ['nullable', 'required_without:items.*.bundle_id', 'integer', Rule::exists('product_variants', 'id')],
-            'items.*.bundle_id' => ['nullable', 'integer', Rule::exists('bundles', 'id')->where(fn ($q) => $q
-                ->where('is_active', true)
-                ->when($order, fn ($q) => $q->orWhereIn('id', $order->bundles()->select('bundle_id'))))],
-            'items.*.qty' => ['required', 'integer', 'min:1', 'max:1000000'],
-            'items.*.price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
-            'items.*.notes' => ['nullable', 'string', 'max:255'],
-        ], [
-            'items.required' => 'Tambahkan minimal satu barang.',
-            'items.*.product_variant_id.required_without' => 'Pilih barang atau paket.',
-            'order_date.before_or_equal' => 'Tanggal pesanan tidak boleh di masa depan.',
-        ], [
-            'outbound_purpose' => 'tujuan barang keluar',
-            'warehouse_id' => 'gudang',
-            'order_date' => 'tanggal pesanan',
-            'channel_name' => 'saluran / toko',
-            'external_number' => 'no. referensi',
-            'delivery_type' => 'pengiriman',
-            'discount' => 'diskon',
-            'payment_method' => 'metode bayar',
-            'payment_status' => 'status bayar',
-            'customer_name' => 'nama pembeli',
-            'customer_phone' => 'telepon',
-            'shipping_address' => 'alamat kirim',
-            'courier_id' => 'kurir',
-            'courier_service' => 'layanan',
-            'shipping_fee' => 'ongkir',
-            'notes' => 'catatan',
-            'items.*.product_variant_id' => 'barang',
-            'items.*.bundle_id' => 'paket',
-            'items.*.qty' => 'jumlah',
-            'items.*.price' => 'harga',
-            'items.*.notes' => 'keterangan',
-        ]);
-
-        // Barang keluar manual bukan penjualan: tanpa harga, diskon, pembayaran, maupun saluran.
-        if ($outbound) {
-            $data = [...$data, 'channel_name' => null, 'discount' => 0, 'payment_method' => null, 'payment_status' => null];
-            $data['items'] = collect($data['items'])->map(fn ($row) => [...$row, 'price' => 0])->all();
-        }
-
-        $this->ensureUniqueExternal($data['channel_name'] ?? null, $data['external_number'] ?? null, $order?->id);
-
-        // Diambil pembeli: tidak ada kurir maupun ongkir.
-        $delivery = $data['delivery_type'] ?? 'courier';
-        $pickup = $delivery === 'self_pickup';
-
-        return [
-            'header' => [
-                'kind' => $kind,
-                'outbound_purpose' => $outbound ? $data['outbound_purpose'] : null,
-                'warehouse_id' => (int) $data['warehouse_id'],
-                'order_date' => $data['order_date'],
-                'channel_name' => filled($data['channel_name'] ?? null) ? trim($data['channel_name']) : null,
-                'external_number' => filled($data['external_number'] ?? null) ? trim($data['external_number']) : null,
-                'customer_name' => trim($data['customer_name']),
-                'customer_phone' => $data['customer_phone'] ?? null,
-                'delivery_type' => $delivery,
-                'shipping_address' => $data['shipping_address'] ?? null,
-                'courier_id' => ! $pickup && isset($data['courier_id']) ? (int) $data['courier_id'] : null,
-                'courier_service' => $pickup ? null : ($data['courier_service'] ?? null),
-                'shipping_fee' => $pickup ? 0 : ($data['shipping_fee'] ?? 0),
-                'discount' => $data['discount'] ?? 0,
-                'payment_method' => $data['payment_method'] ?? null,
-                'payment_status' => $data['payment_status'] ?? null,
-                'notes' => $data['notes'] ?? null,
-            ],
-            'items' => collect($data['items'])->filter(fn ($row) => blank($row['bundle_id'] ?? null))->map(fn ($row) => [
-                'product_variant_id' => (int) $row['product_variant_id'],
-                'qty' => (int) $row['qty'],
-                'price' => $row['price'] ?? 0,
-                'notes' => $row['notes'] ?? null,
-            ])->values()->all(),
-            'bundles' => collect($data['items'])->filter(fn ($row) => filled($row['bundle_id'] ?? null))->map(fn ($row) => [
-                'bundle_id' => (int) $row['bundle_id'],
-                'qty' => (int) $row['qty'],
-                'price' => $row['price'] ?? 0,
-                'notes' => $row['notes'] ?? null,
-            ])->values()->all(),
-        ];
-    }
-
-    /**
-     * @throws ValidationException
-     */
-    private function ensureUniqueExternal(?string $channel, ?string $external, ?int $exceptId): void
-    {
-        if (blank($external)) {
-            return;
-        }
-
-        $duplicate = SalesOrder::duplicateOf($channel, $external, $exceptId);
-
-        if ($duplicate) {
-            throw ValidationException::withMessages(['external_number' => "No. pesanan ini sudah dipakai di {$duplicate}."]);
-        }
     }
 }

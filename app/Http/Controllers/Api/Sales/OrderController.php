@@ -21,6 +21,8 @@ use App\Support\Sales\OrderBulkActions;
 use App\Support\Sales\OrderDetail;
 use App\Support\Sales\OrderList;
 use App\Support\Sales\OrderRow;
+use App\Support\Sales\Orders;
+use App\Support\Sales\Picking;
 use App\Support\Sales\SavedFilters;
 use App\Support\SkuTargets;
 use Illuminate\Http\JsonResponse;
@@ -193,7 +195,7 @@ class OrderController extends Controller
                 'blade' => route('sales.orders.index', $request->query()),
                 'export' => route('sales.orders.index', [...$request->except(['page', 'ids']), 'export' => 'xlsx']),
                 'import' => route('sales.orders.import'),
-                'create' => route('sales.orders.create', $outbound ? ['kind' => 'outbound'] : []),
+                'create' => Frontend::url('sales.orders.create', $outbound ? ['kind' => 'outbound'] : []),
                 'bulk_pick' => route('api.sales.orders.pick.bulk'),
                 'bulk_shipment' => route('api.sales.orders.shipment.bulk'),
                 'bulk_qc_check' => route('api.sales.orders.qc-skip-check.bulk'),
@@ -270,12 +272,73 @@ class OrderController extends Controller
         return $this->result("Pesanan {$order->number} dikonfirmasi. Stok sudah dicadangkan.");
     }
 
-    /** Kembali ke draft lalu buka form edit (Blade), sama seperti tombol Ke Draft di halaman lama. */
+    /** Kembali ke draft lalu buka form edit, sama seperti tombol Ke Draft di halaman lama. */
     public function reopen(SalesOrder $order, SalesOrderService $service): JsonResponse
     {
         $service->reopen($order);
 
-        return $this->result("{$order->number} dikembalikan ke draft. Cadangan stok dilepas sampai dikonfirmasi lagi.", redirect: route('sales.orders.edit', $order));
+        return $this->result("{$order->number} dikembalikan ke draft. Cadangan stok dilepas sampai dikonfirmasi lagi.", redirect: Frontend::url('sales.orders.edit', $order));
+    }
+
+    /** Data form Pesanan Baru (?kind=outbound untuk Barang Keluar Manual) atau Edit draft. */
+    public function form(Request $request, ?SalesOrder $order = null): JsonResponse
+    {
+        if ($order && ! $order->isEditable()) {
+            return response()->json([
+                'locked' => true,
+                'message' => "{$order->number} sudah {$order->statusLabel()} dan tidak bisa diubah.",
+                'redirect' => Frontend::url('sales.orders.show', $order),
+            ]);
+        }
+
+        $order?->load(['looseItems', 'bundles']);
+
+        return response()->json(Orders::formApi(
+            $order,
+            $request->query('kind') === 'outbound',
+            $request->user(),
+            $order ? route('api.sales.orders.update', $order) : route('api.sales.orders.store'),
+        ));
+    }
+
+    public function store(Request $request, SalesOrderService $service): JsonResponse
+    {
+        $order = Orders::store($request, $service);
+
+        return $this->saved($request, $order, $service, 'disimpan sebagai draft');
+    }
+
+    public function update(Request $request, SalesOrder $order, SalesOrderService $service): JsonResponse
+    {
+        Orders::update($request, $order, $service);
+
+        return $this->saved($request, $order, $service, 'diperbarui');
+    }
+
+    /** Setelah simpan: ke detail; gagal konfirmasi → toast peringatan + alasan ikut di pesan. */
+    private function saved(Request $request, SalesOrder $order, SalesOrderService $service, string $verb): JsonResponse
+    {
+        $result = Orders::afterSave($request, $order, $service, $verb);
+        $reasons = collect($result['errors'])->flatten()->implode(' ');
+
+        return $this->result(trim($result['message'].' '.$reasons), $result['type'], Frontend::url('sales.orders.show', $order));
+    }
+
+    /** Halaman Picking: usulan bin + stok bebas per bin. Tidak bisa dibuka → {blocked, message, redirect}. */
+    public function picking(Request $request, SalesOrder $order, SalesOrderService $service): JsonResponse
+    {
+        if ($blocked = Picking::blocked($order, $service)) {
+            return response()->json(['blocked' => true, 'message' => $blocked, 'redirect' => Frontend::url('sales.orders.show', $order)]);
+        }
+
+        return response()->json(['blocked' => false, ...Picking::api($order, $service, $request->user())]);
+    }
+
+    public function pick(Request $request, SalesOrder $order, SalesOrderService $service): JsonResponse
+    {
+        $message = Picking::pick($request, $order, $service);
+
+        return $this->result($message, redirect: Frontend::url('sales.orders.show', $order));
     }
 
     public function cancel(Request $request, SalesOrder $order, SalesOrderService $service): JsonResponse

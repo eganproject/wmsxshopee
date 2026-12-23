@@ -43,6 +43,7 @@ use App\Http\Controllers\Api\Sales\QcController;
 use App\Http\Controllers\Api\Sales\QcLogController;
 use App\Http\Controllers\Api\Sales\ReturnController as ApiReturnController;
 use App\Http\Controllers\Api\Sales\SavedFilterController;
+use App\Http\Controllers\Api\Sales\ShipmentController as ApiShipmentController;
 use App\Http\Controllers\Api\SettingsController as ApiSettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -112,6 +113,8 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
     Route::prefix('sales')->name('sales.')->group(function () {
         Route::get('orders', [OrderController::class, 'index'])->middleware('can:sales.view')->name('orders.index');
         Route::get('orders/buyer-notes', [OrderController::class, 'buyerNotes'])->middleware('can:sales.view')->name('orders.buyer-notes');
+        Route::get('orders/form', [OrderController::class, 'form'])->middleware('can:sales.create')->name('orders.form');
+        Route::post('orders', [OrderController::class, 'store'])->middleware('can:sales.create')->name('orders.store');
         Route::post('orders/pick', [OrderController::class, 'bulkPick'])->middleware('can:sales.fulfill')->name('orders.pick.bulk');
         Route::post('orders/shipment', [OrderController::class, 'bulkShipment'])->middleware('can:sales.fulfill')->name('orders.shipment.bulk');
         Route::post('orders/qc-skip-check', [OrderController::class, 'bulkQcSkipCheck'])->middleware('can:sales.skip_scan')->name('orders.qc-skip-check.bulk');
@@ -119,6 +122,12 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::delete('orders/saved-filters/{savedFilter}', [SavedFilterController::class, 'destroy'])->middleware('can:sales.view')->name('orders.saved-filters.destroy');
         Route::get('orders/{order}', [OrderController::class, 'show'])->middleware('can:sales.view')->name('orders.show');
         Route::delete('orders/{order}', [OrderController::class, 'destroy'])->middleware('can:sales.delete')->name('orders.destroy');
+        Route::get('orders/{order}/form', [OrderController::class, 'form'])->middleware('can:sales.create')->name('orders.form.edit');
+        Route::put('orders/{order}', [OrderController::class, 'update'])->middleware('can:sales.create')->name('orders.update');
+        Route::get('orders/{order}/picking', [OrderController::class, 'picking'])->middleware('can:sales.fulfill')->name('orders.picking');
+        Route::post('orders/{order}/pick', [OrderController::class, 'pick'])->middleware('can:sales.fulfill')->name('orders.pick');
+        Route::get('orders/{order}/shipment', [ApiShipmentController::class, 'show'])->middleware('can:sales.fulfill')->name('orders.shipment');
+        Route::post('orders/{order}/shipment', [ApiShipmentController::class, 'store'])->middleware('can:sales.fulfill')->name('orders.shipment.store');
         Route::get('orders/{order}/history', [OrderController::class, 'history'])->middleware('can:sales.view')->name('orders.history');
         Route::get('orders/{order}/sku-targets', [OrderController::class, 'skuTargets'])->middleware('can:sales.view')->name('orders.sku-targets');
         Route::post('orders/{order}/resync', [OrderController::class, 'resync'])->middleware('can:sales.confirm')->name('orders.resync');

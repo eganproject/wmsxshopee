@@ -11,6 +11,7 @@ import { clientApi } from "@/lib/client-api";
 import { useToast } from "@/components/ui/toast";
 import { useMe } from "@/lib/me-context";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/ui/confirm-dialog";
+import { AppLink } from "@/components/ui/app-link";
 import { Pagination } from "@/components/ui/pagination";
 import { StatusTabs } from "./tabs";
 import { MarketplaceChips } from "./marketplace-chips";
@@ -75,7 +76,11 @@ export function OrdersView({ data }: { data: OrderList }) {
   const onBulk = (action: BulkAction) => {
     if (action.kind === "shipment") {
       setPending({
-        options: { title: `Atur ${action.label} di marketplace?`, message: `${action.ids.length} pesanan Shopee / TikTok diatur ${action.label} dengan alamat pickup toko dan jadwal paling awal.`, confirmText: `Atur ${action.label}` },
+        options: {
+          title: `Atur ${action.label} di marketplace?`,
+          message: `${action.ids.length} pesanan Shopee / TikTok diatur ${action.label} dengan alamat pickup toko dan jadwal paling awal.`,
+          confirmText: `Atur ${action.label}`,
+        },
         run: () => clientApi<ActionResult>(data.urls.bulk_shipment, { method: "POST", json: { orders: action.ids, method: action.method } }),
       });
     } else if (action.kind === "pick") {
@@ -138,9 +143,13 @@ export function OrdersView({ data }: { data: OrderList }) {
               <a href={urls.import} className="btn-secondary">
                 <ArrowUpTrayIcon className="size-5" /> Impor Excel / CSV
               </a>
-              <a href={urls.create} className="btn-primary" title="Buat penjualan manual (WhatsApp, toko offline, reseller) atau barang keluar tanpa penjualan (sampel, endorse, kirim ke kantor). Jenisnya dipilih di bagian atas formulir.">
+              <AppLink
+                href={urls.create}
+                className="btn-primary"
+                title="Buat penjualan manual (WhatsApp, toko offline, reseller) atau barang keluar tanpa penjualan (sampel, endorse, kirim ke kantor). Jenisnya dipilih di bagian atas formulir."
+              >
                 <PlusIcon className="size-5" /> Pesanan Baru
-              </a>
+              </AppLink>
             </>
           )}
         </div>
@@ -183,13 +192,20 @@ export function OrdersView({ data }: { data: OrderList }) {
                   </th>
                 )}
                 <th className="h-8 px-3 py-0 font-normal">
-                  Barang <span className="whitespace-nowrap" title="SKU dan jumlah yang dipesan. Arahkan kursor ke SKU untuk melihat nama produknya.">Dipesan</span>
+                  Barang{" "}
+                  <span className="whitespace-nowrap" title="SKU dan jumlah yang dipesan. Arahkan kursor ke SKU untuk melihat nama produknya.">
+                    Dipesan
+                  </span>
                 </th>
                 <th className="h-8 px-3 py-0 font-normal">
-                  <span className="whitespace-nowrap" title="Cara serah paket ke kurir (pickup / drop off), kurir, nomor resi, dan batas kirim dari marketplace.">Pengiriman</span>
+                  <span className="whitespace-nowrap" title="Cara serah paket ke kurir (pickup / drop off), kurir, nomor resi, dan batas kirim dari marketplace.">
+                    Pengiriman
+                  </span>
                 </th>
                 <th className="h-8 px-3 py-0 font-normal">
-                  <span className="whitespace-nowrap" title="Kiri: status di gudang (ikon gedung). Kanan: status di Shopee / TikTok. Arahkan kursor ke tiap label untuk artinya.">Status</span>
+                  <span className="whitespace-nowrap" title="Kiri: status di gudang (ikon gedung). Kanan: status di Shopee / TikTok. Arahkan kursor ke tiap label untuk artinya.">
+                    Status
+                  </span>
                 </th>
                 <th className="h-8 px-3 py-0 text-right font-normal">Aksi</th>
               </tr>
@@ -202,9 +218,9 @@ export function OrdersView({ data }: { data: OrderList }) {
                     <p className="mt-3 text-sm font-medium text-slate-900">Belum ada pesanan</p>
                     <p className="mt-1 text-sm text-slate-500">Input pesanan manual atau impor dari file Excel / CSV.</p>
                     {can.create && (
-                      <a href={urls.create} className="btn-primary mt-4">
+                      <AppLink href={urls.create} className="btn-primary mt-4">
                         <PlusIcon className="size-5" /> Buat Pesanan
-                      </a>
+                      </AppLink>
                     )}
                   </td>
                 </tr>

@@ -126,7 +126,7 @@ class OrderDetail
         $next = null;
         if ($fulfill) {
             if ($order->hasStatus('confirmed') && ! $order->marketplaceCancelPending()) {
-                $next = ['kind' => 'picking', 'label' => 'Picking', 'url' => route('sales.orders.picking', $order)];
+                $next = ['kind' => 'picking', 'label' => 'Picking', 'url' => Frontend::url('sales.orders.picking', $order)];
             } elseif ($order->hasStatus('picking')) {
                 $next = ['kind' => 'qc', 'label' => 'QC Scan', 'url' => Frontend::url('sales.qc.show', $order)];
             } elseif ($order->hasStatus('packed') && $order->isSelfPickup()) {
@@ -146,13 +146,13 @@ class OrderDetail
             ] : null,
             'cancel' => $order->isCancellable() && $user->can('sales.cancel') ? route('api.sales.orders.cancel', $order) : null,
             'delete' => $order->hasStatus('draft') && $user->can('sales.delete') ? route('api.sales.orders.destroy', $order) : null,
-            'edit' => $order->hasStatus('draft') && $user->can('sales.create') ? route('sales.orders.edit', $order) : null,
+            'edit' => $order->hasStatus('draft') && $user->can('sales.create') ? Frontend::url('sales.orders.edit', $order) : null,
             'confirm' => $order->hasStatus('draft') && $user->can('sales.confirm') ? route('api.sales.orders.confirm', $order) : null,
             'reopen' => $reserving && $user->can('sales.confirm') ? route('api.sales.orders.reopen', $order) : null,
             'pick_list' => $reserving ? route('sales.orders.pick-list', $order) : null,
             'shipping_label' => $fulfill && $order->hasShippingLabel() ? route('sales.orders.shipping-label', $order) : null,
             'shipment' => $fulfill && $order->canArrangeShipment() ? [
-                'url' => route('sales.orders.shipment', $order),
+                'url' => Frontend::url('sales.orders.shipment', $order),
                 'label' => $order->isShipmentArranged() ? 'Ubah Pengiriman' : 'Atur Pengiriman',
                 'primary' => ! $order->isShipmentArranged() && $order->hasStatus('confirmed'),
             ] : null,
