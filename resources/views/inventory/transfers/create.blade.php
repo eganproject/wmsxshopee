@@ -1,5 +1,5 @@
 @php
-    $blank = ['product_variant_id' => '', 'from_location_id' => '', 'to_location_id' => '', 'qty' => '', 'notes' => ''];
+    $blank = ['product_variant_id' => '', 'from_location_id' => '', 'to_location_id' => '', 'qty' => '', 'notes' => '', 'stock_request_item_id' => '', 'request_number' => '', 'request_remaining' => ''];
     $items = collect(old('items', $prefill))->map(fn ($row) => [...$blank, ...$row])->values();
     $rowErrors = collect($errors->getMessages())->filter(fn ($messages, $key) => str_starts_with($key, 'items.'))->map(fn ($messages) => $messages[0]);
 @endphp
@@ -22,6 +22,17 @@
             <x-heroicon-o-information-circle class="mt-0.5 size-5 shrink-0 text-sky-500" />
             <p>Diisi dari kekurangan pesanan <a href="{{ route('sales.orders.show', $heldOrder) }}" class="font-medium underline underline-offset-2">{{ $heldOrder->number }}</a>. Pesanan dikonfirmasi otomatis begitu stoknya cukup: saat transfer dikirim bila asalnya gudang cadangan gudang tujuan, atau saat transfer diterima.</p>
         </div>
+    @endif
+
+    @if (($requests ?? null)?->isNotEmpty())
+        <div class="mb-6 flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">
+            <x-heroicon-o-clipboard-document-list class="mt-0.5 size-5 shrink-0 text-sky-500" />
+            <p>Memenuhi permintaan
+                @foreach ($requests as $pb)<a href="{{ \App\Support\Frontend::url('inventory.requests.show', $pb) }}" class="font-mono font-medium underline underline-offset-2">{{ $pb->number }}</a>{{ $loop->last ? '' : ', ' }}@endforeach.
+                Baris diisi sisa yang belum dikirim; kurangi jumlahnya untuk kirim sebagian. Boleh menambah barang lain di luar permintaan.</p>
+        </div>
+    @elseif (request()->filled('request'))
+        <div class="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Permintaan yang dipilih tidak bisa digabung: pastikan semuanya masih terbuka, gudang pemasok & peminta sama, dan Anda punya akses ke gudang pemasok.</div>
     @endif
 
     <form method="POST" action="{{ route('inventory.transfers.store') }}" data-dirty-guard class="space-y-6"
@@ -154,6 +165,9 @@
                                             x-tom-select="{ options: variantOptions, value: item.product_variant_id }" data-placeholder="Cari SKU / nama varian"
                                             :class="errors[`items.${index}.product_variant_id`] && 'form-input-error'"></select>
                                     <p class="mt-1 text-xs text-rose-600" x-show="errors[`items.${index}.product_variant_id`]" x-text="errors[`items.${index}.product_variant_id`]"></p>
+                                    <template x-if="item.stock_request_item_id">
+                                        <p class="mt-1 text-xs text-sky-700"><input type="hidden" :name="`items[${index}][stock_request_item_id]`" :value="item.stock_request_item_id"><span class="font-mono" x-text="item.request_number"></span> · sisa <span x-text="item.request_remaining"></span></p>
+                                    </template>
                                 </td>
                                 <td class="px-2 py-1.5">
                                     <select class="form-input min-w-40" :name="`items[${index}][from_location_id]`" x-model="item.from_location_id"

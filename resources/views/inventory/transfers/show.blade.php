@@ -100,6 +100,9 @@
                     @foreach ($transfer->items as $item)
                         <tr class="align-top">
                             <td class="px-5 py-3 font-mono font-medium text-slate-900">{{ $item->variant->sku }}
+                                @if ($item->requestItem?->request)
+                                    <p class="mt-0.5 text-xs font-normal text-sky-700">@can('requests.view')<a href="{{ \App\Support\Frontend::url('inventory.requests.show', $item->requestItem->request) }}" class="hover:underline">{{ $item->requestItem->request->number }}</a>@else{{ $item->requestItem->request->number }}@endcan</p>
+                                @endif
                                 @if ($item->carton)
                                     <p class="mt-0.5 text-xs font-normal text-violet-700"><a href="{{ route('cartons.qr', $item->carton->code) }}" class="hover:underline">Koli {{ $item->carton->code }}</a> · {{ $item->carton->statusLabel() }}</p>
                                 @endif

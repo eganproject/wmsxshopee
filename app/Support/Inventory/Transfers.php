@@ -4,9 +4,11 @@ namespace App\Support\Inventory;
 
 use App\Models\SalesOrder;
 use App\Models\Stock;
+use App\Models\StockRequest;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Models\WarehouseTransfer;
+use App\Models\WarehouseTransferItem;
 use App\Services\FixedBins;
 use App\Services\HeldOrderRetry;
 use App\Services\WarehouseSupply;
@@ -28,12 +30,40 @@ class Transfers
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
             ->when($request->filled('warehouse'), fn ($q) => $q->where(fn ($q) => $q->where('from_warehouse_id', $request->integer('warehouse'))->orWhere('to_warehouse_id', $request->integer('warehouse'))))
             ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('number', 'like', '%'.$request->string('search').'%')->orWhere('reference', 'like', '%'.$request->string('search').'%')))
+            // Filter per permintaan: id atau nomor PB (cocok sebagian, mis. "PB-202612").
+            ->when($request->filled('request'), fn ($q) => $q->whereHas('items.requestItem.request', fn ($r) => is_numeric($request->input('request'))
+                ? $r->where('stock_requests.id', $request->integer('request'))
+                : $r->where('stock_requests.number', 'like', '%'.trim((string) $request->input('request')).'%')))
             ->latest('transfer_date')->latest('id');
     }
 
     public static function filtered(Request $request): bool
     {
-        return $request->hasAny(['search', 'status', 'warehouse']);
+        return $request->hasAny(['search', 'status', 'warehouse', 'request']);
+    }
+
+    /**
+     * Nomor permintaan yang dipenuhi tiap transfer di daftar: [transfer id => [nomor, ...]].
+     *
+     * @param  Collection<int, WarehouseTransfer>  $transfers
+     * @return array<int, list<string>>
+     */
+    public static function requestNumbers(Collection $transfers): array
+    {
+        if ($transfers->isEmpty()) {
+            return [];
+        }
+
+        return WarehouseTransferItem::query()
+            ->join('stock_request_items', 'stock_request_items.id', '=', 'warehouse_transfer_items.stock_request_item_id')
+            ->join('stock_requests', 'stock_requests.id', '=', 'stock_request_items.stock_request_id')
+            ->whereIn('warehouse_transfer_items.warehouse_transfer_id', $transfers->pluck('id'))
+            ->distinct()
+            ->orderBy('stock_requests.number')
+            ->get(['warehouse_transfer_items.warehouse_transfer_id as transfer_id', 'stock_requests.number'])
+            ->groupBy('transfer_id')
+            ->map(fn ($rows) => $rows->pluck('number')->all())
+            ->all();
     }
 
     /**
@@ -60,8 +90,23 @@ class Transfers
         $destinations = Warehouse::withoutGlobalScope('warehouse_access')->where('is_active', true)->orderBy('code')->get();
         $items = [];
         $heldOrder = null;
+        $requests = null;
         $from = $request->integer('from') ?: null;
         $to = $request->integer('to') ?: null;
+
+        // ?request=1,2: kirim (sebagian) sisa Permintaan Barang; beberapa PB dengan pemasok & peminta sama jadi satu transfer.
+        if ($request->filled('request') && ($picked = StockRequests::forTransfer((string) $request->input('request')))) {
+            $from = $picked['from'];
+            $to = $picked['to'];
+            $requests = $picked['requests'];
+            $items = self::prefill($from, $to, $requests->flatMap(fn (StockRequest $pb) => $pb->items->filter(fn ($item) => $item->remaining() > 0)->map(fn ($item) => (object) [
+                'variant' => $item->variant,
+                'qty' => $item->remaining(),
+                'urgent' => false,
+                'note' => null,
+                'request_item' => $item,
+            ]))->values());
+        }
 
         // ?suggest={gudang kecil}: isi otomatis dari saran isi ulang.
         if ($request->filled('suggest') && ($target = Warehouse::find($request->integer('suggest'))) && $target->supply_warehouse_id) {
@@ -91,6 +136,7 @@ class Transfers
 
         return [
             'heldOrder' => $heldOrder,
+            'requests' => $requests,
             'sources' => $sources,
             'destinations' => $destinations,
             'from' => $from,
@@ -139,6 +185,7 @@ class Transfers
             'creator', 'receiver', 'outMovement', 'inMovement', 'returnMovement',
             'items.variant.product.unit',
             'items.carton' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
+            'items.requestItem.request' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
             'items.fromLocation' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
             'items.toLocation' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
         ]);
@@ -168,6 +215,12 @@ class Transfers
                 'to_location_id' => (string) ($part['location_id'] ?? ''),
                 'qty' => $part['qty'],
                 'notes' => $row->urgent ? ($row->note ?? 'Untuk pesanan yang menunggu') : '',
+                // Baris dari Permintaan Barang: nomor PB & sisa yang boleh dikirim ikut ke form.
+                ...(isset($row->request_item) ? [
+                    'stock_request_item_id' => (string) $row->request_item->id,
+                    'request_number' => $row->request_item->request->number,
+                    'request_remaining' => $row->request_item->remaining(),
+                ] : []),
             ]);
         })->values()->all();
     }

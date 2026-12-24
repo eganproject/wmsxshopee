@@ -13,6 +13,7 @@ class WarehouseTransferItem extends Model
         'from_location_id',
         'to_location_id',
         'carton_id',
+        'stock_request_item_id',
         'qty',
         'received_qty',
         'notes',
@@ -40,6 +41,12 @@ class WarehouseTransferItem extends Model
     public function carton(): BelongsTo
     {
         return $this->belongsTo(Carton::class);
+    }
+
+    /** Baris Permintaan Barang yang dipenuhi baris ini; null untuk transfer tanpa permintaan. */
+    public function requestItem(): BelongsTo
+    {
+        return $this->belongsTo(StockRequestItem::class, 'stock_request_item_id');
     }
 
     public function fromLocation(): BelongsTo

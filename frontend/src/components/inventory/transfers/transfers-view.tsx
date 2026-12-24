@@ -124,6 +124,7 @@ export function TransfersView({ data }: { data: TransferList }) {
               </option>
             ))}
           </SelectInput>
+          <input type="text" name="request" defaultValue={query.request ?? ""} className="form-input lg:w-44" placeholder="No. permintaan (PB-…)" aria-label="No. permintaan" title="Hanya transfer yang memenuhi permintaan barang ini" />
         </ListFilters>
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
@@ -155,6 +156,11 @@ export function TransfersView({ data }: { data: TransferList }) {
                     <AppLink href={r.url} className="hover:text-brand-600">
                       {r.number}
                     </AppLink>
+                    {r.requests.length > 0 && (
+                      <p className="mt-0.5 text-xs font-normal text-sky-700" title="Memenuhi permintaan barang">
+                        {r.requests.join(", ")}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-2.5 whitespace-nowrap text-slate-600">{r.date}</td>
                   <td className="px-4 py-2.5 text-slate-700">{r.from ?? "—"}</td>

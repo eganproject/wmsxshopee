@@ -19,11 +19,11 @@ use Illuminate\Validation\ValidationException;
  */
 class WarehouseTransferService
 {
-    public function __construct(private readonly StockService $stock) {}
+    public function __construct(private readonly StockService $stock, private readonly StockRequestService $requests) {}
 
     /**
      * @param  array{from_warehouse_id: int, to_warehouse_id: int, transfer_date: string, reference?: ?string, notes?: ?string}  $header
-     * @param  array<int, array{product_variant_id: int, from_location_id: ?int, to_location_id: ?int, qty: int, notes?: ?string}>  $items
+     * @param  array<int, array{product_variant_id: int, from_location_id: ?int, to_location_id: ?int, qty: int, notes?: ?string, carton_id?: ?int, stock_request_item_id?: ?int}>  $items
      */
     public function send(array $header, array $items, ?int $userId): WarehouseTransfer
     {
@@ -52,6 +52,8 @@ class WarehouseTransferService
             ])->all());
 
             $transfer->update(['out_movement_id' => $movement->id]);
+            // Permintaan Barang yang dipenuhi baris-baris ini: dikirim bertambah, status jadi Sebagian / Selesai.
+            $this->requests->refreshForTransfer($transfer);
 
             return $transfer;
         });
@@ -125,6 +127,7 @@ class WarehouseTransferService
                 'received_by' => $userId,
                 'received_at' => now(),
             ]);
+            $this->requests->refreshForTransfer($transfer);
         });
     }
 
@@ -155,6 +158,8 @@ class WarehouseTransferService
                 'cancelled_at' => now(),
                 'cancel_reason' => $reason,
             ]);
+            // Transfer batal tidak dihitung: sisa permintaan kembali bisa dikirim.
+            $this->requests->refreshForTransfer($transfer);
         });
     }
 

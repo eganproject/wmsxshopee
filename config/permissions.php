@@ -81,6 +81,15 @@ return [
             ],
         ],
 
+        'requests' => [
+            'label' => 'Permintaan Barang',
+            'icon' => 'heroicon-o-clipboard-document-list',
+            'actions' => [
+                'view' => 'Lihat permintaan barang antar gudang',
+                'create' => 'Buat, ubah & tutup permintaan barang (pengiriman memakai hak Transfer: Stok > Catat transfer)',
+            ],
+        ],
+
         'cartons' => [
             'label' => 'Koli',
             'icon' => 'heroicon-o-archive-box',

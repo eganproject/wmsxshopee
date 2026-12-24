@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Inventory;
 
 use App\Models\Carton;
+use App\Models\StockRequestItem;
 use App\Models\Warehouse;
 use App\Rules\AccessibleRecord;
 use App\Support\ScanCode;
@@ -68,6 +69,7 @@ class WarehouseTransferRequest extends FormRequest
             'items.*.notes' => ['nullable', 'string', 'max:255'],
             'items.*.carton_code' => ['nullable', 'string', 'max:100'],
             'items.*.carton_id' => ['nullable', 'integer'],
+            'items.*.stock_request_item_id' => ['nullable', 'integer', Rule::exists('stock_request_items', 'id')],
         ];
     }
 
@@ -98,6 +100,7 @@ class WarehouseTransferRequest extends FormRequest
             'items.*.qty' => 'jumlah',
             'items.*.notes' => 'keterangan',
             'items.*.carton_code' => 'kode koli',
+            'items.*.stock_request_item_id' => 'baris permintaan',
         ];
     }
 
@@ -126,12 +129,45 @@ class WarehouseTransferRequest extends FormRequest
                 $seen[$code] = true;
             }
 
-            // Satu SKU boleh beberapa baris dari bin asal yang sama asal bin tujuannya beda (bin utama & cadangan).
-            $keys = collect($this->input('items', []))->reject(fn ($r) => filled($r['carton_code'] ?? null))->map(fn ($r) => ($r['product_variant_id'] ?? '').':'.($r['from_location_id'] ?? '').':'.($r['to_location_id'] ?? ''));
+            // Baris Permintaan Barang: PB harus masih terbuka, pemasok & peminta sama dengan transfer,
+            // SKU sama dengan baris PB, dan total yang dikirim untuk baris itu tidak melebihi sisanya.
+            $this->validateRequestItems($validator, $from, (int) $this->input('to_warehouse_id'));
+
+            // Satu SKU boleh beberapa baris dari bin asal yang sama asal bin tujuannya beda (bin utama & cadangan),
+            // atau memenuhi baris Permintaan Barang yang berbeda (dua PB untuk SKU yang sama dalam satu surat jalan).
+            $keys = collect($this->input('items', []))->reject(fn ($r) => filled($r['carton_code'] ?? null))->map(fn ($r) => ($r['product_variant_id'] ?? '').':'.($r['from_location_id'] ?? '').':'.($r['to_location_id'] ?? '').':'.($r['stock_request_item_id'] ?? ''));
             if ($keys->duplicates()->isNotEmpty()) {
                 $validator->errors()->add('items', 'SKU yang sama dari lokasi asal ke lokasi tujuan yang sama ditulis lebih dari sekali; gabungkan jadi satu baris.');
             }
         }];
+    }
+
+    private function validateRequestItems(Validator $validator, int $from, int $to): void
+    {
+        $rows = collect($this->input('items', []))->filter(fn ($r) => filled($r['stock_request_item_id'] ?? null));
+        if ($rows->isEmpty()) {
+            return;
+        }
+
+        $items = StockRequestItem::with(['request' => fn ($q) => $q->withoutGlobalScope('warehouse_access')])
+            ->whereIn('id', $rows->pluck('stock_request_item_id')->map(fn ($v) => (int) $v))->get()->keyBy('id');
+        $totals = $rows->groupBy(fn ($r) => (int) $r['stock_request_item_id'])->map(fn ($g) => $g->sum(fn ($r) => (int) ($r['qty'] ?? 0)));
+
+        foreach ($rows as $i => $row) {
+            $item = $items->get((int) $row['stock_request_item_id']);
+            $pb = $item?->request;
+            $error = match (true) {
+                ! $item || ! $pb => 'Baris permintaan tidak ditemukan.',
+                ! $pb->isOpen() => "{$pb->number} berstatus {$pb->statusLabel()}, tidak bisa dikirimi barang lagi.",
+                $pb->from_warehouse_id !== $from || $pb->to_warehouse_id !== $to => "{$pb->number} meminta dari gudang {$pb->fromWarehouse()->withoutGlobalScope('warehouse_access')->value('code')} ke {$pb->toWarehouse()->withoutGlobalScope('warehouse_access')->value('code')}, tidak cocok dengan gudang transfer ini.",
+                (int) ($row['product_variant_id'] ?? 0) !== $item->product_variant_id => "Barang di baris ini bukan SKU yang diminta di {$pb->number}.",
+                $totals[$item->id] > $item->remaining() => "Sisa {$pb->number} untuk SKU ini tinggal {$item->remaining()}; total yang dikirim ({$totals[$item->id]}) melebihi sisa.",
+                default => null,
+            };
+            if ($error) {
+                $validator->errors()->add("items.{$i}.qty", $error);
+            }
+        }
     }
 
     /**
@@ -156,6 +192,7 @@ class WarehouseTransferRequest extends FormRequest
                 'qty' => (int) $row['qty'],
                 'notes' => filled($row['notes'] ?? null) ? $row['notes'] : null,
                 'carton_id' => filled($row['carton_id'] ?? null) ? (int) $row['carton_id'] : null,
+                'stock_request_item_id' => filled($row['stock_request_item_id'] ?? null) ? (int) $row['stock_request_item_id'] : null,
             ])->values()->all(),
         ];
     }

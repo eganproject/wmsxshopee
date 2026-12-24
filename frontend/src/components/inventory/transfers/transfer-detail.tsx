@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { ArrowLeftIcon, InboxArrowDownIcon, PrinterIcon, XCircleIcon } from "@heroicons/react/24/outline";
+import { ArrowLeftIcon, ClipboardDocumentListIcon, InboxArrowDownIcon, PrinterIcon, XCircleIcon } from "@heroicons/react/24/outline";
 import type { MasterResult, TransferDetail } from "@/lib/types";
 import { clientApi, ClientApiError } from "@/lib/client-api";
 import { num } from "@/lib/format";
@@ -62,6 +62,19 @@ export function TransferDetailView({ data }: { data: TransferDetail }) {
           <p className="mt-0.5 text-sm text-slate-500">
             {t.from.code} → {t.to.code}
           </p>
+          {data.requests.length > 0 && (
+            <p className="mt-1 flex flex-wrap items-center gap-1 text-sm text-sky-700" data-testid="transfer-requests">
+              <ClipboardDocumentListIcon className="size-4" /> Memenuhi{" "}
+              {data.requests.map((pb, i) => (
+                <span key={pb.id}>
+                  {i > 0 && ", "}
+                  <AppLink href={pb.url} className="font-mono font-medium hover:underline">
+                    {pb.number}
+                  </AppLink>
+                </span>
+              ))}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <AppLink href={data.urls.list} className="btn-secondary">
@@ -185,6 +198,17 @@ export function TransferDetailView({ data }: { data: TransferDetail }) {
                   <tr key={item.id} data-testid="item-row">
                     <td className="px-4 py-2.5 font-mono font-medium text-slate-900">
                       {item.sku}
+                      {item.request && (
+                        <p className="mt-0.5 text-xs font-normal text-sky-700">
+                          {item.request.url ? (
+                            <AppLink href={item.request.url} className="hover:underline">
+                              {item.request.number}
+                            </AppLink>
+                          ) : (
+                            item.request.number
+                          )}
+                        </p>
+                      )}
                       {item.carton && (
                         <p className="mt-0.5 text-xs font-normal text-violet-700">
                           {item.carton.url ? (

@@ -65,11 +65,20 @@ class WarehouseTransferController extends Controller
             'toWarehouse' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
             'creator', 'receiver',
             'items.variant.product.unit',
+            'items.carton' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
+            'items.requestItem.request' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
             'items.fromLocation' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
             'items.toLocation' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
         ]);
 
-        return view('inventory.transfers.delivery-note', ['transfer' => $transfer]);
+        // Baris dikelompokkan per permintaan (baris tanpa permintaan di bawah), urutan asli di dalam kelompok.
+        $requests = $transfer->items->map(fn ($item) => $item->requestItem?->request)->filter()->unique('id')->sortBy('number')->values();
+        $transfer->setRelation('items', $transfer->items->sortBy([
+            fn ($a, $b) => ($a->requestItem?->request?->number ?? "\u{10FFFF}") <=> ($b->requestItem?->request?->number ?? "\u{10FFFF}"),
+            fn ($a, $b) => $a->id <=> $b->id,
+        ])->values());
+
+        return view('inventory.transfers.delivery-note', ['transfer' => $transfer, 'requests' => $requests]);
     }
 
     public function receive(TransferReceiveRequest $request, WarehouseTransfer $transfer, WarehouseTransferService $service): RedirectResponse

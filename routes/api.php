@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\Inventory\StockCardController;
 use App\Http\Controllers\Api\Inventory\StockController;
 use App\Http\Controllers\Api\Inventory\StockCountController as ApiStockCountController;
 use App\Http\Controllers\Api\Inventory\StockMovementController;
+use App\Http\Controllers\Api\Inventory\StockRequestController as ApiStockRequestController;
 use App\Http\Controllers\Api\Inventory\WarehouseTransferController as ApiWarehouseTransferController;
 use App\Http\Controllers\Api\Marketplace\ChannelProductController as ApiMarketplaceChannelProductController;
 use App\Http\Controllers\Api\Marketplace\ProductCopyController as ApiMarketplaceProductCopyController;
@@ -259,6 +260,16 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::get('transfers/{transfer}', [ApiWarehouseTransferController::class, 'show'])->middleware('can:inventory.view')->name('transfers.show');
         Route::post('transfers/{transfer}/receive', [ApiWarehouseTransferController::class, 'receive'])->middleware('can:inventory.create')->name('transfers.receive');
         Route::post('transfers/{transfer}/cancel', [ApiWarehouseTransferController::class, 'cancel'])->middleware('can:inventory.create')->name('transfers.cancel');
+
+        // Permintaan Barang antar gudang: permission sama dengan rute web.
+        Route::get('requests', [ApiStockRequestController::class, 'index'])->middleware('can:requests.view')->name('requests.index');
+        Route::get('requests/form', [ApiStockRequestController::class, 'form'])->middleware('can:requests.create')->name('requests.create');
+        Route::post('requests', [ApiStockRequestController::class, 'store'])->middleware('can:requests.create')->name('requests.store');
+        Route::get('requests/{stockRequest}', [ApiStockRequestController::class, 'show'])->middleware('can:requests.view')->name('requests.show');
+        Route::get('requests/{stockRequest}/form', [ApiStockRequestController::class, 'form'])->middleware('can:requests.create')->name('requests.edit');
+        Route::put('requests/{stockRequest}', [ApiStockRequestController::class, 'update'])->middleware('can:requests.create')->name('requests.update');
+        Route::post('requests/{stockRequest}/close', [ApiStockRequestController::class, 'close'])->middleware('can:requests.create')->name('requests.close');
+        Route::post('requests/{stockRequest}/reopen', [ApiStockRequestController::class, 'reopen'])->middleware('can:requests.create')->name('requests.reopen');
 
         Route::get('adjustments', [ApiStockAdjustmentController::class, 'index'])->middleware('can:adjustments.view')->name('adjustments.index');
         Route::get('adjustments/form', [ApiStockAdjustmentController::class, 'form'])->middleware('can:adjustments.create')->name('adjustments.create');
