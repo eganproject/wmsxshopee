@@ -105,7 +105,7 @@
                 @foreach ($transfer->items as $item)
                     <tr>
                         <td class="center">{{ $loop->iteration }}</td>
-                        <td class="mono"><strong>{{ $item->variant->sku }}</strong></td>
+                        <td class="mono"><strong>{{ $item->variant->sku }}</strong>@if ($item->carton)<br><span class="muted">Koli {{ $item->carton->code }}</span>@endif</td>
                         <td>{{ $item->variant->product->name }}@if ($item->variant->name)<br><span class="muted">{{ $item->variant->name }}</span>@endif</td>
                         <td class="mono">{{ $item->fromLocation?->code ?? '—' }}</td>
                         <td class="right">

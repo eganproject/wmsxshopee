@@ -216,7 +216,7 @@ class Cartons
     /** @return array<string, mixed> */
     public static function row(Carton $carton, ?User $user = null): array
     {
-        $carton->loadMissing(['variant.product', 'location', 'warehouse', 'receipt']);
+        $carton->loadMissing(['variant.product', 'location', 'warehouse', 'receipt', 'transfer' => fn ($q) => $q->withoutGlobalScope('warehouse_access')]);
 
         return [
             'id' => $carton->id,
@@ -233,6 +233,8 @@ class Cartons
             'reference' => $carton->reference,
             'receipt' => $carton->receipt ? ['id' => $carton->receipt->id, 'number' => $carton->receipt->number, 'url' => $user?->can('receipts.view') ? Frontend::url('inventory.receipts.show', $carton->receipt) : null] : null,
             'received_at' => $carton->received_at?->format('d/m/Y H:i'),
+            'transfer' => $carton->warehouse_transfer_id && $carton->transfer
+                ? ['id' => $carton->transfer->id, 'number' => $carton->transfer->number, 'url' => $user?->can('inventory.view') ? Frontend::url('inventory.transfers.show', $carton->transfer) : null] : null,
             'is_active' => $carton->isActive(),
             'url' => Frontend::url('cartons.qr', ['code' => $carton->code]),
             'qr_url' => $carton->qrUrl(),

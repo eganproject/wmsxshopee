@@ -12,6 +12,7 @@ class WarehouseTransferItem extends Model
         'product_variant_id',
         'from_location_id',
         'to_location_id',
+        'carton_id',
         'qty',
         'received_qty',
         'notes',
@@ -33,6 +34,12 @@ class WarehouseTransferItem extends Model
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');
+    }
+
+    /** Koli utuh yang dikirim di baris ini (gudang koli); null untuk baris pcs. */
+    public function carton(): BelongsTo
+    {
+        return $this->belongsTo(Carton::class);
     }
 
     public function fromLocation(): BelongsTo

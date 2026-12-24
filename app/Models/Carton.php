@@ -39,6 +39,7 @@ class Carton extends Model
         'warehouse_location_id',
         'goods_receipt_id',
         'goods_receipt_item_id',
+        'warehouse_transfer_id',
         'qty_initial',
         'qty_current',
         'status',
@@ -76,6 +77,12 @@ class Carton extends Model
     public function receipt(): BelongsTo
     {
         return $this->belongsTo(GoodsReceipt::class, 'goods_receipt_id');
+    }
+
+    /** Transfer antar gudang yang sedang membawa koli ini (status Dikirim). */
+    public function transfer(): BelongsTo
+    {
+        return $this->belongsTo(WarehouseTransfer::class, 'warehouse_transfer_id');
     }
 
     public function receiptItem(): BelongsTo

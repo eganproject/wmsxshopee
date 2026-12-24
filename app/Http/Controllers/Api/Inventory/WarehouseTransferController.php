@@ -138,7 +138,8 @@ class WarehouseTransferController extends Controller
                 'to_location' => $item->toLocation?->code,
                 'to_location_id' => $item->to_location_id,
                 'qty' => (int) $item->qty,
-                'qty_label' => $item->variant->cartonLabel((int) $item->qty),
+                'qty_label' => $item->carton ? null : $item->variant->cartonLabel((int) $item->qty),
+                'carton' => $item->carton ? ['id' => $item->carton->id, 'code' => $item->carton->code, 'status' => $item->carton->statusLabel(), 'url' => $user->can('cartons.view') ? Frontend::url('cartons.qr', ['code' => $item->carton->code]) : null] : null,
                 'received_qty' => $item->received_qty,
                 'lost_url' => $item->received_qty !== null && $item->received_qty < $item->qty && $user->can('reports.view')
                     ? route('reports.lost-items', ['search' => $transfer->number, 'from' => $transfer->transfer_date->toDateString()]) : null,

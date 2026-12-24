@@ -1,0 +1,191 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Carton;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\Stock;
+use App\Models\Supplier;
+use App\Models\Unit;
+use App\Models\User;
+use App\Models\Warehouse;
+use App\Models\WarehouseLocation;
+use App\Models\WarehouseTransfer;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** Tahap 4 penerimaan per gudang: koli utuh ikut Transfer Antar Gudang (scan QR koli → Dikirim → tiba sesuai alur gudang tujuan). */
+class TransferCartonTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected $seed = true;
+
+    private Warehouse $bogor;
+
+    private Warehouse $jakarta;
+
+    private WarehouseLocation $binBgr;
+
+    private WarehouseLocation $binJkt;
+
+    private ProductVariant $variant;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->bogor = Warehouse::create(['code' => 'BGR01', 'name' => 'Gudang Bogor', 'is_active' => true, 'receiving_unit' => 'carton', 'carton_label' => 'print', 'carton_storage' => 'whole']);
+        $this->jakarta = Warehouse::create(['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'is_active' => true, 'receiving_unit' => 'carton', 'carton_label' => 'scan', 'carton_storage' => 'pcs']);
+        $this->binBgr = $this->bin($this->bogor, 'B01-01-01');
+        $this->binJkt = $this->bin($this->jakarta, 'J01-01-01');
+
+        $product = Product::create(['sku' => 'KAOS', 'name' => 'Kaos Polos', 'unit_id' => Unit::where('code', 'PCS')->value('id'), 'has_variants' => true, 'is_active' => true]);
+        $this->variant = $product->variants()->create(['sku' => 'KAOS-M', 'name' => 'M', 'barcode' => '8991001', 'is_active' => true]);
+        $supplier = Supplier::create(['code' => 'SUP01', 'name' => 'CV Sumber Textile', 'is_active' => true]);
+
+        $this->admin = User::where('username', 'superadmin')->first();
+        $this->actingAs($this->admin);
+
+        // Dua koli utuh (24 + 18) + 5 pcs lepas diterima di Bogor.
+        $this->post('/inventory/receipts', [
+            'supplier_id' => $supplier->id, 'warehouse_id' => $this->bogor->id, 'receipt_date' => now()->toDateString(), 'action' => 'receive',
+            'items' => [['product_variant_id' => $this->variant->id, 'warehouse_location_id' => $this->binBgr->id, 'qty_received' => 0, 'qty_damaged' => 0, 'carton_qtys' => [24, 18], 'loose_qty' => 5]],
+        ])->assertSessionHasNoErrors();
+    }
+
+    private function bin(Warehouse $warehouse, string $code): WarehouseLocation
+    {
+        $zone = $warehouse->zones()->create(['code' => substr($code, 0, 1), 'name' => 'Zona', 'type' => 'storage', 'is_active' => true]);
+        $rack = $zone->racks()->create(['code' => substr($code, 0, 3), 'levels' => 3, 'is_active' => true]);
+
+        return $rack->locations()->create(['warehouse_id' => $warehouse->id, 'code' => $code, 'type' => 'bin', 'is_active' => true]);
+    }
+
+    private function qty(?WarehouseLocation $location, ?Warehouse $warehouse = null): int
+    {
+        return (int) Stock::withoutGlobalScope('warehouse_access')->where('product_variant_id', $this->variant->id)
+            ->where('warehouse_location_id', $location?->id)
+            ->when($warehouse, fn ($q) => $q->where('warehouse_id', $warehouse->id))
+            ->sum('qty');
+    }
+
+    /** @param list<array<string, mixed>> $items */
+    private function send(array $items, array $overrides = [])
+    {
+        return $this->postJson('/api/inventory/transfers', [
+            'from_warehouse_id' => $this->bogor->id,
+            'to_warehouse_id' => $this->jakarta->id,
+            'transfer_date' => now()->toDateString(),
+            'items' => $items,
+            ...$overrides,
+        ]);
+    }
+
+    public function test_scanned_cartons_ship_whole_and_arrive_as_pcs_in_a_pcs_warehouse(): void
+    {
+        [$k1, $k2] = Carton::orderBy('id')->get()->all();
+
+        // Baris koli hanya butuh kode (boleh huruf kecil / tautan QR); barang, bin asal, dan jumlah diambil dari koli.
+        $this->send([
+            ['carton_code' => strtolower($k1->code), 'to_location_id' => $this->binJkt->id],
+            ['carton_code' => $k2->qrUrl()],
+            ['product_variant_id' => $this->variant->id, 'from_location_id' => $this->binBgr->id, 'qty' => 5],
+        ])->assertOk()->assertJsonPath('type', 'success');
+
+        $transfer = WarehouseTransfer::withoutGlobalScope('warehouse_access')->firstOrFail();
+        $items = $transfer->items()->orderBy('id')->get();
+        $this->assertSame([24, 18, 5], $items->pluck('qty')->all());
+        $this->assertSame([$k1->id, $k2->id, null], $items->pluck('carton_id')->all());
+        $this->assertSame(0, $this->qty($this->binBgr));
+        $this->assertSame('shipped', $k1->fresh()->status);
+        $this->assertSame($transfer->id, $k1->fresh()->warehouse_transfer_id);
+        $this->assertFalse($k1->fresh()->isActive());
+        $this->assertSame('shipped', $k1->events()->first()->type);
+
+        // Koli yang sedang dikirim tidak bisa diambil / dipindah / dikirim lagi, dan halaman koli menautkan transfernya.
+        $this->postJson("/api/inventory/cartons/{$k1->id}/take", ['qty' => 1])->assertStatus(422);
+        $this->send([['carton_code' => $k1->code]])->assertStatus(422)->assertJsonValidationErrors(['items.0.carton_code']);
+        $this->send([['carton_code' => 'TIDAK-ADA']])->assertStatus(422)->assertJsonValidationErrors(['items.0.carton_code']);
+        $this->getJson("/api/inventory/cartons/{$k1->code}")->assertOk()->assertJsonPath('carton.transfer.number', $transfer->number);
+        $show = $this->getJson("/api/inventory/transfers/{$transfer->id}")->assertOk();
+        $this->assertSame($k1->code, $show->json('items.0.carton.code'));
+        $this->assertNull($show->json('items.2.carton'));
+
+        // Terima di Jakarta (gudang simpan pcs): koli 1 utuh ke bin, koli 2 kurang 3, pcs lepas semua.
+        $this->postJson("/api/inventory/transfers/{$transfer->id}/receive", ['items' => [
+            $items[0]->id => ['received_qty' => 24, 'to_location_id' => $this->binJkt->id],
+            $items[1]->id => ['received_qty' => 15, 'to_location_id' => $this->binJkt->id],
+            $items[2]->id => ['received_qty' => 5, 'to_location_id' => null],
+        ]])->assertOk();
+
+        $this->assertSame(39, $this->qty($this->binJkt));
+        $this->assertSame(5, $this->qty(null, $this->jakarta));
+        $k1->refresh();
+        $k2->refresh();
+        $this->assertSame($this->jakarta->id, $k1->warehouse_id);
+        $this->assertSame('broken_down', $k1->status);
+        $this->assertSame($this->binJkt->id, $k1->warehouse_location_id);
+        $this->assertNull($k1->warehouse_transfer_id);
+        $this->assertSame(15, $k2->qty_current);
+        $this->assertSame('arrived', $k2->events()->first()->type);
+        $this->assertSame(-3, $k2->events()->first()->qty_delta);
+        $this->assertDatabaseHas('lost_items', ['product_variant_id' => $this->variant->id, 'qty' => 3, 'source' => 'transfer']);
+
+        // Koli kini milik Jakarta: daftar koli Jakarta memuatnya, Bogor tidak.
+        $this->getJson('/api/inventory/cartons?warehouse='.$this->jakarta->id)->assertOk()->assertJsonCount(2, 'rows');
+        $this->getJson('/api/inventory/cartons?warehouse='.$this->bogor->id)->assertOk()->assertJsonCount(0, 'rows');
+    }
+
+    public function test_cartons_arrive_whole_on_rack_or_in_area_terima_depending_on_destination(): void
+    {
+        $k1 = Carton::orderBy('id')->firstOrFail();
+
+        // Tujuan simpan koli utuh, naik rak langsung → koli Di rak tujuan.
+        $this->jakarta->update(['carton_storage' => 'whole']);
+        $this->send([['carton_code' => $k1->code, 'to_location_id' => $this->binJkt->id]])->assertOk();
+        $t1 = WarehouseTransfer::withoutGlobalScope('warehouse_access')->latest('id')->firstOrFail();
+        $this->postJson("/api/inventory/transfers/{$t1->id}/receive", ['items' => [$t1->items()->first()->id => ['received_qty' => 24, 'to_location_id' => $this->binJkt->id]]])->assertOk();
+        $k1->refresh();
+        $this->assertSame(['stored', $this->jakarta->id, $this->binJkt->id], [$k1->status, $k1->warehouse_id, $k1->warehouse_location_id]);
+        $this->assertSame(24, $this->qty($this->binJkt));
+
+        // Tujuan putaway terpisah → koli tiba di Area Terima berstatus Menunggu putaway dan stoknya di sana.
+        $k2 = Carton::orderBy('id')->skip(1)->firstOrFail();
+        $this->jakarta->update(['receiving_putaway' => 'staged']);
+        $this->send([['carton_code' => $k2->code]])->assertOk();
+        $t2 = WarehouseTransfer::withoutGlobalScope('warehouse_access')->latest('id')->firstOrFail();
+        $this->postJson("/api/inventory/transfers/{$t2->id}/receive", ['items' => [$t2->items()->first()->id => ['received_qty' => 18, 'to_location_id' => null]]])->assertOk();
+        $k2->refresh();
+        $area = $this->jakarta->receivingArea();
+        $this->assertSame(['pending', $area->id], [$k2->status, $k2->warehouse_location_id]);
+        $this->assertSame(18, $this->qty($area));
+        // Putaway koli transfer lewat Pindah di menu Koli: status jadi Di rak, event putaway.
+        $this->postJson("/api/inventory/cartons/{$k2->id}/move", ['to_location_id' => $this->binJkt->id])->assertOk();
+        $this->assertSame('stored', $k2->fresh()->status);
+        $this->assertSame(0, $this->qty($area));
+        $this->assertSame(42, $this->qty($this->binJkt));
+    }
+
+    public function test_cancelling_a_transfer_puts_cartons_back_on_their_rack(): void
+    {
+        $k1 = Carton::orderBy('id')->firstOrFail();
+        $this->send([['carton_code' => $k1->code]])->assertOk();
+        $transfer = WarehouseTransfer::withoutGlobalScope('warehouse_access')->firstOrFail();
+        $this->assertSame('shipped', $k1->fresh()->status);
+
+        $this->postJson("/api/inventory/transfers/{$transfer->id}/cancel", ['cancel_reason' => 'Truk batal berangkat'])->assertOk();
+        $k1->refresh();
+        $this->assertSame(['stored', $this->bogor->id, $this->binBgr->id, null], [$k1->status, $k1->warehouse_id, $k1->warehouse_location_id, $k1->warehouse_transfer_id]);
+        $this->assertSame(47, $this->qty($this->binBgr));
+        $this->assertTrue($k1->isActive());
+        // Blade detail & surat jalan menampilkan kode koli di baris.
+        auth()->forgetGuards();
+        auth()->shouldUse('web');
+        $this->actingAs($this->admin)->get("/inventory/transfers/{$transfer->id}")->assertOk()->assertSee('Koli '.$k1->code);
+        $this->get("/inventory/transfers/{$transfer->id}/delivery-note")->assertOk()->assertSee('Koli '.$k1->code);
+    }
+}

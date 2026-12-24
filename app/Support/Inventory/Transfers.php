@@ -138,6 +138,7 @@ class Transfers
             'toWarehouse' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
             'creator', 'receiver', 'outMovement', 'inMovement', 'returnMovement',
             'items.variant.product.unit',
+            'items.carton' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
             'items.fromLocation' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
             'items.toLocation' => fn ($q) => $q->withoutGlobalScope('warehouse_access'),
         ]);

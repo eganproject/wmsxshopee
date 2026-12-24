@@ -2,8 +2,9 @@
 
 import { useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { CubeIcon, DocumentTextIcon, InformationCircleIcon, PlusIcon, ShoppingBagIcon, TrashIcon, TruckIcon } from "@heroicons/react/24/outline";
-import type { TransferForm, TransferItemInput } from "@/lib/types";
+import { CubeIcon, DocumentTextIcon, InformationCircleIcon, PlusIcon, QrCodeIcon, ShoppingBagIcon, TrashIcon, TruckIcon } from "@heroicons/react/24/outline";
+import type { CartonDetail, TransferForm, TransferItemInput } from "@/lib/types";
+import { clientApi } from "@/lib/client-api";
 import { fixedBinsFor, spreadToFixedBins } from "@/lib/fixed-bins";
 import { AppLink } from "@/components/ui/app-link";
 import { Hint } from "@/components/ui/hint";
@@ -79,12 +80,51 @@ export function TransferFormView({ data }: { data: TransferForm }) {
     return [koli ? `${koli} koli` : "", pcs ? `${pcs} pcs` : ""].filter(Boolean).join(" + ") + ` (isi ${per}/koli)`;
   };
 
-  /** Scan: barang yang sudah ada +1 pcs di baris terakhirnya; barang baru mengisi baris kosong atau baris baru. */
+  /** Kode yang bukan barang: coba sebagai QR koli di gudang asal → satu baris koli utuh (barang, bin asal, isi terkunci). */
+  const scanCarton = async (code: string) => {
+    if (!from) {
+      setScanError("Pilih gudang asal dulu sebelum scan koli.");
+      return;
+    }
+    try {
+      const { carton } = await clientApi<CartonDetail>(`/api/inventory/cartons/${encodeURIComponent(code)}`);
+      if (String(carton.warehouse.id) !== from) {
+        setScanError(`Koli ${carton.code} berada di gudang ${carton.warehouse.code}, bukan gudang asal.`);
+        return;
+      }
+      if (!carton.is_active) {
+        setScanError(`Koli ${carton.code} sudah ${carton.status.label.toLowerCase()}, tidak bisa dikirim.`);
+        return;
+      }
+      setScanError("");
+      setItems((rows) => {
+        if (rows.some((row) => row.carton_code === carton.code)) return rows;
+        const row: Row = {
+          ...BLANK,
+          carton_code: carton.code,
+          carton_sku: `${carton.sku} · ${carton.name}`,
+          product_variant_id: String(carton.variant_id),
+          from_location_id: carton.location ? String(carton.location.id) : "",
+          qty: String(carton.qty_current),
+          key: takeKey(),
+        };
+        const next = rows.map((r) => ({ ...r }));
+        const blank = next.findIndex((r) => !r.product_variant_id && !r.carton_code);
+        if (blank >= 0) next[blank] = row;
+        else next.push(row);
+        return fillDefault(next, blank >= 0 ? blank : next.length - 1);
+      });
+    } catch {
+      reportScanMiss(code, "transfer");
+      setScanError(`SKU / barcode / koli ${code} tidak ditemukan.`);
+    }
+  };
+
+  /** Scan: barang yang sudah ada +1 pcs di baris terakhirnya; barang baru mengisi baris kosong atau baris baru. Bukan barang → coba koli. */
   const onScan = (code: string) => {
     const variant = findVariant(options.variants, code);
     if (!variant) {
-      reportScanMiss(code, "transfer");
-      setScanError(`SKU / barcode ${code} tidak ditemukan.`);
+      void scanCarton(code);
       return;
     }
     setScanError("");
@@ -203,7 +243,7 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                       Jumlah dalam pcs. Untuk SKU yang punya isi per koli, pakai tombol + koli. Lokasi tujuan otomatis terisi bin utama lokasi tetap SKU; bila bin utama penuh, sisanya ke bin cadangan.
                     </p>
                   </div>
-                  <ScanBox onScan={onScan} error={scanError} className="sm:w-72" />
+                  <ScanBox onScan={onScan} error={scanError} placeholder="Scan SKU / barcode / QR koli lalu Enter" className="sm:w-72" />
                 </div>
 
                 <ItemsError message={err("items")} />
@@ -246,6 +286,57 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                       {items.map((item, index) => {
                         const per = perOf(item.product_variant_id);
                         const carton = cartonText(item);
+                        if (item.carton_code) {
+                          return (
+                            <tr key={item.key} className="align-top" data-testid="item-row">
+                              <td className="py-1.5 pr-2">
+                                <input type="hidden" name={`items[${index}][carton_code]`} value={item.carton_code} />
+                                <input type="hidden" name={`items[${index}][product_variant_id]`} value={item.product_variant_id} />
+                                <input type="hidden" name={`items[${index}][from_location_id]`} value={item.from_location_id} />
+                                <input type="hidden" name={`items[${index}][qty]`} value={item.qty} />
+                                <p className="flex items-center gap-1.5 font-mono text-sm font-medium text-violet-700">
+                                  <QrCodeIcon className="size-4" /> {item.carton_code}
+                                </p>
+                                <p className="text-xs text-slate-500">{item.carton_sku} · koli utuh</p>
+                                <RowError message={err(`items.${index}.carton_code`) ?? err(`items.${index}.product_variant_id`)} />
+                              </td>
+                              <td className="px-2 py-1.5">
+                                <span className={clsx("inline-block py-2 text-sm", item.from_location_id ? "font-mono text-slate-700" : "text-slate-400")}>
+                                  {fromLocations.find((l) => String(l.id) === item.from_location_id)?.code ?? "Tanpa bin"}
+                                </span>
+                              </td>
+                              <td className="px-2 py-1.5">
+                                <SelectInput
+                                  className={clsx("form-input min-w-36", err(`items.${index}.to_location_id`) && "form-input-error")}
+                                  name={`items[${index}][to_location_id]`}
+                                  value={item.to_location_id}
+                                  aria-label="Ke bin"
+                                  onChange={(e) => update(item.key, { to_location_id: e.target.value })}
+                                >
+                                  <option value="">Tanpa bin</option>
+                                  {toLocations.map((l) => (
+                                    <option key={l.id} value={l.id}>
+                                      {l.code}
+                                    </option>
+                                  ))}
+                                </SelectInput>
+                                <RowError message={err(`items.${index}.to_location_id`)} />
+                              </td>
+                              <td className="px-2 py-1.5 text-right">
+                                <span className="inline-block py-2 text-sm font-medium tabular-nums text-slate-700">{item.qty}</span>
+                                <p className="text-xs text-slate-400">isi koli</p>
+                              </td>
+                              <td className="px-2 py-1.5">
+                                <input type="text" className="form-input min-w-40" maxLength={255} name={`items[${index}][notes]`} value={item.notes} aria-label="Keterangan" onChange={(e) => update(item.key, { notes: e.target.value })} />
+                              </td>
+                              <td className="py-1.5 pl-2">
+                                <button type="button" className="btn-icon hover:bg-rose-50 hover:text-rose-600" title="Hapus baris" onClick={() => setItems((rows) => rows.filter((row) => row.key !== item.key))}>
+                                  <TrashIcon className="size-5" />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        }
                         return (
                           <tr key={item.key} className="align-top" data-testid="item-row">
                             <td className="py-1.5 pr-2">

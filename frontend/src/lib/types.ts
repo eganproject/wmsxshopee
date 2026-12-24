@@ -1145,6 +1145,7 @@ export type CartonRow = {
   reference: string | null;
   receipt: { id: number; number: string; url: string | null } | null;
   received_at: string | null;
+  transfer: { id: number; number: string; url: string | null } | null;
   is_active: boolean;
   url: string;
   qr_url: string;
@@ -1203,7 +1204,7 @@ export type TransferList = {
   urls: { create: string };
   can: { create: boolean };
 };
-export type TransferItemInput = { product_variant_id: string; from_location_id: string; to_location_id: string; qty: string | number; notes: string };
+export type TransferItemInput = { product_variant_id: string; from_location_id: string; to_location_id: string; qty: string | number; notes: string; carton_code?: string; carton_sku?: string };
 export type TransferForm = {
   record: { from_warehouse_id: number | null; to_warehouse_id: number | null; transfer_date: string; items: TransferItemInput[] };
   held_order: { number: string; url: string } | null;
@@ -1248,6 +1249,8 @@ export type TransferDetail = {
     to_location_id: number | null;
     qty: number;
     qty_label: string | null;
+    /** Koli utuh yang dikirim di baris ini (gudang koli). */
+    carton: { id: number; code: string; status: string; url: string | null } | null;
     received_qty: number | null;
     lost_url: string | null;
   }[];

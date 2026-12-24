@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Inventory;
 
+use App\Models\Carton;
 use App\Models\Warehouse;
 use App\Rules\AccessibleRecord;
+use App\Support\ScanCode;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -14,6 +16,36 @@ class WarehouseTransferRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * Baris koli: klien hanya mengirim kode koli (hasil scan QR). Barang, bin asal dan
+     * jumlah diisi dari koli itu sendiri agar tidak bisa diubah manual.
+     */
+    protected function prepareForValidation(): void
+    {
+        $items = $this->input('items');
+        if (! is_array($items)) {
+            return;
+        }
+
+        $from = (int) $this->input('from_warehouse_id');
+        foreach ($items as $i => $row) {
+            $code = is_array($row) ? trim((string) ($row['carton_code'] ?? '')) : '';
+            if ($code === '') {
+                continue;
+            }
+            $carton = Carton::withoutGlobalScope('warehouse_access')->where('code', mb_strtoupper(ScanCode::normalize($code)))->first();
+            $items[$i]['carton_code'] = $carton?->code ?? $code;
+            $items[$i]['carton_id'] = $carton && $carton->warehouse_id === $from && $carton->isActive() ? $carton->id : null;
+            if ($items[$i]['carton_id']) {
+                $items[$i]['product_variant_id'] = $carton->product_variant_id;
+                $items[$i]['from_location_id'] = $carton->warehouse_location_id;
+                $items[$i]['qty'] = $carton->qty_current;
+            }
+        }
+
+        $this->merge(['items' => $items]);
     }
 
     /** @return array<string, mixed> */
@@ -34,6 +66,8 @@ class WarehouseTransferRequest extends FormRequest
             'items.*.to_location_id' => ['nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $to)->where('is_active', true)],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:1000000'],
             'items.*.notes' => ['nullable', 'string', 'max:255'],
+            'items.*.carton_code' => ['nullable', 'string', 'max:100'],
+            'items.*.carton_id' => ['nullable', 'integer'],
         ];
     }
 
@@ -63,6 +97,7 @@ class WarehouseTransferRequest extends FormRequest
             'items.*.to_location_id' => 'lokasi tujuan',
             'items.*.qty' => 'jumlah',
             'items.*.notes' => 'keterangan',
+            'items.*.carton_code' => 'kode koli',
         ];
     }
 
@@ -70,8 +105,29 @@ class WarehouseTransferRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator) {
+            // Kode koli harus koli aktif di gudang asal dan tidak ditulis dua kali.
+            $from = (int) $this->input('from_warehouse_id');
+            $seen = [];
+            foreach ($this->input('items', []) as $i => $row) {
+                $code = trim((string) ($row['carton_code'] ?? ''));
+                if ($code === '') {
+                    continue;
+                }
+                if (empty($row['carton_id'])) {
+                    $carton = Carton::withoutGlobalScope('warehouse_access')->where('code', $code)->first();
+                    $validator->errors()->add("items.{$i}.carton_code", match (true) {
+                        ! $carton => "Koli {$code} tidak ditemukan.",
+                        $carton->warehouse_id !== $from => "Koli {$code} berada di gudang lain, bukan gudang asal.",
+                        default => "Koli {$code} sudah {$carton->statusLabel()}, tidak bisa dikirim.",
+                    });
+                } elseif (isset($seen[$code])) {
+                    $validator->errors()->add("items.{$i}.carton_code", "Koli {$code} ditulis dua kali.");
+                }
+                $seen[$code] = true;
+            }
+
             // Satu SKU boleh beberapa baris dari bin asal yang sama asal bin tujuannya beda (bin utama & cadangan).
-            $keys = collect($this->input('items', []))->map(fn ($r) => ($r['product_variant_id'] ?? '').':'.($r['from_location_id'] ?? '').':'.($r['to_location_id'] ?? ''));
+            $keys = collect($this->input('items', []))->reject(fn ($r) => filled($r['carton_code'] ?? null))->map(fn ($r) => ($r['product_variant_id'] ?? '').':'.($r['from_location_id'] ?? '').':'.($r['to_location_id'] ?? ''));
             if ($keys->duplicates()->isNotEmpty()) {
                 $validator->errors()->add('items', 'SKU yang sama dari lokasi asal ke lokasi tujuan yang sama ditulis lebih dari sekali; gabungkan jadi satu baris.');
             }
@@ -99,6 +155,7 @@ class WarehouseTransferRequest extends FormRequest
                 'to_location_id' => filled($row['to_location_id'] ?? null) ? (int) $row['to_location_id'] : null,
                 'qty' => (int) $row['qty'],
                 'notes' => filled($row['notes'] ?? null) ? $row['notes'] : null,
+                'carton_id' => filled($row['carton_id'] ?? null) ? (int) $row['carton_id'] : null,
             ])->values()->all(),
         ];
     }

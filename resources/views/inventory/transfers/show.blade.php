@@ -99,7 +99,11 @@
                 <tbody class="divide-y divide-slate-100">
                     @foreach ($transfer->items as $item)
                         <tr class="align-top">
-                            <td class="px-5 py-3 font-mono font-medium text-slate-900">{{ $item->variant->sku }}</td>
+                            <td class="px-5 py-3 font-mono font-medium text-slate-900">{{ $item->variant->sku }}
+                                @if ($item->carton)
+                                    <p class="mt-0.5 text-xs font-normal text-violet-700"><a href="{{ route('cartons.qr', $item->carton->code) }}" class="hover:underline">Koli {{ $item->carton->code }}</a> · {{ $item->carton->statusLabel() }}</p>
+                                @endif
+                            </td>
                             <td class="cell-wrap px-5 py-3">
                                 <p class="font-medium text-slate-900">{{ $item->variant->product->name }}</p>
                                 <p class="text-xs text-slate-500">{{ $item->variant->name }}{{ $item->notes ? ' · '.$item->notes : '' }}</p>
