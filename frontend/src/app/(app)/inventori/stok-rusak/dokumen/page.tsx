@@ -17,7 +17,7 @@ export default async function Page({ searchParams }: PageProps<"/inventori/stok-
     <>
       <InventoryPageHead
         title="Dokumen Barang Rusak"
-        description="Pindah ke Rusak, Retur ke Supplier, Pemusnahan, Perbaikan, dan Rakit / Campur. Stok berubah saat dokumen disetujui."
+        description="Pindah ke Rusak, Retur ke Supplier, Pemusnahan, Perbaikan, dan Rework / Rakit. Stok berubah saat dokumen disetujui."
         icon={ExclamationTriangleIcon}
         crumb={{ label: "Stok Rusak", href: "/inventori/stok-rusak" }}
         exportUrl={data.urls.export}

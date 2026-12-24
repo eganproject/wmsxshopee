@@ -144,7 +144,7 @@ class DamagedStockService
                     'source_id' => $document->id,
                     'reference' => $document->number,
                     'movement_date' => $document->document_date,
-                    'notes' => $item->notes,
+                    'notes' => $item->leftoverToDamaged() ? trim('Sisa rework disimpan sebagai part. '.$item->notes) : $item->notes,
                     'created_by' => $userId,
                 ], $delta, $index);
             }
@@ -193,7 +193,12 @@ class DamagedStockService
         return match ($type) {
             'intake' => $item->qty,
             'supplier_return', 'disposal', 'repair' => -$item->qty,
-            'assembly' => $item->role === 'input' && $item->source === 'damaged' ? -$item->qty : 0,
+            // Bahan dari stok rusak keluar; sisa rework yang disimpan sebagai part masuk lagi. Sisa dibuang: hanya catatan.
+            'assembly' => match (true) {
+                $item->role === 'input' && $item->source === 'damaged' => -$item->qty,
+                $item->leftoverToDamaged() => $item->qty,
+                default => 0,
+            },
         };
     }
 

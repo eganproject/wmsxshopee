@@ -56,7 +56,7 @@ export function LedgerView({ data }: { data: DamagedLedgerList }) {
                 Masuk <Hint text="Barang rusak bertambah: dari penerimaan, retur pembeli, atau Pindah ke Rusak." />
               </th>
               <th className={`${th} text-right`}>
-                Keluar <Hint text="Barang rusak berkurang: retur ke supplier, pemusnahan, perbaikan, atau dipakai rakit." />
+                Keluar <Hint text="Barang rusak berkurang: retur ke supplier, pemusnahan, perbaikan, atau dipakai rework / rakit." />
               </th>
               <th className={th}>Keterangan</th>
               <th className={th}>Oleh</th>

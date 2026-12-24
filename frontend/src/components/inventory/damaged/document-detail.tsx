@@ -17,7 +17,7 @@ export function DamagedDocumentDetailView({ data }: { data: DamagedDocumentDetai
   const base = `/api/inventory/damaged/documents/${d.id}`;
   const total = (rows: DamagedDetailItem[]) => rows.reduce((sum, i) => sum + i.qty, 0);
 
-  const table = (title: string, rows: DamagedDetailItem[], column: "from" | "to") => (
+  const table = (title: string, rows: DamagedDetailItem[], column: "from" | "to" | "leftover") => (
     <div className="card mb-6">
       <div className="border-b border-slate-100 px-5 py-3">
         <h2 className="font-semibold text-slate-900">{title}</h2>
@@ -33,6 +33,10 @@ export function DamagedDocumentDetailView({ data }: { data: DamagedDocumentDetai
                 {column === "from" ? (
                   <span className="whitespace-nowrap">
                     Diambil dari <Hint text="Stok rusak gudang, atau stok baik di bin tertentu (Tanpa bin = stok baik di level gudang)." />
+                  </span>
+                ) : column === "leftover" ? (
+                  <span className="whitespace-nowrap">
+                    Perlakuan <Hint text="Kembali ke stok rusak: saldo rusak bertambah lagi sebagai part. Dibuang: hanya catatan, stok tidak berubah." />
                   </span>
                 ) : (
                   <span className="whitespace-nowrap">
@@ -54,7 +58,13 @@ export function DamagedDocumentDetailView({ data }: { data: DamagedDocumentDetai
                   {item.name && <p className="text-xs text-slate-500">{item.name}</p>}
                 </td>
                 <td className="px-4 py-2.5 text-slate-700">
-                  {column === "from" ? (
+                  {column === "leftover" ? (
+                    item.source === "scrap" ? (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Dibuang</span>
+                    ) : (
+                      <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">Kembali ke stok rusak</span>
+                    )
+                  ) : column === "from" ? (
                     item.source === "damaged" ? (
                       <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">Stok rusak</span>
                     ) : (
@@ -185,8 +195,28 @@ export function DamagedDocumentDetailView({ data }: { data: DamagedDocumentDetai
         )}
       </div>
 
+      {data.summary && (
+        <div className="card mb-6 grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-5" data-testid="rework-summary">
+          <InfoCell label="Bahan dari stok rusak">{num(data.summary.damaged_in)}</InfoCell>
+          <InfoCell label="Bahan dari stok baik">{num(data.summary.good_in)}</InfoCell>
+          <InfoCell label="Hasil ke stok baik">{num(data.summary.output)}</InfoCell>
+          <InfoCell label="Sisa kembali ke stok rusak">{num(data.summary.kept)}</InfoCell>
+          <InfoCell
+            label={
+              <span className="whitespace-nowrap">
+                Dibuang <Hint text="Sisa yang dicatat dibuang. Bahan rusak yang tidak tercatat sebagai sisa dianggap habis terpakai dalam hasil." />
+              </span>
+            }
+          >
+            {num(data.summary.scrap)}
+            {data.summary.unaccounted > 0 && <span className="ml-1 text-xs font-normal text-slate-400">· terpakai {num(data.summary.unaccounted)}</span>}
+          </InfoCell>
+        </div>
+      )}
+
       {table(d.type.key === "assembly" ? "Bahan" : "Barang", data.inputs, d.type.key === "repair" ? "to" : "from")}
       {data.outputs.length > 0 && table("Hasil", data.outputs, "to")}
+      {data.leftovers.length > 0 && table("Sisa Bahan", data.leftovers, "leftover")}
 
       <ActivityHistory history={data.history} />
     </>

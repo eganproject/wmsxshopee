@@ -3,12 +3,14 @@
     $damagedOut = in_array($type, ['supplier_return', 'disposal', 'repair'], true);
     $blankInput = ['role' => 'input', 'source' => $type === 'intake' ? 'good' : 'damaged', 'product_variant_id' => '', 'from_location_id' => '', 'to_location_id' => '', 'qty' => '', 'notes' => ''];
     $blankOutput = [...$blankInput, 'role' => 'output', 'source' => 'good'];
+    // Sisa bahan rework: source damaged = kembali ke stok rusak sebagai part, scrap = dibuang.
+    $blankLeftover = [...$blankInput, 'role' => 'leftover', 'source' => 'damaged'];
     $existing = $document?->items->map(fn ($item) => [
         'role' => $item->role, 'source' => $item->source, 'product_variant_id' => (string) $item->product_variant_id,
         'from_location_id' => (string) ($item->from_location_id ?? ''), 'to_location_id' => (string) ($item->to_location_id ?? ''),
         'qty' => (string) $item->qty, 'notes' => $item->notes ?? '',
     ])->all() ?? [];
-    $items = collect(old('items', $existing))->map(fn ($row) => [...($row['role'] ?? 'input') === 'output' ? $blankOutput : $blankInput, ...$row])->values();
+    $items = collect(old('items', $existing))->map(fn ($row) => [...match ($row['role'] ?? 'input') { 'output' => $blankOutput, 'leftover' => $blankLeftover, default => $blankInput }, ...$row])->values();
 
     if ($items->isEmpty()) {
         $items = collect([[...$blankInput, 'product_variant_id' => (string) ($prefill['variant'] ?? '')]]);
@@ -47,6 +49,7 @@
               scanError: '',
               blankInput() { return @js($blankInput) },
               blankOutput() { return @js($blankOutput) },
+              blankLeftover() { return @js($blankLeftover) },
               available(variantId) {
                   return Number((this.damaged[this.warehouse] || {})[variantId] || 0);
               },
@@ -65,6 +68,10 @@
               },
               optionsFor(item) {
                   return item.role === 'input' && item.source === 'damaged' ? this.damagedOptions : this.allOptions;
+              },
+              get leftoverOptions() {
+                  const ids = this.items.filter(i => i.role === 'input' && i.source === 'damaged' && i.product_variant_id).map(i => String(i.product_variant_id));
+                  return this.variants.filter(v => ids.includes(String(v.id))).map(v => ({ value: v.id, text: v.label }));
               },
               count(role) {
                   return this.items.filter(i => i.role === role).length;
@@ -129,7 +136,7 @@
                         @switch($type)
                             @case('intake') Pilih barang dan lokasi bin asalnya di stok baik. Kosongkan lokasi untuk stok "Tanpa bin". @break
                             @case('repair') Hanya barang yang punya stok rusak di gudang ini. Hasil perbaikan masuk ke lokasi bin tujuan. @break
-                            @case('assembly') Barang rusak yang dipakai, ditambah barang lain dari stok baik bila perlu. @break
+                            @case('assembly') Barang rusak yang dibongkar / diperbaiki, ditambah barang lain dari stok baik bila perlu. @break
                             @default Hanya barang yang punya stok rusak di gudang ini.
                         @endswitch
                     </p>
@@ -258,16 +265,16 @@
             <div class="card">
                 <div class="border-b border-slate-100 px-6 py-4">
                     <h2 class="flex items-center gap-2 font-semibold text-slate-900">
-                        <x-heroicon-o-puzzle-piece class="size-5 text-slate-400" /> Hasil Rakit / Campur
+                        <x-heroicon-o-puzzle-piece class="size-5 text-slate-400" /> Hasil Rework / Rakit
                     </h2>
-                    <p class="mt-0.5 text-sm text-slate-500">Barang baru yang dihasilkan. Masuk ke stok baik di lokasi bin tujuan.</p>
+                    <p class="mt-0.5 text-sm text-slate-500">Barang bagus yang dihasilkan (SKU sama atau SKU lain). Masuk ke stok baik di lokasi bin tujuan.</p>
                 </div>
                 <div class="overflow-x-auto p-6 pt-4">
                     <table class="min-w-full text-sm">
                         <thead class="text-left text-[13px] text-slate-500">
                             <tr>
-                                <th class="py-2 pr-2 font-normal">Varian Hasil <span class="whitespace-nowrap">* <x-hint text="Barang baru hasil rakit / campur yang masuk stok baik." /></span></th>
-                                <th class="px-2 py-2 font-normal">Lokasi <span class="whitespace-nowrap">Tujuan <x-hint text="Bin tempat barang hasil rakitan ditaruh." /></span></th>
+                                <th class="py-2 pr-2 font-normal">Varian Hasil <span class="whitespace-nowrap">* <x-hint text="Barang bagus hasil rework / rakit yang masuk stok baik." /></span></th>
+                                <th class="px-2 py-2 font-normal">Lokasi <span class="whitespace-nowrap">Tujuan <x-hint text="Bin tempat barang hasil rework ditaruh." /></span></th>
                                 <th class="px-2 py-2 font-normal">Jumlah *</th>
                                 <th class="px-2 py-2 font-normal">Keterangan</th>
                                 <th class="py-2 pl-2"></th>
@@ -313,6 +320,66 @@
                     </table>
                     <button type="button" class="btn-secondary mt-3" @click="items.push(blankOutput())">
                         <x-heroicon-o-plus class="size-5" /> Tambah Hasil
+                    </button>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="border-b border-slate-100 px-6 py-4">
+                    <h2 class="flex items-center gap-2 font-semibold text-slate-900">
+                        <x-heroicon-o-archive-box-x-mark class="size-5 text-slate-400" /> Sisa Bahan <span class="text-sm font-normal text-slate-400">(opsional)</span>
+                    </h2>
+                    <p class="mt-0.5 text-sm text-slate-500">Bagian bahan rusak yang tidak jadi hasil: simpan lagi ke stok rusak sebagai part, atau catat sebagai dibuang. Yang tidak dicatat dianggap habis terpakai.</p>
+                </div>
+                <div class="overflow-x-auto p-6 pt-4">
+                    <table class="min-w-full text-sm" x-show="count('leftover') > 0">
+                        <thead class="text-left text-[13px] text-slate-500">
+                            <tr>
+                                <th class="py-2 pr-2 font-normal">Varian <span class="whitespace-nowrap">* <x-hint text="Hanya SKU yang dibongkar dari stok rusak di dokumen ini." /></span></th>
+                                <th class="px-2 py-2 font-normal">Perlakuan <span class="whitespace-nowrap">* <x-hint text="Kembali ke stok rusak: saldo rusak bertambah lagi (part). Dibuang: hanya catatan, stok tidak berubah." /></span></th>
+                                <th class="px-2 py-2 font-normal">Jumlah *</th>
+                                <th class="px-2 py-2 font-normal">Keterangan</th>
+                                <th class="py-2 pl-2"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template x-for="(item, index) in items" :key="index">
+                                <template x-if="item.role === 'leftover'">
+                                <tr class="align-top">
+                                    <td class="py-1.5 pr-2">
+                                        <input type="hidden" :name="`items[${index}][role]`" :value="item.role">
+                                        <select class="form-input min-w-64" :name="`items[${index}][product_variant_id]`" x-model="item.product_variant_id"
+                                                x-tom-select="{ options: leftoverOptions, value: item.product_variant_id }" data-placeholder="Pilih SKU bahan rusak"
+                                                :class="errors[`items.${index}.product_variant_id`] && 'form-input-error'"></select>
+                                        <p class="mt-1 text-xs text-rose-600" x-show="errors[`items.${index}.product_variant_id`]" x-text="errors[`items.${index}.product_variant_id`]"></p>
+                                    </td>
+                                    <td class="px-2 py-1.5">
+                                        <select class="form-input w-48" data-native :name="`items[${index}][source]`" x-model="item.source">
+                                            <option value="damaged">Kembali ke stok rusak</option>
+                                            <option value="scrap">Dibuang</option>
+                                        </select>
+                                        <p class="mt-1 text-xs text-rose-600" x-show="errors[`items.${index}.source`]" x-text="errors[`items.${index}.source`]"></p>
+                                    </td>
+                                    <td class="px-2 py-1.5">
+                                        <input type="number" min="1" step="1" class="form-input w-28" :name="`items[${index}][qty]`" x-model="item.qty"
+                                               :class="errors[`items.${index}.qty`] && 'form-input-error'">
+                                        <p class="mt-1 max-w-56 text-xs text-rose-600" x-show="errors[`items.${index}.qty`]" x-text="errors[`items.${index}.qty`]"></p>
+                                    </td>
+                                    <td class="px-2 py-1.5">
+                                        <input type="text" class="form-input min-w-40" maxlength="255" :name="`items[${index}][notes]`" x-model="item.notes" placeholder="cth. kancing, resleting">
+                                    </td>
+                                    <td class="py-1.5 pl-2">
+                                        <button type="button" class="btn-icon hover:bg-rose-50 hover:text-rose-600" title="Hapus baris" @click="remove(index)">
+                                            <x-heroicon-o-trash class="size-5" />
+                                        </button>
+                                    </td>
+                                </tr>
+                                </template>
+                            </template>
+                        </tbody>
+                    </table>
+                    <button type="button" class="btn-secondary" :class="count('leftover') > 0 && 'mt-3'" @click="items.push(blankLeftover())">
+                        <x-heroicon-o-plus class="size-5" /> Tambah Sisa
                     </button>
                 </div>
             </div>

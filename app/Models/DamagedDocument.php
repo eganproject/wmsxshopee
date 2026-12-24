@@ -38,8 +38,8 @@ class DamagedDocument extends Model
             'hint' => 'Barang rusak yang sudah diperbaiki: stok rusak berkurang dan masuk lagi ke stok baik di lokasi bin tujuan.',
         ],
         'assembly' => [
-            'label' => 'Rakit / Campur', 'prefix' => 'RKT', 'icon' => 'heroicon-o-puzzle-piece', 'permission' => 'damaged.assemble',
-            'hint' => 'Barang rusak (bisa ditambah barang lain dari stok baik) dirakit / dicampur jadi barang baru yang masuk stok baik.',
+            'label' => 'Rework / Rakit', 'prefix' => 'RKT', 'icon' => 'heroicon-o-puzzle-piece', 'permission' => 'damaged.assemble',
+            'hint' => 'Barang rusak dibongkar / diperbaiki (bisa ditambah barang lain dari stok baik) menjadi barang bagus yang masuk stok baik. Sisa bahan bisa dikembalikan ke stok rusak sebagai part atau dibuang.',
         ],
     ];
 
@@ -141,7 +141,7 @@ class DamagedDocument extends Model
     public function activityRelations(): array
     {
         return [
-            'Item' => $this->items()->with(['variant', 'fromLocation', 'toLocation'])->get()->map(fn ($item) => ($item->isOutput() ? 'Hasil: ' : '')
+            'Item' => $this->items()->with(['variant', 'fromLocation', 'toLocation'])->get()->map(fn ($item) => ($item->isOutput() ? 'Hasil: ' : ($item->isLeftover() ? ($item->isScrap() ? 'Sisa dibuang: ' : 'Sisa ke stok rusak: ') : ''))
                 .$item->variant?->sku.' × '.$item->qty
                 .($item->fromGoodStock() ? ' · stok baik '.($item->fromLocation?->code ?? 'tanpa bin') : '')
                 .($item->toLocation ? ' → '.$item->toLocation->code : '')

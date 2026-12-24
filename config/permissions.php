@@ -108,7 +108,7 @@ return [
                 'return' => 'Buat draft retur barang rusak ke supplier / pihak lain',
                 'dispose' => 'Buat draft pemusnahan barang rusak',
                 'repair' => 'Buat draft perbaikan (barang rusak kembali ke stok baik)',
-                'assemble' => 'Buat draft rakit / campur barang rusak jadi barang baru',
+                'assemble' => 'Buat draft rework / rakit barang rusak jadi barang bagus',
                 'approve' => 'Setujui dokumen barang rusak (stok berubah)',
             ],
         ],

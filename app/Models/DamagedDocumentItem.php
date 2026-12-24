@@ -50,6 +50,22 @@ class DamagedDocumentItem extends Model
         return $this->role === 'output';
     }
 
+    /** Sisa bahan rework: part yang kembali ke stok rusak (source damaged) atau dibuang (source scrap). */
+    public function isLeftover(): bool
+    {
+        return $this->role === 'leftover';
+    }
+
+    public function isScrap(): bool
+    {
+        return $this->isLeftover() && $this->source === 'scrap';
+    }
+
+    public function leftoverToDamaged(): bool
+    {
+        return $this->isLeftover() && $this->source === 'damaged';
+    }
+
     public function fromGoodStock(): bool
     {
         return $this->role === 'input' && $this->source === 'good';

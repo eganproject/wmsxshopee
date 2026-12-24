@@ -304,8 +304,66 @@ class DamagedStockTest extends TestCase
         $this->assertSame([-2, 2], $document->movement->items->pluck('qty')->all());
         $this->assertCount(0, app(StockIntegrity::class)->problems());
 
-        $this->get(route('inventory.damaged.documents.show', $document))->assertOk()->assertSee('Hasil Rakit / Campur')->assertSee('KAOS-SBL');
-        $this->get(route('inventory.movements.show', $document->movement))->assertOk()->assertSee('Rakit / Campur');
+        $this->get(route('inventory.damaged.documents.show', $document))->assertOk()->assertSee('Hasil Rework / Rakit')->assertSee('KAOS-SBL');
+        $this->get(route('inventory.movements.show', $document->movement))->assertOk()->assertSee('Rework / Rakit');
+    }
+
+    /** Rework: 3 pcs rusak SKU A dibongkar → 1 pcs A bagus; 1 pcs sisa disimpan lagi sebagai part, 1 pcs dibuang. */
+    public function test_rework_keeps_leftover_parts_in_damaged_stock_and_records_scrap(): void
+    {
+        $this->actingAs($this->superAdmin());
+        $this->makeDamaged(3);
+
+        $this->document('assembly', [
+            ['role' => 'input', 'source' => 'damaged', 'product_variant_id' => $this->variant->id, 'qty' => 3],
+            ['role' => 'output', 'product_variant_id' => $this->variant->id, 'to_location_id' => $this->bin->id, 'qty' => 1],
+            ['role' => 'leftover', 'source' => 'damaged', 'product_variant_id' => $this->variant->id, 'qty' => 1, 'notes' => 'kerah masih bagus'],
+            ['role' => 'leftover', 'source' => 'scrap', 'product_variant_id' => $this->variant->id, 'qty' => 1],
+        ])->assertSessionHasNoErrors();
+
+        $document = DamagedDocument::where('type', 'assembly')->sole();
+        $this->assertSame(1, $this->damaged($this->variant));
+        $this->assertSame(1, $this->good($this->variant));
+        $this->assertSame([1], $document->movement->items->pluck('qty')->all());
+
+        // Kartu stok rusak: 3 keluar (bahan) dan 1 masuk (sisa part), keduanya dengan nomor dokumen rework.
+        $ledger = DamagedStockLedger::where('source_type', DamagedDocument::class)->where('source_id', $document->id)->orderBy('id')->get();
+        $this->assertSame([[3, 0], [0, 1]], $ledger->map(fn ($row) => [$row->qty_out, $row->qty_in])->all());
+        $this->assertSame($document->number, $ledger->last()->reference);
+        $this->assertStringContainsString('Sisa rework disimpan sebagai part. kerah masih bagus', $ledger->last()->notes);
+        $this->assertCount(0, app(StockIntegrity::class)->problems());
+
+        $this->get(route('inventory.damaged.documents.show', $document))->assertOk()
+            ->assertSee('Sisa Bahan')->assertSee('Kembali ke stok rusak')->assertSee('Dibuang');
+    }
+
+    public function test_rework_leftover_must_match_damaged_input_and_not_exceed_it(): void
+    {
+        $this->actingAs($this->superAdmin());
+        $this->makeDamaged(2);
+        $this->stockIn($this->part, 5);
+
+        $base = [
+            ['role' => 'input', 'source' => 'damaged', 'product_variant_id' => $this->variant->id, 'qty' => 2],
+            ['role' => 'output', 'product_variant_id' => $this->bundle->id, 'to_location_id' => $this->bin->id, 'qty' => 1],
+        ];
+
+        // SKU sisa bukan bahan rusak dokumen ini.
+        $this->document('assembly', [...$base, ['role' => 'leftover', 'source' => 'damaged', 'product_variant_id' => $this->part->id, 'qty' => 1]])
+            ->assertSessionHasErrors('items.2.product_variant_id');
+
+        // Total sisa (1 + 2) melebihi bahan rusak (2); error menunjuk baris yang melampaui.
+        $this->document('assembly', [...$base,
+            ['role' => 'leftover', 'source' => 'scrap', 'product_variant_id' => $this->variant->id, 'qty' => 1],
+            ['role' => 'leftover', 'source' => 'damaged', 'product_variant_id' => $this->variant->id, 'qty' => 2],
+        ])->assertSessionHasErrors('items.3.qty');
+
+        // Perlakuan sisa harus damaged / scrap.
+        $this->document('assembly', [...$base, ['role' => 'leftover', 'source' => 'good', 'product_variant_id' => $this->variant->id, 'qty' => 1]])
+            ->assertSessionHasErrors('items.2.source');
+
+        $this->assertSame(2, $this->damaged($this->variant));
+        $this->assertSame(0, DamagedDocument::where('type', 'assembly')->count());
     }
 
     public function test_assembly_requires_damaged_input_and_output(): void

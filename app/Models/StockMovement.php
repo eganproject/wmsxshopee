@@ -27,8 +27,8 @@ class StockMovement extends Model
             'hint' => 'Barang rusak dikeluarkan dari stok baik di bin dan dipindah ke Stok Rusak gudang.'],
         'repair' => ['label' => 'Hasil Perbaikan', 'prefix' => 'MPB', 'icon' => 'heroicon-o-wrench-screwdriver', 'color' => 'emerald',
             'hint' => 'Barang rusak yang sudah diperbaiki masuk lagi ke stok baik.'],
-        'assembly' => ['label' => 'Rakit / Campur', 'prefix' => 'MRK', 'icon' => 'heroicon-o-puzzle-piece', 'color' => 'violet',
-            'hint' => 'Barang dirakit / dicampur menjadi barang baru: bahan berkurang, hasil rakitan bertambah.'],
+        'assembly' => ['label' => 'Rework / Rakit', 'prefix' => 'MRK', 'icon' => 'heroicon-o-puzzle-piece', 'color' => 'violet',
+            'hint' => 'Barang rusak di-rework / dirakit menjadi barang bagus: bahan dari stok baik berkurang, hasil rework bertambah.'],
         // Dicatat otomatis oleh Transfer Antar Gudang (lihat WarehouseTransfer).
         'transfer_out' => ['label' => 'Kirim Antar Gudang', 'prefix' => 'TKG', 'icon' => 'heroicon-o-truck', 'color' => 'sky',
             'hint' => 'Stok keluar dari gudang asal karena dikirim lewat Transfer Antar Gudang.'],
