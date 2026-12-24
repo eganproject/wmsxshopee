@@ -39,8 +39,9 @@ class DamagedDocumentRequest extends FormRequest
             'reference' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1', 'max:200'],
-            'items.*.role' => $type === 'assembly' ? ['required', Rule::in(['input', 'output'])] : ['nullable'],
-            'items.*.source' => $type === 'assembly' ? ['nullable', 'required_if:items.*.role,input', Rule::in(['damaged', 'good'])] : ['nullable'],
+            // Rework: input = bahan (damaged/good), output = hasil, leftover = sisa bahan (damaged = kembali ke stok rusak, scrap = dibuang).
+            'items.*.role' => $type === 'assembly' ? ['required', Rule::in(['input', 'output', 'leftover'])] : ['nullable'],
+            'items.*.source' => $type === 'assembly' ? ['nullable', 'required_if:items.*.role,input,leftover', Rule::in(['damaged', 'good', 'scrap'])] : ['nullable'],
             'items.*.product_variant_id' => ['required', 'integer', Rule::exists('product_variants', 'id')],
             // Mengambil dari lokasi nonaktif tetap boleh (untuk mengosongkan); menaruh hanya ke lokasi aktif.
             'items.*.from_location_id' => ['nullable', 'integer', $location()],
@@ -81,7 +82,10 @@ class DamagedDocumentRequest extends FormRequest
         ];
     }
 
-    /** Rakit / campur wajib punya bahan dari stok rusak dan minimal satu hasil. */
+    /**
+     * Rework / rakit wajib punya bahan dari stok rusak dan minimal satu hasil. Sisa bahan
+     * hanya boleh SKU yang memang dibongkar dari stok rusak, dan jumlahnya tidak melebihi bahannya.
+     */
     public function after(): array
     {
         return [function (Validator $validator) {
@@ -90,11 +94,49 @@ class DamagedDocumentRequest extends FormRequest
             }
 
             $items = collect($this->input('items', []));
+            $role = fn ($row) => $row['role'] ?? null;
 
-            if (! $items->contains(fn ($row) => ($row['role'] ?? null) === 'input' && ($row['source'] ?? null) === 'damaged')) {
-                $validator->errors()->add('items', 'Bahan rakit harus berisi minimal satu barang dari stok rusak.');
-            } elseif (! $items->contains(fn ($row) => ($row['role'] ?? null) === 'output')) {
-                $validator->errors()->add('items', 'Isi minimal satu barang hasil rakit / campur.');
+            if (! $items->contains(fn ($row) => $role($row) === 'input' && ($row['source'] ?? null) === 'damaged')) {
+                $validator->errors()->add('items', 'Bahan rework harus berisi minimal satu barang dari stok rusak.');
+
+                return;
+            }
+
+            if (! $items->contains(fn ($row) => $role($row) === 'output')) {
+                $validator->errors()->add('items', 'Isi minimal satu barang hasil rework / rakit.');
+
+                return;
+            }
+
+            $damagedInputs = $items->filter(fn ($row) => $role($row) === 'input' && ($row['source'] ?? null) === 'damaged')
+                ->groupBy(fn ($row) => (int) $row['product_variant_id'])
+                ->map(fn ($rows) => $rows->sum(fn ($row) => (int) $row['qty']));
+            $leftoverTotals = [];
+
+            foreach ($items as $index => $row) {
+                if ($role($row) !== 'leftover') {
+                    continue;
+                }
+
+                if (! in_array($row['source'] ?? null, ['damaged', 'scrap'], true)) {
+                    $validator->errors()->add("items.{$index}.source", 'Pilih sisa disimpan ke stok rusak atau dibuang.');
+
+                    continue;
+                }
+
+                $variantId = (int) $row['product_variant_id'];
+
+                if (! $damagedInputs->has($variantId)) {
+                    $validator->errors()->add("items.{$index}.product_variant_id", 'Sisa bahan harus SKU yang dibongkar dari stok rusak di dokumen ini.');
+
+                    continue;
+                }
+
+                $leftoverTotals[$variantId] = ($leftoverTotals[$variantId] ?? 0) + (int) $row['qty'];
+
+                if ($leftoverTotals[$variantId] > $damagedInputs[$variantId]) {
+                    $validator->errors()->add("items.{$index}.qty", "Total sisa melebihi bahan rusak yang dibongkar ({$damagedInputs[$variantId]}).");
+                }
             }
         }];
     }
@@ -107,7 +149,7 @@ class DamagedDocumentRequest extends FormRequest
 
         $items = collect($data['items'])->values()->map(function ($row) use ($type) {
             $role = $type === 'assembly' ? $row['role'] : 'input';
-            $source = $type === 'assembly' && $role === 'input' ? $row['source'] : ($type === 'intake' ? 'good' : 'damaged');
+            $source = $type === 'assembly' && in_array($role, ['input', 'leftover'], true) ? $row['source'] : ($type === 'intake' ? 'good' : 'damaged');
 
             return [
                 'role' => $role,

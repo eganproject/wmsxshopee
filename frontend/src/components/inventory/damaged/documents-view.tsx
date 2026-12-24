@@ -109,7 +109,7 @@ export function DocumentsView({ data }: { data: DamagedDocumentList }) {
                 colSpan={11}
                 icon={DocumentTextIcon}
                 title="Belum ada dokumen barang rusak"
-                description="Pindah ke Rusak, Retur ke Supplier, Pemusnahan, Perbaikan, dan Rakit / Campur dicatat sebagai dokumen di sini."
+                description="Pindah ke Rusak, Retur ke Supplier, Pemusnahan, Perbaikan, dan Rework / Rakit dicatat sebagai dokumen di sini."
               />
             )}
           </tbody>

@@ -33,7 +33,7 @@ class DamagedStocks
         'supplier_return' => 'Stok rusak gudang berkurang. Barang dikirim ke penerima.',
         'disposal' => 'Stok rusak gudang berkurang. Barang dimusnahkan.',
         'repair' => 'Stok rusak gudang berkurang, stok baik bertambah di lokasi tujuan.',
-        'assembly' => 'Bahan dari stok rusak / stok baik berkurang, barang hasil masuk stok baik.',
+        'assembly' => 'Bahan dari stok rusak / stok baik berkurang, barang hasil masuk stok baik; sisa yang disimpan kembali ke stok rusak.',
     ];
 
     // ---- Saldo ----
@@ -241,6 +241,29 @@ class DamagedStocks
             'qty' => (string) $item->qty,
             'notes' => $item->notes ?? '',
         ])->values();
+    }
+
+    /**
+     * Neraca dokumen rework: bahan yang dibongkar vs hasil, sisa yang disimpan, dan yang dibuang.
+     *
+     * @return array{damaged_in: int, good_in: int, output: int, kept: int, scrap: int, unaccounted: int}
+     */
+    public static function reworkSummary(DamagedDocument $document): array
+    {
+        $sum = fn (callable $filter) => (int) $document->items->filter($filter)->sum('qty');
+        $damagedIn = $sum(fn ($i) => $i->role === 'input' && $i->source === 'damaged');
+        $kept = $sum(fn ($i) => $i->leftoverToDamaged());
+        $scrap = $sum(fn ($i) => $i->isScrap());
+
+        return [
+            'damaged_in' => $damagedIn,
+            'good_in' => $sum(fn ($i) => $i->fromGoodStock()),
+            'output' => $sum(fn ($i) => $i->isOutput()),
+            'kept' => $kept,
+            'scrap' => $scrap,
+            // Bahan rusak yang tidak tercatat sebagai sisa: dianggap habis terpakai dalam hasil.
+            'unaccounted' => max($damagedIn - $kept - $scrap, 0),
+        ];
     }
 
     public static function approvedMessage(DamagedDocument $document): string

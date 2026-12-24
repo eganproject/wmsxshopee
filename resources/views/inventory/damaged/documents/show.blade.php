@@ -1,13 +1,14 @@
 @php
     $inputs = $document->items->where('role', 'input');
     $outputs = $document->items->where('role', 'output');
+    $leftovers = $document->items->where('role', 'leftover');
     $fmt = fn ($value) => number_format((int) $value, 0, ',', '.');
     $effect = [
         'intake' => 'Stok baik berkurang dari lokasi asal, stok rusak gudang bertambah.',
         'supplier_return' => 'Stok rusak gudang berkurang. Barang dikirim ke penerima.',
         'disposal' => 'Stok rusak gudang berkurang. Barang dimusnahkan.',
         'repair' => 'Stok rusak gudang berkurang, stok baik bertambah di lokasi tujuan.',
-        'assembly' => 'Bahan dari stok rusak / stok baik berkurang, barang hasil masuk stok baik.',
+        'assembly' => \App\Support\Inventory\DamagedStocks::EFFECTS['assembly'],
     ][$document->type] ?? null;
 @endphp
 
@@ -106,7 +107,7 @@
         @endif
     </div>
 
-    @foreach (array_filter([[$document->type === 'assembly' ? 'Bahan' : 'Barang', $inputs], $outputs->isNotEmpty() ? ['Hasil Rakit / Campur', $outputs] : null]) as [$heading, $rows])
+    @foreach (array_filter([[$document->type === 'assembly' ? 'Bahan' : 'Barang', $inputs], $outputs->isNotEmpty() ? ['Hasil Rework / Rakit', $outputs] : null, $leftovers->isNotEmpty() ? ['Sisa Bahan', $leftovers] : null]) as [$heading, $rows])
         <div class="card mb-6">
             <div class="border-b border-slate-100 px-5 py-3">
                 <h2 class="font-semibold text-slate-900">{{ $heading }}</h2>
@@ -118,7 +119,7 @@
                             <th class="h-8 px-4 py-0 font-normal">#</th>
                             <th class="h-8 px-4 py-0 font-normal">SKU</th>
                             <th class="h-8 px-4 py-0 font-normal">Produk / Varian</th>
-                            <th class="h-8 px-4 py-0 font-normal">{{ $heading === 'Hasil Rakit / Campur' ? 'Masuk ke' : 'Diambil dari' }}</th>
+                            <th class="h-8 px-4 py-0 font-normal">{{ $heading === 'Hasil Rework / Rakit' ? 'Masuk ke' : ($heading === 'Sisa Bahan' ? 'Perlakuan' : 'Diambil dari') }}</th>
                             <th class="h-8 px-4 py-0 text-right font-normal">Jumlah</th>
                             <th class="h-8 px-4 py-0 font-normal">Keterangan</th>
                         </tr>
@@ -135,7 +136,14 @@
                                     @endif
                                 </td>
                                 <td class="px-4 py-2.5 text-slate-700">
-                                    @if ($item->isOutput() || $document->type === 'repair')
+                                    @if ($item->isLeftover())
+                                        @if ($item->isScrap())
+                                            <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Dibuang</span>
+                                        @else
+                                            <span class="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">Kembali ke stok rusak</span>
+                                            <span class="text-xs text-slate-500">sebagai part</span>
+                                        @endif
+                                    @elseif ($item->isOutput() || $document->type === 'repair')
                                         <span class="text-xs text-slate-500">{{ $item->isOutput() ? 'Stok baik' : 'Stok rusak → stok baik' }}</span>
                                         <span class="font-mono">{{ $item->toLocation?->code ?? 'Tanpa bin' }}</span>
                                     @elseif ($item->source === 'good')

@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: PageProps<"/inventori/stok-
     <>
       <InventoryPageHead
         title="Stok Rusak"
-        description="Barang rusak per gudang, terpisah dari stok baik. Alokasikan lewat dokumen: retur ke supplier, pemusnahan, perbaikan, atau rakit."
+        description="Barang rusak per gudang, terpisah dari stok baik. Alokasikan lewat dokumen: retur ke supplier, pemusnahan, perbaikan, atau rework / rakit."
         icon={ExclamationTriangleIcon}
         exportUrl={data.urls.export}
       >

@@ -152,6 +152,7 @@ class DamagedDocumentController extends Controller
             'product' => $item->variant->product->name,
             'name' => $item->variant->name,
             'unit' => $item->variant->product->unit?->code,
+            'role' => $item->role,
             'source' => $item->source,
             'is_output' => $item->isOutput(),
             'from_location' => $item->fromLocation?->code,
@@ -181,6 +182,8 @@ class DamagedDocumentController extends Controller
             ],
             'inputs' => $document->items->where('role', 'input')->values()->map($row),
             'outputs' => $document->items->where('role', 'output')->values()->map($row),
+            'leftovers' => $document->items->where('role', 'leftover')->values()->map($row),
+            'summary' => $document->type === 'assembly' ? DamagedStocks::reworkSummary($document) : null,
             'can' => [
                 'edit' => $document->isDraft() && $own,
                 'delete' => $document->isDraft() && $own,

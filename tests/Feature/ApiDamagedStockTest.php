@@ -133,10 +133,10 @@ class ApiDamagedStockTest extends TestCase
         // Rakit tanpa bahan rusak / tanpa hasil ditolak.
         $good = [...$this->line($this->variant, 1), 'role' => 'input', 'source' => 'good', 'from_location_id' => $this->bin->id];
         $this->postJson('/api/inventory/damaged/documents', $this->payload('assembly', ['items' => [$good, [...$this->line($this->bundle, 1), 'role' => 'output']]]))
-            ->assertStatus(422)->assertJsonPath('errors.items.0', 'Bahan rakit harus berisi minimal satu barang dari stok rusak.');
+            ->assertStatus(422)->assertJsonPath('errors.items.0', 'Bahan rework harus berisi minimal satu barang dari stok rusak.');
         $damaged = [...$this->line($this->variant, 2), 'role' => 'input', 'source' => 'damaged'];
         $this->postJson('/api/inventory/damaged/documents', $this->payload('assembly', ['items' => [$damaged]]))
-            ->assertStatus(422)->assertJsonPath('errors.items.0', 'Isi minimal satu barang hasil rakit / campur.');
+            ->assertStatus(422)->assertJsonPath('errors.items.0', 'Isi minimal satu barang hasil rework / rakit.');
 
         // Draft rakit yang sah, lalu dihapus.
         $this->postJson('/api/inventory/damaged/documents', $this->payload('assembly', ['items' => [$damaged, $good, [...$this->line($this->bundle, 1), 'role' => 'output', 'to_location_id' => $this->bin->id]]]))->assertOk();
@@ -147,6 +147,21 @@ class ApiDamagedStockTest extends TestCase
         $this->assertTrue($show->json('outputs.0.is_output'));
         $this->deleteJson("/api/inventory/damaged/documents/{$doc->id}")->assertOk()->assertJsonPath('redirect', route('inventory.damaged.documents.index'));
         $this->assertDatabaseMissing('damaged_documents', ['id' => $doc->id]);
+
+        // Rework dengan sisa: 2 rusak → 1 bagus (SKU sama), 1 sisa part kembali ke stok rusak. Detail punya neraca + tabel sisa.
+        $this->postJson('/api/inventory/damaged/documents', $this->payload('assembly', ['action' => 'approve', 'items' => [
+            $damaged,
+            [...$this->line($this->variant, 1), 'role' => 'output', 'to_location_id' => $this->bin->id],
+            [...$this->line($this->variant, 1), 'role' => 'leftover', 'source' => 'damaged', 'notes' => 'kancing'],
+        ]]))->assertOk()->assertJsonPath('type', 'success');
+        $rework = DamagedDocument::latest('id')->firstOrFail();
+        $show = $this->getJson("/api/inventory/damaged/documents/{$rework->id}")->assertOk();
+        $this->assertCount(1, $show->json('leftovers'));
+        $this->assertSame('leftover', $show->json('leftovers.0.role'));
+        $this->assertSame('damaged', $show->json('leftovers.0.source'));
+        $this->assertSame(['damaged_in' => 2, 'good_in' => 0, 'output' => 1, 'kept' => 1, 'scrap' => 0, 'unaccounted' => 1], $show->json('summary'));
+        $this->assertSame(4, (int) \App\Models\DamagedStock::withoutGlobalScopes()->where('product_variant_id', $this->variant->id)->value('qty'));
+        $this->assertSame('Rework / Rakit', $show->json('document.type.label'));
 
         // Dokumen yang sudah disetujui tidak bisa dihapus.
         $intake = DamagedDocument::firstOrFail();

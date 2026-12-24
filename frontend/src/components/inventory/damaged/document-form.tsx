@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { CheckIcon, CubeIcon, DocumentIcon, DocumentTextIcon, LockClosedIcon, PlusIcon, SparklesIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { ArchiveBoxXMarkIcon, CheckIcon, CubeIcon, DocumentIcon, DocumentTextIcon, LockClosedIcon, PlusIcon, SparklesIcon, TrashIcon } from "@heroicons/react/24/outline";
 import type { DamagedDocumentForm, DamagedItemInput } from "@/lib/types";
 import { num } from "@/lib/format";
 import { AppLink } from "@/components/ui/app-link";
@@ -42,10 +42,15 @@ export function DamagedDocumentFormView({ data }: { data: DamagedDocumentForm })
     [options.variants, damagedMap],
   );
   const locations = useMemo(() => options.locations.filter((l) => String(l.warehouse_id) === warehouse), [options.locations, warehouse]);
+  /** Sisa bahan hanya boleh SKU yang dibongkar dari stok rusak di dokumen ini. */
+  const leftoverVariants = useMemo(() => {
+    const ids = new Set(items.filter((row) => row.role === "input" && row.source === "damaged" && row.product_variant_id).map((row) => row.product_variant_id));
+    return allVariants.filter((v) => ids.has(v.value));
+  }, [items, allVariants]);
 
   const update = (key: number, patch: Partial<DamagedItemInput>) => setItems((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   const remove = (key: number) => setItems((rows) => rows.filter((row) => row.key !== key));
-  const add = (role: Row["role"]) => setItems((rows) => [...rows, { ...blank(role, role === "output" ? "good" : inputSource), key: takeKey() }]);
+  const add = (role: Row["role"]) => setItems((rows) => [...rows, { ...blank(role, role === "output" ? "good" : role === "leftover" ? "damaged" : inputSource), key: takeKey() }]);
 
   const onScan = (code: string) => {
     const variant = findVariant(options.variants, code);
@@ -68,10 +73,79 @@ export function DamagedDocumentFormView({ data }: { data: DamagedDocumentForm })
   const showFrom = (row: Row) => row.role === "input" && row.source === "good";
   const inputRows = items.filter((row) => row.role === "input");
   const outputRows = items.filter((row) => row.role === "output");
+  const leftoverRows = items.filter((row) => row.role === "leftover");
 
   /** Kolom ditentukan per tabel (bukan per baris) supaya sel tetap sejajar saat sumber baris berbeda. */
   const inputCols = { damaged: inputRows.some(usesDamaged), from: inputRows.some(showFrom), to: type === "repair" };
   const outputCols = { damaged: false, from: false, to: true };
+
+  const renderLeftoverRow = (err: (key: string) => string | undefined, item: Row) => {
+    const index = items.indexOf(item);
+    const field = (name: string) => `items[${index}][${name}]`;
+    const e = (name: string) => err(`items.${index}.${name}`);
+
+    return (
+      <tr key={item.key} className="align-top" data-testid="leftover-row">
+        <input type="hidden" name={field("role")} value="leftover" />
+        <td className="py-1.5 pr-2">
+          <LocalSelect
+            name={field("product_variant_id")}
+            value={item.product_variant_id}
+            options={leftoverVariants}
+            placeholder={leftoverVariants.length ? "Pilih SKU bahan rusak" : "Isi bahan dari stok rusak dulu"}
+            className="min-w-64"
+            invalid={!!e("product_variant_id")}
+            aria-label="Varian sisa"
+            onChange={(value) => update(item.key, { product_variant_id: value })}
+          />
+          <RowError message={e("product_variant_id")} />
+        </td>
+        <td className="px-2 py-1.5">
+          <SelectInput
+            className={clsx("form-input w-52", e("source") && "form-input-error")}
+            name={field("source")}
+            value={item.source}
+            aria-label="Perlakuan sisa"
+            onChange={(ev) => update(item.key, { source: ev.target.value as Row["source"] })}
+          >
+            <option value="damaged">Kembali ke stok rusak</option>
+            <option value="scrap">Dibuang</option>
+          </SelectInput>
+          <RowError message={e("source")} />
+        </td>
+        <td className="px-2 py-1.5">
+          <input
+            type="number"
+            min={1}
+            step={1}
+            className={clsx("form-input w-24", e("qty") && "form-input-error")}
+            name={field("qty")}
+            value={item.qty}
+            aria-label="Jumlah sisa"
+            onChange={(ev) => update(item.key, { qty: ev.target.value })}
+          />
+          <RowError message={e("qty")} />
+        </td>
+        <td className="px-2 py-1.5">
+          <input
+            type="text"
+            className="form-input min-w-40"
+            maxLength={255}
+            name={field("notes")}
+            value={item.notes}
+            placeholder="cth. kancing, resleting"
+            aria-label="Keterangan sisa"
+            onChange={(ev) => update(item.key, { notes: ev.target.value })}
+          />
+        </td>
+        <td className="py-1.5 pl-2">
+          <button type="button" className="btn-icon hover:bg-rose-50 hover:text-rose-600" title="Hapus baris" onClick={() => remove(item.key)}>
+            <TrashIcon className="size-5" />
+          </button>
+        </td>
+      </tr>
+    );
+  };
 
   const renderRow = (err: (key: string) => string | undefined, item: Row) => {
     const cols = item.role === "output" ? outputCols : inputCols;
@@ -342,7 +416,7 @@ export function DamagedDocumentFormView({ data }: { data: DamagedDocumentForm })
                     <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
                       <SparklesIcon className="size-5 text-slate-400" /> Hasil
                     </h2>
-                    <p className="mt-0.5 text-sm text-slate-500">Barang baru hasil rakit / campur. Masuk ke stok baik di lokasi yang dipilih.</p>
+                    <p className="mt-0.5 text-sm text-slate-500">Barang bagus hasil rework / rakit, SKU sama atau SKU lain. Masuk ke stok baik di lokasi yang dipilih.</p>
                   </div>
                   <div className="overflow-x-auto p-5 pt-4">
                     <table className="min-w-full text-sm">
@@ -359,6 +433,46 @@ export function DamagedDocumentFormView({ data }: { data: DamagedDocumentForm })
                     </table>
                     <button type="button" className="btn-secondary mt-3" onClick={() => add("output")}>
                       <PlusIcon className="size-5" /> Tambah Hasil
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {assembly && (
+                <div className="card" data-testid="leftover-card">
+                  <div className="border-b border-slate-100 px-5 py-3">
+                    <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                      <ArchiveBoxXMarkIcon className="size-5 text-slate-400" /> Sisa Bahan <span className="text-sm font-normal text-slate-400">(opsional)</span>
+                    </h2>
+                    <p className="mt-0.5 text-sm text-slate-500">
+                      Bagian bahan rusak yang tidak jadi hasil: simpan lagi ke stok rusak sebagai part, atau catat sebagai dibuang. Yang tidak dicatat dianggap habis terpakai.
+                    </p>
+                  </div>
+                  <div className="overflow-x-auto p-5 pt-4">
+                    {leftoverRows.length > 0 && (
+                      <table className="min-w-full text-sm">
+                        <thead className="text-left text-[13px] text-slate-500">
+                          <tr>
+                            <th className={`${thc} pr-2`}>
+                              <span className="whitespace-nowrap">
+                                Varian * <Hint text="Hanya SKU yang dibongkar dari stok rusak di dokumen ini." />
+                              </span>
+                            </th>
+                            <th className={`${thc} px-2`}>
+                              <span className="whitespace-nowrap">
+                                Perlakuan * <Hint text="Kembali ke stok rusak: saldo rusak bertambah lagi (part). Dibuang: hanya catatan, stok tidak berubah." />
+                              </span>
+                            </th>
+                            <th className={`${thc} px-2`}>Jumlah *</th>
+                            <th className={`${thc} px-2`}>Keterangan</th>
+                            <th className="py-2 pl-2" />
+                          </tr>
+                        </thead>
+                        <tbody>{leftoverRows.map((item) => renderLeftoverRow(err, item))}</tbody>
+                      </table>
+                    )}
+                    <button type="button" className={clsx("btn-secondary", leftoverRows.length > 0 && "mt-3")} onClick={() => add("leftover")}>
+                      <PlusIcon className="size-5" /> Tambah Sisa
                     </button>
                   </div>
                 </div>

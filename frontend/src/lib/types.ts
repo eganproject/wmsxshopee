@@ -1442,8 +1442,9 @@ export type DamagedDocumentList = {
   urls: { export: string };
 };
 export type DamagedItemInput = {
-  role: "input" | "output";
-  source: "good" | "damaged";
+  /** leftover = sisa bahan rework: source damaged (kembali ke stok rusak) atau scrap (dibuang). */
+  role: "input" | "output" | "leftover";
+  source: "good" | "damaged" | "scrap";
   product_variant_id: string;
   from_location_id: string;
   to_location_id: string;
@@ -1486,6 +1487,7 @@ export type DamagedDetailItem = {
   product: string;
   name: string | null;
   unit: string | null;
+  role: "input" | "output" | "leftover";
   source: string;
   is_output: boolean;
   from_location: string | null;
@@ -1514,6 +1516,9 @@ export type DamagedDocumentDetail = {
   };
   inputs: DamagedDetailItem[];
   outputs: DamagedDetailItem[];
+  leftovers: DamagedDetailItem[];
+  /** Neraca rework (hanya jenis assembly). */
+  summary: { damaged_in: number; good_in: number; output: number; kept: number; scrap: number; unaccounted: number } | null;
   can: { edit: boolean; delete: boolean; approve: boolean };
   urls: { list: string; edit: string };
   history: ActivityHistoryData;

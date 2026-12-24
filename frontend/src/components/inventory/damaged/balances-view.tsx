@@ -18,7 +18,7 @@ const CARDS = [
   { key: "qty", label: "Total Rusak", icon: ExclamationTriangleIcon, color: "text-rose-600", hint: "Jumlah pcs barang rusak yang masih tersimpan, sesuai filter gudang." },
   { key: "skus", label: "SKU Rusak", icon: CubeIcon, color: "text-slate-900", hint: "Banyaknya SKU yang saldo rusaknya lebih dari nol." },
   { key: "in", label: "Masuk Bulan Ini", icon: ArrowDownOnSquareIcon, color: "text-amber-600", hint: "Barang rusak yang tercatat masuk bulan berjalan: dari penerimaan, retur, dan Pindah ke Rusak." },
-  { key: "out", label: "Keluar Bulan Ini", icon: ArrowUpOnSquareIcon, color: "text-emerald-600", hint: "Barang rusak yang keluar bulan berjalan: retur supplier, pemusnahan, perbaikan, rakit." },
+  { key: "out", label: "Keluar Bulan Ini", icon: ArrowUpOnSquareIcon, color: "text-emerald-600", hint: "Barang rusak yang keluar bulan berjalan: retur supplier, pemusnahan, perbaikan, rework." },
 ] as const;
 
 export function BalancesView({ data }: { data: DamagedBalanceList }) {
