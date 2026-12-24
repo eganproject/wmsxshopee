@@ -77,7 +77,8 @@ export function LogFilters({ data, path, placeholder, keep = [], children }: Pro
 /** Pembungkus agar select tambahan dari tab ikut mengirim form saat berubah. */
 function ExtraControls({ children, onChange }: { children: ReactNode; onChange: () => void }) {
   return (
-    <div className="contents" onChange={onChange}>
+    // Hanya saat <select> (nilai pilihan) berubah; kotak ketik pencarian SelectInput juga memicu onChange.
+    <div className="contents" onChange={(e) => e.target instanceof HTMLSelectElement && onChange()}>
       {children}
     </div>
   );

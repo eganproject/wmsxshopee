@@ -66,7 +66,7 @@ const classNames = (invalid: boolean, multiple: boolean): ClassNamesConfig<Optio
   indicatorsContainer: () => "absolute inset-y-0 right-0 flex items-center pr-2",
   clearIndicator: () => "flex size-5 cursor-pointer items-center justify-center rounded text-slate-400 hover:text-slate-700",
   dropdownIndicator: ({ hasValue, isDisabled }) => clsx("flex size-5 items-center justify-center text-slate-400", hasValue && !isDisabled && "group-hover/select:hidden"),
-  menuPortal: () => "z-[70]!",
+  menuPortal: () => "z-[100]!",
   menu: () => "mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white text-sm text-slate-800 shadow-lg dark:shadow-black/40",
   menuList: () => "max-h-64 overflow-y-auto overscroll-contain p-1",
   group: () => "py-1",
@@ -88,7 +88,9 @@ const classNames = (invalid: boolean, multiple: boolean): ClassNamesConfig<Optio
  * Dipakai persis seperti <select>: anak-anaknya tetap <option>, `name`, `value`/`defaultValue`,
  * `onChange(e)` dengan `e.target.value` dan `e.currentTarget.form`. Di balik layar ada <select hidden>
  * asli yang memegang nilai, jadi FormData, `form.elements.namedItem(name)`, dan `instanceof HTMLSelectElement`
- * tetap berlaku untuk kode yang sudah ada.
+ * tetap berlaku untuk kode yang sudah ada. Atribut `required` dipasang pada input react-select
+ * (bukan <select hidden>) supaya validasi bawaan browser masih bisa menampilkan pesannya.
+ * Catatan: kotak ketik react-select memakai `id`, jadi `namedItem(name)` hanya tunggal bila id ≠ name.
  */
 export function SelectInput({ value, defaultValue, children, placeholder, className, onChange, multiple, disabled, id, name, required, title, "aria-label": ariaLabel, ...rest }: SelectInputProps) {
   const instanceId = useId();
@@ -127,7 +129,6 @@ export function SelectInput({ value, defaultValue, children, placeholder, classN
         name={name}
         multiple={multiple}
         disabled={disabled}
-        required={required}
         value={multiple ? current : (current[0] ?? "")}
         onChange={(e) => {
           if (!controlled) setInner(multiple ? Array.from(e.currentTarget.selectedOptions, (o) => o.value) : [e.currentTarget.value]);
@@ -148,6 +149,7 @@ export function SelectInput({ value, defaultValue, children, placeholder, classN
         value={multiple ? selected : (selected[0] ?? null)}
         isMulti={Boolean(multiple)}
         isDisabled={disabled}
+        required={required}
         isClearable={Boolean(empty) || Boolean(multiple)}
         isOptionDisabled={(o) => Boolean(o.disabled)}
         placeholder={placeholder ?? empty?.label ?? "Pilih..."}

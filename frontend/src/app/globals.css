@@ -171,12 +171,13 @@
 /* ---------- Pemilih tanggal (react-datepicker), tema sama dengan Flatpickr di Blade ---------- */
 @import "react-datepicker/dist/react-datepicker.css";
 
+/* Di atas modal (z-80/85) supaya kalender tetap bisa diklik di dalam modal. */
 #dp-portal {
   position: relative;
-  z-index: 70;
+  z-index: 100;
 }
 .dp-popper {
-  z-index: 70;
+  z-index: 100;
 }
 .dp-calendar.react-datepicker {
   @apply rounded-xl border border-slate-200 bg-white text-slate-800 shadow-lg dark:shadow-black/40;

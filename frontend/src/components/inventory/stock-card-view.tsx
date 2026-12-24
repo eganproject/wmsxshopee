@@ -92,9 +92,8 @@ export function StockCardView({ data }: { data: StockCard }) {
             defaultValue={query.warehouse ?? ""}
             className="form-input"
             onChange={(e) => {
-              const form = e.currentTarget.form!;
-              (form.elements.namedItem("location") as HTMLSelectElement).value = "";
-              submit(form, { location: null });
+              // Lokasi dikosongkan lewat query; SelectInput lokasi di-key per gudang agar ikut ter-reset.
+              submit(e.currentTarget.form!, { location: null });
             }}
           >
             <option value="">Semua gudang</option>
@@ -111,7 +110,7 @@ export function StockCardView({ data }: { data: StockCard }) {
               Lokasi <Hint text="Pilih bin untuk melihat pergerakan di satu lokasi saja. Kosongkan untuk semua lokasi di gudang." />
             </span>
           </label>
-          <SelectInput id="location" name="location" defaultValue={query.location ?? ""} className="form-input" onChange={(e) => submit(e.currentTarget.form!)}>
+          <SelectInput key={query.warehouse ?? ""} id="location" name="location" defaultValue={query.location ?? ""} className="form-input" onChange={(e) => submit(e.currentTarget.form!)}>
             <option value="">Semua lokasi</option>
             <option value="none">Tanpa bin</option>
             {data.options.locations.map((l) => (
