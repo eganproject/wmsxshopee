@@ -38,7 +38,7 @@ class ReceiptPutawayApprovalTest extends TestCase
     {
         parent::setUp();
 
-        $this->warehouse = Warehouse::create(['code' => 'BGR01', 'name' => 'Gudang Bogor', 'is_active' => true, 'receiving_unit' => 'carton', 'carton_label' => 'print', 'carton_storage' => 'whole', 'receiving_putaway' => 'staged', 'putaway_rack_scan' => 'list']);
+        $this->warehouse = Warehouse::create(['code' => 'BGR01', 'name' => 'Gudang Bogor', 'is_active' => true, 'carton_label' => 'print', 'carton_storage' => 'whole', 'receiving_putaway' => 'staged', 'putaway_rack_scan' => 'list']);
         $zone = $this->warehouse->zones()->create(['code' => 'A', 'name' => 'Penyimpanan A', 'type' => 'storage', 'is_active' => true]);
         $rack = $zone->racks()->create(['code' => 'A01', 'levels' => 3, 'is_active' => true]);
         $this->binA = $rack->locations()->create(['warehouse_id' => $this->warehouse->id, 'code' => 'A01-01-01', 'type' => 'bin', 'is_active' => true]);
@@ -256,7 +256,7 @@ class ReceiptPutawayApprovalTest extends TestCase
     {
         $this->putJson("/api/master/warehouses/{$this->warehouse->id}", [
             'code' => 'BGR01', 'name' => 'Gudang Bogor', 'is_active' => true,
-            'receiving_unit' => 'carton', 'carton_label' => 'print', 'carton_storage' => 'whole',
+            'carton_label' => 'print', 'carton_storage' => 'whole',
             'receiving_putaway' => 'staged', 'putaway_rack_scan' => 'required', 'receiving_approval' => true, 'receiving_bin_required' => true,
         ])->assertOk();
         $w = $this->warehouse->fresh();
@@ -271,7 +271,7 @@ class ReceiptPutawayApprovalTest extends TestCase
         // Naik rak langsung: setelan scan rak dikembalikan ke optional.
         $this->putJson("/api/master/warehouses/{$this->warehouse->id}", [
             'code' => 'BGR01', 'name' => 'Gudang Bogor', 'is_active' => true,
-            'receiving_unit' => 'pcs', 'receiving_putaway' => 'direct', 'putaway_rack_scan' => 'required', 'receiving_approval' => false,
+            'receiving_putaway' => 'direct', 'putaway_rack_scan' => 'required', 'receiving_approval' => false,
         ])->assertOk();
         $this->assertSame('optional', $this->warehouse->fresh()->putaway_rack_scan);
         $this->getJson("/api/master/warehouses/{$this->warehouse->id}/form")->assertOk()->assertJsonPath('record.receiving_putaway', 'direct')->assertJsonStructure(['options' => ['putaway_modes', 'rack_scans']]);

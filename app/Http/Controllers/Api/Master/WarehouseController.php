@@ -54,7 +54,6 @@ class WarehouseController extends MasterController
             'record' => [
                 ...$warehouse->only(['id', 'code', 'name', 'pic_name', 'phone', 'address', 'city', 'province', 'postal_code', 'supply_warehouse_id', 'notes']),
                 'supply_stock_percent' => $warehouse->supply_stock_percent ?? 100,
-                'receiving_unit' => $warehouse->receiving_unit ?? 'pcs',
                 'carton_label' => $warehouse->carton_label ?? 'none',
                 'carton_storage' => $warehouse->carton_storage ?? 'pcs',
                 'receiving_putaway' => $warehouse->receiving_putaway ?? 'direct',
@@ -64,7 +63,6 @@ class WarehouseController extends MasterController
                 'is_active' => (bool) $warehouse->is_active,
             ],
             'options' => [
-                'receiving_units' => collect(Warehouse::RECEIVING_UNITS)->map(fn ($meta, $key) => ['value' => $key, 'label' => $meta['label'], 'hint' => $meta['hint']])->values()->all(),
                 'carton_labels' => collect(Warehouse::CARTON_LABELS)->map(fn ($meta, $key) => ['value' => $key, 'label' => $meta['label'], 'hint' => $meta['hint']])->values()->all(),
                 'carton_storages' => collect(Warehouse::CARTON_STORAGES)->map(fn ($meta, $key) => ['value' => $key, 'label' => $meta['label'], 'hint' => $meta['hint']])->values()->all(),
                 'putaway_modes' => collect(Warehouse::PUTAWAY_MODES)->map(fn ($meta, $key) => ['value' => $key, 'label' => $meta['label'], 'hint' => $meta['hint']])->values()->all(),

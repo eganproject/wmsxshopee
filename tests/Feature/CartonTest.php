@@ -41,7 +41,7 @@ class CartonTest extends TestCase
     {
         parent::setUp();
 
-        $this->warehouse = Warehouse::create(['code' => 'BGR01', 'name' => 'Gudang Bogor', 'is_active' => true, 'receiving_unit' => 'carton', 'carton_label' => 'print', 'carton_storage' => 'whole']);
+        $this->warehouse = Warehouse::create(['code' => 'BGR01', 'name' => 'Gudang Bogor', 'is_active' => true, 'carton_label' => 'print', 'carton_storage' => 'whole']);
         $zone = $this->warehouse->zones()->create(['code' => 'A', 'name' => 'Penyimpanan A', 'type' => 'storage', 'is_active' => true]);
         $rack = $zone->racks()->create(['code' => 'A01', 'levels' => 3, 'is_active' => true]);
         $this->binA = $rack->locations()->create(['warehouse_id' => $this->warehouse->id, 'code' => 'A01-01-01', 'type' => 'bin', 'is_active' => true]);
@@ -253,18 +253,18 @@ class CartonTest extends TestCase
     public function test_warehouse_form_keeps_carton_settings_consistent(): void
     {
         $other = Warehouse::create(['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'is_active' => true]);
-        // Gudang satuan: label & simpan selalu kembali ke bawaan walau dikirim.
-        $this->putJson("/api/master/warehouses/{$other->id}", ['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'is_active' => '1', 'receiving_unit' => 'pcs', 'carton_label' => 'print', 'carton_storage' => 'whole'])->assertOk();
+        // Tanpa setelan apa pun: koli hanya alat hitung, ringkasan kosong.
+        $this->putJson("/api/master/warehouses/{$other->id}", ['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'is_active' => '1'])->assertOk();
         $other->refresh();
         $this->assertSame(['none', 'pcs'], [$other->carton_label, $other->carton_storage]);
         $this->assertNull($other->receivingSummary());
 
-        // Gudang koli tanpa label: simpan utuh tidak berlaku.
-        $this->putJson("/api/master/warehouses/{$other->id}", ['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'is_active' => '1', 'receiving_unit' => 'carton', 'carton_label' => 'none', 'carton_storage' => 'whole'])->assertOk();
+        // Koli tanpa label: simpan utuh tidak berlaku.
+        $this->putJson("/api/master/warehouses/{$other->id}", ['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'is_active' => '1', 'carton_label' => 'none', 'carton_storage' => 'whole'])->assertOk();
         $this->assertSame(['none', 'pcs'], [$other->fresh()->carton_label, $other->fresh()->carton_storage]);
-        $this->putJson("/api/master/warehouses/{$other->id}", ['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'is_active' => '1', 'receiving_unit' => 'carton', 'carton_label' => 'scan', 'carton_storage' => 'whole'])->assertOk();
+        $this->putJson("/api/master/warehouses/{$other->id}", ['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'is_active' => '1', 'carton_label' => 'scan', 'carton_storage' => 'whole'])->assertOk();
         $this->assertSame('Koli QR scan utuh', $other->fresh()->receivingSummary());
-        $this->putJson("/api/master/warehouses/{$other->id}", ['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'receiving_unit' => 'carton', 'carton_label' => 'rfid'])->assertStatus(422)->assertJsonValidationErrors(['carton_label']);
+        $this->putJson("/api/master/warehouses/{$other->id}", ['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'carton_label' => 'rfid'])->assertStatus(422)->assertJsonValidationErrors(['carton_label']);
 
         $form = $this->getJson("/api/master/warehouses/{$other->id}/form")->assertOk();
         $this->assertSame(['none', 'print', 'scan'], array_column($form->json('options.carton_labels'), 'value'));

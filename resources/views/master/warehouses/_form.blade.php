@@ -55,20 +55,15 @@
             </h2>
             <p class="mt-0.5 text-sm text-slate-500">Cara gudang ini menerima barang. Gudang lain tidak terpengaruh.</p>
         </div>
-        <div class="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2" x-data="{ unit: @js(old('receiving_unit', $warehouse->receiving_unit ?? 'pcs')), label: @js(old('carton_label', $warehouse->carton_label ?? 'none')), putaway: @js(old('receiving_putaway', $warehouse->receiving_putaway ?? 'direct')) }">
-            <x-select name="receiving_unit" label="Satuan Penerimaan" tip="Koli: tiap baris penerimaan diisi jumlah koli dan isi tiap koli (boleh berbeda) ditambah pcs lepas. Satuan: form seperti biasa." x-model="unit">
-                @foreach (\App\Models\Warehouse::RECEIVING_UNITS as $key => $meta)
-                    <option value="{{ $key }}" @selected(old('receiving_unit', $warehouse->receiving_unit ?? 'pcs') === $key)>{{ $meta['label'] }}</option>
-                @endforeach
-            </x-select>
-            <div x-show="unit === 'carton'" x-cloak>
-                <x-select name="carton_label" label="Label Koli" tip="Cetak QR: Optima memberi kode tiap koli dan mencetak labelnya setelah Terima. Scan QR: petugas scan label koli yang sudah ada dari pengirim / sistem lama." x-model="label">
+        <div class="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2" x-data="{ label: @js(old('carton_label', $warehouse->carton_label ?? 'none')), putaway: @js(old('receiving_putaway', $warehouse->receiving_putaway ?? 'direct')) }">
+            <div>
+                <x-select name="carton_label" label="Label Koli" tip="Berlaku untuk baris penerimaan yang diisi sebagai koli (tombol koli di tiap baris). Cetak QR: Optima memberi kode tiap koli dan mencetak labelnya setelah Terima. Scan QR: petugas scan label koli yang sudah ada dari pengirim / sistem lama." x-model="label">
                     @foreach (\App\Models\Warehouse::CARTON_LABELS as $key => $meta)
                         <option value="{{ $key }}" @selected(old('carton_label', $warehouse->carton_label ?? 'none') === $key)>{{ $meta['label'] }}</option>
                     @endforeach
                 </x-select>
             </div>
-            <div x-show="unit === 'carton' && label !== 'none'" x-cloak>
+            <div x-show="label !== 'none'" x-cloak>
                 <x-select name="carton_storage" label="Simpan Sebagai" tip="Koli utuh: koli disimpan utuh di rak dan isinya dilacak per koli (ambil sebagian, pindah rak). Pcs di bin: koli dibuka saat masuk, isinya jadi stok pcs biasa.">
                     @foreach (\App\Models\Warehouse::CARTON_STORAGES as $key => $meta)
                         <option value="{{ $key }}" @selected(old('carton_storage', $warehouse->carton_storage ?? 'pcs') === $key)>{{ $meta['label'] }}</option>

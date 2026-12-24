@@ -42,7 +42,6 @@ class WarehouseRequest extends FormRequest
             'pic_name' => ['nullable', 'string', 'max:100'],
             'supply_warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id'), Rule::notIn(array_filter([$warehouse?->id]))],
             'supply_stock_percent' => ['nullable', 'integer', 'between:0,100'],
-            'receiving_unit' => ['nullable', Rule::in(array_keys(Warehouse::RECEIVING_UNITS))],
             'carton_label' => ['nullable', Rule::in(array_keys(Warehouse::CARTON_LABELS))],
             'carton_storage' => ['nullable', Rule::in(array_keys(Warehouse::CARTON_STORAGES))],
             'receiving_putaway' => ['nullable', Rule::in(array_keys(Warehouse::PUTAWAY_MODES))],
@@ -68,7 +67,6 @@ class WarehouseRequest extends FormRequest
             'notes' => 'catatan',
             'supply_warehouse_id' => 'gudang cadangan',
             'supply_stock_percent' => 'persentase stok cadangan',
-            'receiving_unit' => 'satuan penerimaan',
             'carton_label' => 'label koli',
             'carton_storage' => 'cara simpan koli',
             'receiving_putaway' => 'naik rak (putaway)',
@@ -103,9 +101,8 @@ class WarehouseRequest extends FormRequest
             ...$data,
             'supply_warehouse_id' => $data['supply_warehouse_id'] ?? null,
             'supply_stock_percent' => $data['supply_stock_percent'] ?? 100,
-            'receiving_unit' => $unit = $data['receiving_unit'] ?? 'pcs',
-            // Label & cara simpan koli hanya berarti di gudang koli; koli utuh perlu label.
-            'carton_label' => $label = $unit === 'carton' ? ($data['carton_label'] ?? 'none') : 'none',
+            // Koli utuh di rak hanya mungkin bila koli berlabel (punya kode).
+            'carton_label' => $label = $data['carton_label'] ?? 'none',
             'carton_storage' => $label !== 'none' && ($data['carton_storage'] ?? 'pcs') === 'whole' ? 'whole' : 'pcs',
             'receiving_putaway' => $putaway = ($data['receiving_putaway'] ?? 'direct') === 'staged' ? 'staged' : 'direct',
             'receiving_approval' => (bool) ($data['receiving_approval'] ?? false),

@@ -780,7 +780,6 @@ export type WarehouseForm = {
     postal_code: string | null;
     supply_warehouse_id: number | null;
     supply_stock_percent: number;
-    receiving_unit: "pcs" | "carton";
     receiving_bin_required: boolean;
     /** Label koli (hanya gudang koli): none = koli alat hitung, print = Optima cetak QR, scan = scan QR yang sudah ada. */
     carton_label: CartonLabelMode;
@@ -795,7 +794,6 @@ export type WarehouseForm = {
   };
   options: {
     supply: WarehouseOption[];
-    receiving_units: { value: "pcs" | "carton"; label: string; hint: string }[];
     carton_labels: { value: CartonLabelMode; label: string; hint: string }[];
     carton_storages: { value: "pcs" | "whole"; label: string; hint: string }[];
     putaway_modes: { value: PutawayMode; label: string; hint: string }[];
@@ -1030,7 +1028,7 @@ export type ReceiptItemInput = {
   qty_received: string;
   qty_damaged: string;
   notes: string;
-  /** Baris koli (gudang bermode koli): isi tiap koli boleh berbeda + pcs lepas; qty_received = totalnya. */
+  /** Baris koli (tombol koli di baris): isi tiap koli boleh berbeda + pcs lepas; qty_received = totalnya. */
   unit?: "pcs" | "carton";
   carton_qtys?: string[];
   loose_qty?: string;
@@ -1055,7 +1053,7 @@ export type ReceiptForm = {
   };
   options: {
     suppliers: { id: number; label: string }[];
-    warehouses: { id: number; label: string; receiving_unit: "pcs" | "carton"; carton_label: CartonLabelMode; bin_required: boolean }[];
+    warehouses: { id: number; label: string; carton_label: CartonLabelMode; bin_required: boolean }[];
     locations: LocationOption[];
     variants: VariantOption[];
     defaults: [number, number, [number, number | null][]][];
