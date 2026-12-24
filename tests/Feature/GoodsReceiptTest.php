@@ -267,6 +267,67 @@ class GoodsReceiptTest extends TestCase
         $this->get("/inventory/receipts/{$receipt->id}")->assertOk()->assertSee('Tanpa bin');
     }
 
+    public function test_carton_warehouse_counts_cartons_with_differing_contents_plus_loose_pcs(): void
+    {
+        $this->actingAs($this->superAdmin());
+        $this->warehouse->update(['receiving_unit' => 'carton']);
+
+        // 3 koli (24, 24, 18) + 2 pcs lepas = 68; qty_received dari klien diabaikan dan dihitung ulang server.
+        $this->post('/inventory/receipts', $this->payload([
+            'action' => 'receive',
+            'items' => [['product_variant_id' => $this->variant->id, 'warehouse_location_id' => $this->binA->id, 'qty_ordered' => 70, 'qty_received' => 1, 'qty_damaged' => 1, 'carton_qtys' => [24, 24, 18], 'loose_qty' => 2]],
+        ]))->assertSessionHasNoErrors();
+
+        $receipt = GoodsReceipt::first();
+        $item = $receipt->items->first();
+        $this->assertSame('carton', $receipt->receiving_unit);
+        $this->assertTrue($receipt->receivesCartons());
+        $this->assertSame('carton', $item->unit);
+        $this->assertSame([24, 24, 18], $item->carton_qtys);
+        $this->assertSame(2, $item->loose_qty);
+        $this->assertSame(68, $item->qty_received);
+        $this->assertSame(68, $this->qty($this->binA));
+        $this->assertSame('3 koli (24, 24, 18) + 2 pcs lepas', $item->cartonLabel());
+        $this->get("/inventory/receipts/{$receipt->id}")->assertOk()->assertSee('3 koli');
+
+        // Isi koli seragam → label ringkas.
+        $this->assertSame('2 koli × 24', (new \App\Models\GoodsReceiptItem(['unit' => 'carton', 'carton_qtys' => [24, 24], 'loose_qty' => 0]))->cartonLabel());
+
+        // Koli tanpa isi sama sekali ditolak.
+        $this->post('/inventory/receipts', $this->payload([
+            'action' => 'draft',
+            'items' => [['product_variant_id' => $this->variant->id, 'warehouse_location_id' => '', 'qty_received' => 0, 'carton_qtys' => [0], 'loose_qty' => 0]],
+        ]))->assertSessionHasErrors('items.0.qty_received');
+    }
+
+    public function test_pcs_warehouse_ignores_carton_fields_and_bin_required_setting_is_enforced(): void
+    {
+        $this->actingAs($this->superAdmin());
+
+        // Gudang satuan: kolom koli yang ikut terkirim tidak dipakai, qty_received tetap apa adanya.
+        $this->post('/inventory/receipts', $this->payload([
+            'action' => 'draft',
+            'items' => [['product_variant_id' => $this->variant->id, 'warehouse_location_id' => $this->binA->id, 'qty_received' => 7, 'carton_qtys' => [24, 24], 'loose_qty' => 2]],
+        ]))->assertSessionHasNoErrors();
+        $item = GoodsReceipt::first()->items->first();
+        $this->assertSame('pcs', $item->unit);
+        $this->assertNull($item->carton_qtys);
+        $this->assertSame(7, $item->qty_received);
+        $this->assertNull($item->cartonLabel());
+
+        // Bin wajib: baris tanpa bin ditolak dengan pesan jelas; dengan bin lolos.
+        $this->warehouse->update(['receiving_bin_required' => true]);
+        $this->post('/inventory/receipts', $this->payload([
+            'action' => 'draft',
+            'items' => [['product_variant_id' => $this->variant->id, 'warehouse_location_id' => '', 'qty_received' => 3]],
+        ]))->assertSessionHasErrors(['items.0.warehouse_location_id' => 'Gudang ini mewajibkan lokasi bin di setiap baris.']);
+        $this->post('/inventory/receipts', $this->payload([
+            'action' => 'draft',
+            'items' => [['product_variant_id' => $this->variant->id, 'warehouse_location_id' => $this->binB->id, 'qty_received' => 3]],
+        ]))->assertSessionHasNoErrors();
+        $this->assertSame(2, GoodsReceipt::count());
+    }
+
     public function test_receiving_goods_pushes_new_stock_to_marketplace_right_away(): void
     {
         config(['marketplace.instant_stock_push' => true]);

@@ -752,6 +752,8 @@ export type WarehouseRow = {
   code: string;
   name: string;
   supply: string | null;
+  /** Ringkasan alur penerimaan bila bukan bawaan, cth. "Koli · bin wajib". */
+  receiving: string | null;
   location: string | null;
   pic_name: string | null;
   phone: string | null;
@@ -778,10 +780,12 @@ export type WarehouseForm = {
     postal_code: string | null;
     supply_warehouse_id: number | null;
     supply_stock_percent: number;
+    receiving_unit: "pcs" | "carton";
+    receiving_bin_required: boolean;
     notes: string | null;
     is_active: boolean;
   };
-  options: { supply: WarehouseOption[] };
+  options: { supply: WarehouseOption[]; receiving_units: { value: "pcs" | "carton"; label: string; hint: string }[] };
   urls: { back: string };
 };
 
@@ -1004,7 +1008,18 @@ export type ReceiptList = {
   urls: { create: string; export: string };
   can: { create: boolean };
 };
-export type ReceiptItemInput = { product_variant_id: string; warehouse_location_id: string; qty_ordered: string; qty_received: string; qty_damaged: string; notes: string };
+export type ReceiptItemInput = {
+  product_variant_id: string;
+  warehouse_location_id: string;
+  qty_ordered: string;
+  qty_received: string;
+  qty_damaged: string;
+  notes: string;
+  /** Baris koli (gudang bermode koli): isi tiap koli boleh berbeda + pcs lepas; qty_received = totalnya. */
+  unit?: "pcs" | "carton";
+  carton_qtys?: string[];
+  loose_qty?: string;
+};
 export type ReceiptForm = {
   locked: boolean;
   message?: string;
@@ -1023,7 +1038,7 @@ export type ReceiptForm = {
   };
   options: {
     suppliers: { id: number; label: string }[];
-    warehouses: { id: number; label: string }[];
+    warehouses: { id: number; label: string; receiving_unit: "pcs" | "carton"; bin_required: boolean }[];
     locations: LocationOption[];
     variants: VariantOption[];
     defaults: [number, number, [number, number | null][]][];
@@ -1052,6 +1067,8 @@ export type ReceiptDetail = {
     notes: string | null;
     totals: { ordered: number; received: number; damaged: number };
     has_ordered: boolean;
+    has_cartons: boolean;
+    cartons_total: number;
   };
   items: {
     no: number;
@@ -1062,6 +1079,7 @@ export type ReceiptDetail = {
     qty_ordered: number | null;
     qty_received: number;
     qty_damaged: number;
+    cartons: string | null;
     variance: number | null;
     location: string | null;
     notes: string | null;

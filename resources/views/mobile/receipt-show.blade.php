@@ -21,6 +21,7 @@
                     </div>
                     <div style="text-align:right">
                         <div style="font-weight:700">{{ (int) $item->qty_received }}</div>
+                        @if ($item->cartonLabel())<div class="muted" style="font-size:11.5px">{{ $item->cartonLabel() }}</div>@endif
                         @if ($item->qty_damaged > 0)<div style="font-size:11.5px;color:var(--bad)">{{ (int) $item->qty_damaged }} rusak</div>@endif
                     </div>
                     <span class="chip">{{ $item->location?->code ?? 'Tanpa bin' }}</span>

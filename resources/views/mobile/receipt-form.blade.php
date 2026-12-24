@@ -1,5 +1,5 @@
 <x-layouts.mobile title="Terima Barang" :sub="$warehouse?->name" :back="route('mobile.receipts')" :nav="false" with-bar>
-    <div x-data="receiptApp(@js(['indexUrl' => route('mobile.receipts')]))" class="content stack">
+    <div x-data="receiptApp(@js(['indexUrl' => route('mobile.receipts'), 'cartons' => (bool) $warehouse?->receivesCartons(), 'binRequired' => (bool) $warehouse?->receiving_bin_required]))" class="content stack">
         <template x-if="!result">
             <div class="stack">
                 <label class="field-label" style="margin-top:0" for="supplier">Supplier</label>
@@ -17,14 +17,17 @@
                     <label class="addph" x-show="!photoUrl"><x-m-icon name="camera" />Foto<input type="file" accept="image/*" capture="environment" @change="pickPhoto($event)"></label>
                 </div>
 
-                <div class="h2"><span>Barang diterima <span class="muted" x-text="`(${totalReceived} pcs)`"></span></span></div>
+                <div class="h2"><span>Barang diterima <span class="muted" x-text="cartons ? `(${totalCartons} koli · ${totalReceived} pcs)` : `(${totalReceived} pcs)`"></span></span></div>
+                <template x-if="cartons">
+                    <p class="muted" style="font-size:12px;margin:-6px 2px 0">Gudang ini menerima per koli: tiap scan menambah 1 koli. Isi koli boleh berbeda-beda, ketuk <b>Isi tiap koli</b> untuk mengubahnya.</p>
+                </template>
                 <form class="scanfield" @submit.prevent="scan()">
                     <input x-model="code" class="input" placeholder="Scan / ketik SKU, lalu kode rak" autocomplete="off" autocapitalize="off" enterkeyhint="go">
                     <button type="button" class="btn b sq" @click="$scan()" aria-label="Kamera"><x-m-icon name="scan" /></button>
                 </form>
 
                 <div class="card empty" x-show="!lines.length" style="padding:24px">
-                    <b>Belum ada barang</b>Scan barcode barang. Scan kode rak setelahnya untuk menaruh ke rak itu.
+                    <b>Belum ada barang</b><span x-text="cartons ? 'Scan barcode barang sekali untuk tiap koli. Scan kode rak setelahnya untuk menaruh ke rak itu.' : 'Scan barcode barang. Scan kode rak setelahnya untuk menaruh ke rak itu.'"></span>
                 </div>
 
                 <template x-for="(line, i) in lines" :key="line.variant_id">
@@ -37,22 +40,51 @@
                             <button type="button" class="muted" @click.stop="remove(i)" aria-label="Hapus"><x-m-icon name="trash" size="s" /></button>
                         </div>
                         <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
-                            <div>
-                                <div class="label" style="margin-bottom:4px">Baik</div>
-                                <div class="step"><button type="button" @click.stop="line.received = Math.max(0, line.received - 1)"><x-m-icon name="minus" size="s" /></button><input type="number" inputmode="numeric" x-model.number="line.received" @click.stop><button type="button" @click.stop="line.received++"><x-m-icon name="plus" size="s" /></button></div>
-                            </div>
-                            <div>
-                                <div class="label" style="margin-bottom:4px">Rusak</div>
-                                <div class="step"><button type="button" @click.stop="line.damaged = Math.max(0, line.damaged - 1)"><x-m-icon name="minus" size="s" /></button><input type="number" inputmode="numeric" x-model.number="line.damaged" @click.stop><button type="button" @click.stop="line.damaged++"><x-m-icon name="plus" size="s" /></button></div>
-                            </div>
+                            <template x-if="!cartons">
+                                <div>
+                                    <div class="label" style="margin-bottom:4px">Baik</div>
+                                    <div class="step"><button type="button" @click.stop="line.received = Math.max(0, line.received - 1)"><x-m-icon name="minus" size="s" /></button><input type="number" inputmode="numeric" x-model.number="line.received" @click.stop><button type="button" @click.stop="line.received++"><x-m-icon name="plus" size="s" /></button></div>
+                                </div>
+                            </template>
+                            <template x-if="cartons">
+                                <div>
+                                    <div class="label" style="margin-bottom:4px">Koli</div>
+                                    <div class="step"><button type="button" @click.stop="setCartons(line, line.cartons.length - 1)"><x-m-icon name="minus" size="s" /></button><input type="number" inputmode="numeric" :value="line.cartons.length" @change.stop="setCartons(line, $event.target.value)" @click.stop><button type="button" @click.stop="setCartons(line, line.cartons.length + 1)"><x-m-icon name="plus" size="s" /></button></div>
+                                </div>
+                            </template>
+                            <template x-if="cartons">
+                                <div>
+                                    <div class="label" style="margin-bottom:4px">Isi/koli</div>
+                                    <input type="number" inputmode="numeric" class="input" style="width:84px;height:42px;border-radius:12px" x-model.number="line.per" @change.stop="fillCartons(line)" @click.stop aria-label="Isi per koli">
+                                </div>
+                            </template>
+                            <template x-if="cartons">
+                                <div>
+                                    <div class="label" style="margin-bottom:4px">Pcs lepas</div>
+                                    <div class="step"><button type="button" @click.stop="line.loose = Math.max(0, line.loose - 1)"><x-m-icon name="minus" size="s" /></button><input type="number" inputmode="numeric" x-model.number="line.loose" @click.stop><button type="button" @click.stop="line.loose++"><x-m-icon name="plus" size="s" /></button></div>
+                                </div>
+                            </template>
                             <div class="grow" style="min-width:120px">
-                                <div class="label" style="margin-bottom:4px">Rak (opsional)</div>
+                                <div class="label" style="margin-bottom:4px" x-text="binRequired ? 'Rak (wajib)' : 'Rak (opsional)'"></div>
                                 <select class="select" style="height:42px;font-size:13.5px;border-radius:12px" x-model="line.location_id" @click.stop>
                                     <option value="">Tanpa bin</option>
                                     <template x-for="l in locations" :key="l.id"><option :value="l.id" x-text="l.code" :selected="String(l.id) === String(line.location_id)"></option></template>
                                 </select>
                             </div>
                         </div>
+                        <template x-if="cartons">
+                            <div style="margin-top:10px">
+                                <div class="row" style="justify-content:space-between;align-items:center">
+                                    <span class="muted" style="font-size:12.5px">Total <b x-text="lineTotal(line)"></b> pcs</span>
+                                    <button type="button" class="muted" style="font-size:12.5px;text-decoration:underline" x-show="line.cartons.length" @click.stop="line.open = !line.open" x-text="line.open ? 'Tutup isi tiap koli' : 'Isi tiap koli'"></button>
+                                </div>
+                                <div x-show="line.open" class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
+                                    <template x-for="(q, j) in line.cartons" :key="j">
+                                        <label class="row" style="gap:4px;font-size:12px"><span class="muted" x-text="`K${j + 1}`"></span><input type="number" inputmode="numeric" class="input" style="width:64px;height:36px;border-radius:10px;padding:0 8px" :value="q" @change.stop="line.cartons[j] = Math.max(0, parseInt($event.target.value) || 0)" @click.stop :aria-label="`Isi koli ${j + 1}`"></label>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
                     </div>
                 </template>
 

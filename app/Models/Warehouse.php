@@ -15,6 +15,12 @@ class Warehouse extends Model
 {
     use LogsActivity, ScopedToWarehouse;
 
+    /** Satuan penerimaan barang per gudang (kartu Alur Penerimaan di form Gudang). */
+    public const RECEIVING_UNITS = [
+        'pcs' => ['label' => 'Satuan (pcs)', 'hint' => 'Form penerimaan seperti biasa: scan SKU lalu isi jumlah baik dan rusak.'],
+        'carton' => ['label' => 'Koli', 'hint' => 'Tiap baris diisi jumlah koli dan isi tiap koli (boleh berbeda) ditambah pcs lepas; total pcs dihitung otomatis.'],
+    ];
+
     protected $fillable = [
         'code',
         'name',
@@ -26,6 +32,8 @@ class Warehouse extends Model
         'pic_name',
         'supply_warehouse_id',
         'supply_stock_percent',
+        'receiving_unit',
+        'receiving_bin_required',
         'is_active',
         'notes',
     ];
@@ -35,7 +43,18 @@ class Warehouse extends Model
         return [
             'is_active' => 'boolean',
             'supply_stock_percent' => 'integer',
+            'receiving_bin_required' => 'boolean',
         ];
+    }
+
+    public function receivesCartons(): bool
+    {
+        return $this->receiving_unit === 'carton';
+    }
+
+    public function receivingUnitLabel(): string
+    {
+        return self::RECEIVING_UNITS[$this->receiving_unit]['label'] ?? $this->receiving_unit;
     }
 
     /** Gudang cadangan (gudang besar) yang stoknya ikut dijual lewat gudang ini. */

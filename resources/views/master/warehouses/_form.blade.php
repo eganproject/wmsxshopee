@@ -48,6 +48,26 @@
         </div>
     </div>
 
+    <div class="card">
+        <div class="border-b border-slate-100 px-5 py-3">
+            <h2 class="flex items-center gap-2 text-base font-semibold text-slate-900">
+                Alur Penerimaan
+            </h2>
+            <p class="mt-0.5 text-sm text-slate-500">Cara gudang ini menerima barang. Gudang lain tidak terpengaruh.</p>
+        </div>
+        <div class="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2">
+            <x-select name="receiving_unit" label="Satuan Penerimaan" tip="Koli: tiap baris penerimaan diisi jumlah koli dan isi tiap koli (boleh berbeda) ditambah pcs lepas. Satuan: form seperti biasa.">
+                @foreach (\App\Models\Warehouse::RECEIVING_UNITS as $key => $meta)
+                    <option value="{{ $key }}" @selected(old('receiving_unit', $warehouse->receiving_unit ?? 'pcs') === $key)>{{ $meta['label'] }}</option>
+                @endforeach
+            </x-select>
+            <x-select name="receiving_bin_required" label="Lokasi Bin" tip="Wajib: penerimaan tidak bisa disimpan bila ada baris tanpa lokasi bin.">
+                <option value="0" @selected(! old('receiving_bin_required', $warehouse->receiving_bin_required))>Boleh kosong (Tanpa bin)</option>
+                <option value="1" @selected(old('receiving_bin_required', $warehouse->receiving_bin_required))>Wajib diisi</option>
+            </x-select>
+        </div>
+    </div>
+
     <x-active-toggle :checked="$warehouse->is_active" title="Status Gudang" description="Gudang nonaktif tidak bisa dipakai untuk transaksi baru." />
 
     <div class="card p-5">

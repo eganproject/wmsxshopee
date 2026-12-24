@@ -88,7 +88,7 @@ class GoodsReceipts
                 ->get(['id', 'warehouse_id', 'code'])
                 ->map(fn ($location) => ['id' => $location->id, 'warehouse_id' => $location->warehouse_id, 'code' => $location->code])
                 ->values(),
-            'variants' => self::variantOptions(),
+            'variants' => self::variantOptions(withCarton: true),
         ];
     }
 

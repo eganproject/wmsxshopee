@@ -27,6 +27,7 @@ class GoodsReceipt extends Model
         'status',
         'supplier_id',
         'warehouse_id',
+        'receiving_unit',
         'receipt_date',
         'supplier_reference',
         'attachment_path',
@@ -80,6 +81,12 @@ class GoodsReceipt extends Model
         return $this->status === 'draft';
     }
 
+    /** Dokumen dibuat di gudang bermode koli (salinan setelan saat dibuat). */
+    public function receivesCartons(): bool
+    {
+        return $this->receiving_unit === 'carton';
+    }
+
     public function statusLabel(): string
     {
         return self::STATUSES[$this->status]['label'] ?? $this->status;
@@ -119,7 +126,7 @@ class GoodsReceipt extends Model
     {
         return [
             'Item' => $this->items()->with(['variant', 'location'])->get()->map(fn ($item) => trim(
-                $item->variant?->sku.' · terima '.$item->qty_received
+                $item->variant?->sku.' · terima '.$item->qty_received.($item->cartonLabel() ? ' ('.$item->cartonLabel().')' : '')
                 .($item->qty_damaged ? ', rusak '.$item->qty_damaged : '')
                 .($item->qty_ordered !== null ? ', pesan '.$item->qty_ordered : '')
                 .' · '.($item->location?->code ?? 'tanpa bin')

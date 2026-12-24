@@ -88,6 +88,9 @@ class GoodsReceiptController extends Controller
                 'items' => $receipt ? $receipt->items->map(fn ($item) => [
                     'product_variant_id' => (string) $item->product_variant_id,
                     'warehouse_location_id' => (string) ($item->warehouse_location_id ?? ''),
+                    'unit' => $item->unit ?? 'pcs',
+                    'carton_qtys' => array_map('strval', $item->carton_qtys ?? []),
+                    'loose_qty' => $item->loose_qty ? (string) $item->loose_qty : '',
                     'qty_ordered' => $item->qty_ordered === null ? '' : (string) $item->qty_ordered,
                     'qty_received' => (string) $item->qty_received,
                     'qty_damaged' => $item->qty_damaged ? (string) $item->qty_damaged : '',
@@ -96,7 +99,8 @@ class GoodsReceiptController extends Controller
             ],
             'options' => [
                 'suppliers' => $data['suppliers']->map(fn ($s) => ['id' => $s->id, 'label' => "{$s->code} · {$s->name}"])->values(),
-                'warehouses' => $warehouses->map(fn ($w) => ['id' => $w->id, 'label' => "{$w->code} · {$w->name}"])->values(),
+                // Setelan alur per gudang menentukan kolom form: koli vs satuan, bin wajib.
+                'warehouses' => $warehouses->map(fn ($w) => ['id' => $w->id, 'label' => "{$w->code} · {$w->name}", 'receiving_unit' => $w->receiving_unit ?? 'pcs', 'bin_required' => (bool) $w->receiving_bin_required])->values(),
                 'locations' => $data['locations'],
                 'variants' => $data['variants'],
                 'defaults' => $data['defaults'],
@@ -157,6 +161,8 @@ class GoodsReceiptController extends Controller
                 'notes' => $receipt->notes,
                 'totals' => $totals,
                 'has_ordered' => $receipt->items->contains(fn ($item) => $item->qty_ordered !== null),
+                'has_cartons' => $receipt->items->contains(fn ($item) => $item->isCarton()),
+                'cartons_total' => $receipt->items->sum(fn ($item) => $item->cartonCount()),
             ],
             'items' => $receipt->items->values()->map(fn ($item, $i) => [
                 'no' => $i + 1,
@@ -167,6 +173,7 @@ class GoodsReceiptController extends Controller
                 'qty_ordered' => $item->qty_ordered,
                 'qty_received' => $item->qty_received,
                 'qty_damaged' => $item->qty_damaged,
+                'cartons' => $item->cartonLabel(),
                 'variance' => $item->variance(),
                 'location' => $item->location?->code,
                 'notes' => $item->notes,

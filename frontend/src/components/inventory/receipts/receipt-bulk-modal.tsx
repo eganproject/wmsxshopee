@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { CheckCircleIcon, ClipboardDocumentListIcon, MagnifyingGlassIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { VariantOption } from "@/lib/types";
 
-export type BulkEntry = { id: number; received?: number | ""; ordered?: number | ""; damaged?: number | "" };
+export type BulkEntry = { id: number; received?: number | ""; ordered?: number | ""; damaged?: number | ""; /** Mode koli: jumlah koli yang ditambahkan (scan = 1). */ cartons?: number };
 
 type PasteRow = { line: number; code: string; variant?: VariantOption; received: number | ""; ordered: number | ""; damaged: number | ""; error: string };
 

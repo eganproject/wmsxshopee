@@ -2098,6 +2098,9 @@ Alpine.data('signApp', (config) => ({
 
 Alpine.data('receiptApp', (config) => ({
     data: null,
+    // Setelan alur gudang aktif: terima per koli (isi tiap koli boleh beda) dan bin wajib.
+    cartons: !!config.cartons,
+    binRequired: !!config.binRequired,
     supplier: '',
     reference: '',
     notes: '',
@@ -2146,31 +2149,65 @@ Alpine.data('receiptApp', (config) => ({
             return toast(`${this.lines[this.active].sku} → ${hit.item.code}`, 'ok', 1800);
         }
         if (hit.type === 'bundle') {
-            hit.item.items.forEach((i) => this.add(this.data.variants.get(i.variant_id), i.qty));
+            // Paket discan: isinya masuk sebagai pcs (lepas bila gudang bermode koli).
+            hit.item.items.forEach((i) => this.add(this.data.variants.get(i.variant_id), i.qty, true));
         } else {
             this.add(hit.item, 1);
         }
         bridge.feedback('scan');
     },
 
-    add(variant, qty) {
+    /** Tambah barang: mode satuan menambah pcs, mode koli menambah 1 koli (atau pcs lepas bila loose). */
+    add(variant, qty, loose = false) {
         if (!variant) return;
         const index = this.lines.findIndex((l) => l.variant_id === variant.id);
         if (index >= 0) {
-            this.lines[index].received += qty;
+            const line = this.lines[index];
+            if (!this.cartons) line.received += qty;
+            else if (loose) line.loose += qty;
+            else this.setCartons(line, line.cartons.length + qty);
             this.active = index;
             return;
         }
+        const per = Number(variant.per) || 0;
         this.lines.unshift({
             variant_id: variant.id,
             sku: variant.sku,
             name: variantLabel(variant),
-            received: qty,
+            received: this.cartons ? 0 : qty,
             damaged: 0,
+            // Mode koli: isi per koli dari produk jadi nilai awal tiap koli, bisa diubah per koli.
+            per,
+            cartons: this.cartons && !loose ? Array.from({ length: qty }, () => per) : [],
+            loose: this.cartons && loose ? qty : 0,
+            open: false,
             // Lokasi tetap SKU jadi saran awal; boleh dikosongkan (stok masuk tanpa bin).
             location_id: variant.bins?.[0] ?? '',
         });
         this.active = 0;
+    },
+
+    /** Ubah jumlah koli: koli lama tetap isinya, koli baru memakai isi per koli. */
+    setCartons(line, count) {
+        const n = Math.max(0, Math.min(500, parseInt(count) || 0));
+        const fill = Number(line.per) || line.cartons[line.cartons.length - 1] || 0;
+        line.cartons = n <= line.cartons.length ? line.cartons.slice(0, n) : [...line.cartons, ...Array.from({ length: n - line.cartons.length }, () => fill)];
+    },
+
+    /** Isi per koli diubah: samakan semua koli yang belum diubah satu per satu (semua koli bernilai sama). */
+    fillCartons(line) {
+        const per = Math.max(0, Number(line.per) || 0);
+        const uniform = line.cartons.every((q) => q === line.cartons[0]);
+        if (uniform) line.cartons = line.cartons.map(() => per);
+    },
+
+    lineTotal(line) {
+        if (!this.cartons) return Number(line.received || 0);
+        return line.cartons.reduce((s, q) => s + Number(q || 0), 0) + Number(line.loose || 0);
+    },
+
+    get totalCartons() {
+        return this.lines.reduce((s, l) => s + (l.cartons?.length || 0), 0);
     },
 
     remove(index) {
@@ -2183,7 +2220,7 @@ Alpine.data('receiptApp', (config) => ({
     },
 
     get totalReceived() {
-        return this.lines.reduce((s, l) => s + Number(l.received || 0), 0);
+        return this.lines.reduce((s, l) => s + this.lineTotal(l), 0);
     },
 
     async pickPhoto(event) {
@@ -2197,6 +2234,10 @@ Alpine.data('receiptApp', (config) => ({
     async submit(action) {
         if (!this.supplier) return toast('Pilih supplier dulu.', 'warn');
         if (!this.lines.length) return toast('Scan barang yang diterima dulu.', 'warn');
+        if (this.binRequired && this.lines.some((l) => !l.location_id)) {
+            bridge.feedback('warn');
+            return toast('Gudang ini mewajibkan rak: scan kode rak untuk tiap barang.', 'warn', 4000);
+        }
         this.busy = true;
         const body = new FormData();
         body.append('supplier_id', this.supplier);
@@ -2207,9 +2248,14 @@ Alpine.data('receiptApp', (config) => ({
         if (this.photo) body.append('attachment', this.photo, 'surat-jalan.jpg');
         this.lines.forEach((l, i) => {
             body.append(`items[${i}][product_variant_id]`, l.variant_id);
-            body.append(`items[${i}][qty_received]`, l.received || 0);
+            body.append(`items[${i}][qty_received]`, this.lineTotal(l));
             body.append(`items[${i}][qty_damaged]`, l.damaged || 0);
             body.append(`items[${i}][warehouse_location_id]`, l.location_id || '');
+            if (this.cartons) {
+                // Rincian koli: server menghitung ulang total pcs dari isi tiap koli + pcs lepas.
+                l.cartons.forEach((q, j) => body.append(`items[${i}][carton_qtys][${j}]`, Number(q) || 0));
+                body.append(`items[${i}][loose_qty]`, Number(l.loose) || 0);
+            }
         });
         try {
             const result = await outbox.send({ url: '/m/receipts', body, label: `Penerimaan ${this.lines.length} barang`, kind: 'receipt' });

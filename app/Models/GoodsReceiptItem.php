@@ -11,6 +11,9 @@ class GoodsReceiptItem extends Model
         'goods_receipt_id',
         'product_variant_id',
         'warehouse_location_id',
+        'unit',
+        'carton_qtys',
+        'loose_qty',
         'qty_ordered',
         'qty_received',
         'qty_damaged',
@@ -23,6 +26,8 @@ class GoodsReceiptItem extends Model
             'qty_ordered' => 'integer',
             'qty_received' => 'integer',
             'qty_damaged' => 'integer',
+            'carton_qtys' => 'array',
+            'loose_qty' => 'integer',
         ];
     }
 
@@ -39,6 +44,42 @@ class GoodsReceiptItem extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(WarehouseLocation::class, 'warehouse_location_id');
+    }
+
+    public function isCarton(): bool
+    {
+        return $this->unit === 'carton';
+    }
+
+    /** Jumlah koli di baris ini (0 untuk baris satuan). */
+    public function cartonCount(): int
+    {
+        return $this->isCarton() ? count($this->carton_qtys ?? []) : 0;
+    }
+
+    /**
+     * Ringkasan koli, cth. "3 koli (24, 24, 18) + 2 pcs", atau null untuk baris satuan.
+     * Isi yang seragam diringkas: "3 koli × 24".
+     */
+    public function cartonLabel(): ?string
+    {
+        if (! $this->isCarton()) {
+            return null;
+        }
+
+        $qtys = array_map('intval', $this->carton_qtys ?? []);
+        $parts = [];
+
+        if ($qtys) {
+            $parts[] = count(array_unique($qtys)) === 1
+                ? count($qtys).' koli × '.$qtys[0]
+                : count($qtys).' koli ('.implode(', ', $qtys).')';
+        }
+        if ($this->loose_qty > 0 || ! $qtys) {
+            $parts[] = (int) $this->loose_qty.' pcs lepas';
+        }
+
+        return implode(' + ', $parts);
     }
 
     /** Selisih terhadap jumlah dipesan: negatif = kurang kirim, positif = lebih. */

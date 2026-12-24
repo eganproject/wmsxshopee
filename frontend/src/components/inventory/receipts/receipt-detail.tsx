@@ -169,6 +169,13 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
                     </span>
                   </th>
                 )}
+                {r.has_cartons && (
+                  <th className={th}>
+                    <span className="whitespace-nowrap">
+                      Koli <Hint text="Rincian koli yang diterima: jumlah koli dan isi tiap koli (boleh berbeda) ditambah pcs lepas. Totalnya = Diterima Baik." />
+                    </span>
+                  </th>
+                )}
                 <th className={`${th} text-right`}>
                   Diterima{" "}
                   <span className="whitespace-nowrap">
@@ -206,6 +213,11 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
                     {item.name && <p className="text-xs text-slate-500">{item.name}</p>}
                   </td>
                   {r.has_ordered && <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">{item.qty_ordered === null ? "—" : num(item.qty_ordered)}</td>}
+                  {r.has_cartons && (
+                    <td className="cell-wrap px-4 py-2.5 text-slate-600" data-testid="cartons">
+                      {item.cartons ?? "—"}
+                    </td>
+                  )}
                   <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-slate-900">
                     {num(item.qty_received)} <span className="text-xs font-normal text-slate-500">{item.unit}</span>
                   </td>
@@ -231,6 +243,7 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
                   Total
                 </td>
                 {r.has_ordered && <td className="px-4 py-2 text-right font-medium tabular-nums text-slate-700">{num(r.totals.ordered)}</td>}
+                {r.has_cartons && <td className="px-4 py-2 font-medium tabular-nums text-slate-700">{num(r.cartons_total)} koli</td>}
                 <td className="px-4 py-2 text-right font-semibold tabular-nums text-slate-900">{num(r.totals.received)}</td>
                 <td className="px-4 py-2 text-right font-medium tabular-nums text-slate-700">{num(r.totals.damaged)}</td>
                 <td colSpan={r.has_ordered ? 3 : 2} />

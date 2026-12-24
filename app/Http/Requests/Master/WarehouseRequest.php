@@ -42,6 +42,8 @@ class WarehouseRequest extends FormRequest
             'pic_name' => ['nullable', 'string', 'max:100'],
             'supply_warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id'), Rule::notIn(array_filter([$warehouse?->id]))],
             'supply_stock_percent' => ['nullable', 'integer', 'between:0,100'],
+            'receiving_unit' => ['nullable', Rule::in(array_keys(Warehouse::RECEIVING_UNITS))],
+            'receiving_bin_required' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ];
@@ -61,6 +63,8 @@ class WarehouseRequest extends FormRequest
             'notes' => 'catatan',
             'supply_warehouse_id' => 'gudang cadangan',
             'supply_stock_percent' => 'persentase stok cadangan',
+            'receiving_unit' => 'satuan penerimaan',
+            'receiving_bin_required' => 'lokasi bin wajib',
         ];
     }
 
@@ -89,6 +93,8 @@ class WarehouseRequest extends FormRequest
             ...$data,
             'supply_warehouse_id' => $data['supply_warehouse_id'] ?? null,
             'supply_stock_percent' => $data['supply_stock_percent'] ?? 100,
+            'receiving_unit' => $data['receiving_unit'] ?? 'pcs',
+            'receiving_bin_required' => (bool) ($data['receiving_bin_required'] ?? false),
             'is_active' => $data['is_active'] ?? false,
         ];
     }
