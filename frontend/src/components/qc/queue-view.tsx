@@ -14,6 +14,7 @@ import { useStored } from "@/lib/use-stored";
 import { Hint } from "@/components/ui/hint";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SelectInput } from "@/components/ui/select-input";
 
 /** Halaman Antrean QC: kolom scan resi yang membuka halaman QC pesanan, lalu daftar pesanan yang menunggu dicek. */
 export function QueueView({ data, notice }: { data: QcQueue; notice: { text: string; type: string } | null }) {
@@ -173,15 +174,15 @@ function QueueFilters({ data, onNavigate }: { data: QcQueue; onNavigate: (href: 
         <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
         <input type="search" name="search" defaultValue={query.search ?? ""} placeholder="Cari no. SO, no. pesanan, resi, pembeli..." className="form-input pl-8" />
       </div>
-      <select name="warehouse" defaultValue={data.warehouse_id ? String(data.warehouse_id) : ""} className="form-input md:w-52" onChange={autoSubmit} aria-label="Gudang">
+      <SelectInput name="warehouse" defaultValue={data.warehouse_id ? String(data.warehouse_id) : ""} className="form-input md:w-52" onChange={autoSubmit} aria-label="Gudang">
         {options.warehouses.length > 1 && <option value="">Semua gudang</option>}
         {options.warehouses.map((w) => (
           <option key={w.id} value={w.id}>
             {w.code} · {w.name}
           </option>
         ))}
-      </select>
-      <select name="courier" defaultValue={query.courier ?? ""} className="form-input md:w-52" onChange={autoSubmit} aria-label="Kurir">
+      </SelectInput>
+      <SelectInput name="courier" defaultValue={query.courier ?? ""} className="form-input md:w-52" onChange={autoSubmit} aria-label="Kurir">
         <option value="">Semua kurir</option>
         {options.couriers.map((c) => (
           <option key={c.id} value={c.id}>
@@ -189,12 +190,12 @@ function QueueFilters({ data, onNavigate }: { data: QcQueue; onNavigate: (href: 
           </option>
         ))}
         <option value="none">Tanpa kurir</option>
-      </select>
+      </SelectInput>
       <label className="flex items-center gap-2 text-sm whitespace-nowrap text-slate-600">
         <input type="checkbox" name="hold" value="1" defaultChecked={data.held} className="form-checkbox" onChange={autoSubmit} />
         Hanya yang ditahan {data.held_count > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-xs font-medium text-amber-800">{num(data.held_count)}</span>}
       </label>
-      <select name="shipment" defaultValue={query.shipment ?? ""} className="form-input md:w-48" onChange={autoSubmit} aria-label="Pengiriman">
+      <SelectInput name="shipment" defaultValue={query.shipment ?? ""} className="form-input md:w-48" onChange={autoSubmit} aria-label="Pengiriman">
         <option value="">Semua pengiriman</option>
         {options.shipping_methods.map((m) => (
           <option key={m.value} value={m.value}>
@@ -202,7 +203,7 @@ function QueueFilters({ data, onNavigate }: { data: QcQueue; onNavigate: (href: 
           </option>
         ))}
         <option value="none">Belum diatur</option>
-      </select>
+      </SelectInput>
       <div className="flex gap-2">
         <button type="submit" className="btn-secondary">
           <FunnelIcon className="size-5" /> Filter

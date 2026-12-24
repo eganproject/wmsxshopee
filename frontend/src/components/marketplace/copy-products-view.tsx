@@ -19,6 +19,7 @@ import { useToast } from "@/components/ui/toast";
 import { ListFooter } from "@/components/master/list-tools";
 import { MarketplacePageHead } from "./marketplace-page";
 import { SyncProductsButton } from "./sync-products-button";
+import { SelectInput } from "@/components/ui/select-input";
 
 export const COPY_PRODUCTS_PATH = "/marketplace/salin-produk";
 
@@ -106,7 +107,7 @@ export function CopyProductsView({ data }: { data: CopyProductsPage }) {
             <span className="form-label">
               Toko sumber <Hint text="Toko Shopee yang produknya akan disalin. Produk yang tampil adalah hasil tarik produk terakhir dari toko ini." />
             </span>
-            <select
+            <SelectInput
               className="form-input"
               value={source ? String(source.id) : ""}
               onChange={(e) => pick({ source: e.target.value || null, target: null, search: null, listing: null })}
@@ -118,7 +119,7 @@ export function CopyProductsView({ data }: { data: CopyProductsPage }) {
                   {s.label}
                 </option>
               ))}
-            </select>
+            </SelectInput>
           </label>
           <div className="hidden items-end justify-center pb-2 text-slate-400 lg:flex">
             <ArrowLongRightIcon className="size-6" />
@@ -127,14 +128,14 @@ export function CopyProductsView({ data }: { data: CopyProductsPage }) {
             <span className="form-label">
               Toko tujuan <Hint text="Toko Shopee tempat produk baru dibuat. Harus satu negara & satu lingkungan (live/test) dengan toko sumber." />
             </span>
-            <select className="form-input" value={target ? String(target.id) : ""} onChange={(e) => pick({ target: e.target.value || null })} data-testid="copy-target">
+            <SelectInput className="form-input" value={target ? String(target.id) : ""} onChange={(e) => pick({ target: e.target.value || null })} data-testid="copy-target">
               <option value="">Pilih toko tujuan...</option>
               {data.targets.map((s) => (
                 <option key={s.value} value={s.value}>
                   {s.label}
                 </option>
               ))}
-            </select>
+            </SelectInput>
           </label>
         </div>
       </div>
@@ -200,11 +201,11 @@ export function CopyProductsView({ data }: { data: CopyProductsPage }) {
                 <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
                 <input type="search" name="search" defaultValue={query.search ?? ""} placeholder="Cari nama produk, variasi, SKU atau ID produk..." className="form-input pl-8" />
               </div>
-              <select name="listing" defaultValue={query.listing ?? ""} className="form-input lg:w-44" aria-label="Status toko" onChange={(e) => pick({ listing: e.target.value || null })}>
+              <SelectInput name="listing" defaultValue={query.listing ?? ""} className="form-input lg:w-44" aria-label="Status toko" onChange={(e) => pick({ listing: e.target.value || null })}>
                 <option value="">Semua status toko</option>
                 <option value="live">Tayang</option>
                 <option value="hidden">Tidak tayang</option>
-              </select>
+              </SelectInput>
               <button type="submit" className="btn-secondary">
                 <FunnelIcon className="size-5" /> Filter
               </button>

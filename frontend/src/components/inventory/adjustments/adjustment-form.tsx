@@ -9,6 +9,7 @@ import { Hint } from "@/components/ui/hint";
 import { LocalSelect } from "@/components/ui/local-select";
 import { ResourceForm, Input, Select, Textarea } from "@/components/forms/resource-form";
 import { findVariant, ItemsError, reportScanMiss, RowError, ScanBox } from "../doc-shared";
+import { SelectInput } from "@/components/ui/select-input";
 
 type Row = AdjustmentItemInput & { key: number };
 
@@ -176,7 +177,7 @@ export function AdjustmentFormView({ data }: { data: AdjustmentForm }) {
                               <RowError message={err(`items.${index}.product_variant_id`)} />
                             </td>
                             <td className="px-2 py-1.5">
-                              <select
+                              <SelectInput
                                 className={clsx("form-input min-w-40", err(`items.${index}.warehouse_location_id`) && "form-input-error")}
                                 name={`items[${index}][warehouse_location_id]`}
                                 value={item.warehouse_location_id}
@@ -189,7 +190,7 @@ export function AdjustmentFormView({ data }: { data: AdjustmentForm }) {
                                     {l.active === false ? `${l.code} (nonaktif)` : l.code}
                                   </option>
                                 ))}
-                              </select>
+                              </SelectInput>
                               <RowError message={err(`items.${index}.warehouse_location_id`)} />
                             </td>
                             <td className="px-2 py-1.5 pt-3.5 text-right tabular-nums text-slate-600" data-testid="system-qty">

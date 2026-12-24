@@ -28,6 +28,7 @@ import { useToast } from "@/components/ui/toast";
 import { ListFooter } from "@/components/master/list-tools";
 import { MarketplacePageHead, PlatformBadge, PlatformIcon } from "./marketplace-page";
 import { SyncProductsButton } from "./sync-products-button";
+import { SelectInput } from "@/components/ui/select-input";
 
 export const CHANNEL_PRODUCTS_PATH = "/marketplace/produk-channel";
 
@@ -182,7 +183,7 @@ export function ChannelProductsView({ data }: { data: ChannelProductsPage }) {
             <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
             <input type="search" name="search" defaultValue={query.search ?? ""} placeholder="Cari nama produk, variasi, SKU channel atau ID produk..." className="form-input pl-8" />
           </div>
-          <select
+          <SelectInput
             name="shop"
             defaultValue={data.shop ?? ""}
             className="form-input lg:w-56"
@@ -195,8 +196,8 @@ export function ChannelProductsView({ data }: { data: ChannelProductsPage }) {
                 {s.label}
               </option>
             ))}
-          </select>
-          <select
+          </SelectInput>
+          <SelectInput
             name="status"
             defaultValue={query.status ?? ""}
             className="form-input lg:w-52"
@@ -209,8 +210,8 @@ export function ChannelProductsView({ data }: { data: ChannelProductsPage }) {
                 {s.label}
               </option>
             ))}
-          </select>
-          <select
+          </SelectInput>
+          <SelectInput
             name="listing"
             defaultValue={query.listing ?? ""}
             className="form-input lg:w-40"
@@ -223,7 +224,7 @@ export function ChannelProductsView({ data }: { data: ChannelProductsPage }) {
                 {s.label}
               </option>
             ))}
-          </select>
+          </SelectInput>
           <div className="flex gap-2">
             <button type="submit" className="btn-secondary">
               <FunnelIcon className="size-5" /> Filter

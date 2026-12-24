@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { AppLink } from "@/components/ui/app-link";
 import { RemoteSelect, type RemoteOption } from "@/components/ui/remote-select";
 import { ListFilters, ListFooter } from "@/components/master/list-tools";
+import { SelectInput } from "@/components/ui/select-input";
 
 const PATH = "/master/barcodes/tidak-dikenali";
 
@@ -142,21 +143,21 @@ export function BarcodeMissesView({ data }: { data: BarcodeMissList }) {
   return (
     <div className="card">
       <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari kode..." filtered={data.filtered}>
-        <select name="status" defaultValue={data.status} className="form-input md:w-44" aria-label="Status">
+        <SelectInput name="status" defaultValue={data.status} className="form-input md:w-44" aria-label="Status">
           {data.options.statuses.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
-        </select>
-        <select name="context" defaultValue={query.context ?? ""} className="form-input md:w-48" aria-label="Tempat scan">
+        </SelectInput>
+        <SelectInput name="context" defaultValue={query.context ?? ""} className="form-input md:w-48" aria-label="Tempat scan">
           <option value="">Semua tempat scan</option>
           {data.options.contexts.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
-        </select>
+        </SelectInput>
       </ListFilters>
       <div className="overflow-x-auto">
         <table className="min-w-full text-sm">

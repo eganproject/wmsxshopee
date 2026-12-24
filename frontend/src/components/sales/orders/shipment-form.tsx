@@ -10,6 +10,8 @@ import { useToast } from "@/components/ui/toast";
 import { AppLink, appHref } from "@/components/ui/app-link";
 import { Hint } from "@/components/ui/hint";
 import { SalesPageHead } from "@/components/sales/sales-page";
+import { SelectInput } from "@/components/ui/select-input";
+import { DateInput } from "@/components/ui/date-input";
 
 const ICONS = { "heroicon-o-truck": TruckIcon, "heroicon-o-building-storefront": BuildingStorefrontIcon, "heroicon-o-qr-code": QrCodeIcon } as const;
 
@@ -188,13 +190,13 @@ export function ShipmentFormView({ data }: { data: ShipmentForm }) {
                         <label htmlFor="pickup_slot" className="form-label">
                           Jadwal Pickup <span className="text-rose-500">*</span> <Hint text="Slot waktu jemput yang disediakan marketplace untuk toko ini. Siapkan paket sebelum jam tersebut." />
                         </label>
-                        <select id="pickup_slot" name="pickup_slot" className="form-input sm:max-w-md" defaultValue={tiktok.pickup.slots[0]?.value} disabled={method !== "pickup"}>
+                        <SelectInput id="pickup_slot" name="pickup_slot" className="form-input sm:max-w-md" defaultValue={tiktok.pickup.slots[0]?.value} disabled={method !== "pickup"}>
                           {tiktok.pickup.slots.map((slot) => (
                             <option key={slot.value} value={slot.value}>
                               {slot.label}
                             </option>
                           ))}
-                        </select>
+                        </SelectInput>
                         <FieldError message={err("pickup_slot")} />
                       </>
                     ) : (
@@ -260,7 +262,7 @@ export function ShipmentFormView({ data }: { data: ShipmentForm }) {
                             Jadwal Pickup {needs("pickup", "pickup_time_id") && <span className="text-rose-500">*</span>}{" "}
                             <Hint text="Slot waktu jemput yang disediakan Shopee untuk alamat pickup toko. Siapkan paket sebelum jam tersebut." />
                           </label>
-                          <select
+                          <SelectInput
                             id="pickup_time_id"
                             name="pickup_time_id"
                             className="form-input sm:max-w-md"
@@ -275,7 +277,7 @@ export function ShipmentFormView({ data }: { data: ShipmentForm }) {
                                 {slot.recommended ? " (disarankan)" : ""}
                               </option>
                             ))}
-                          </select>
+                          </SelectInput>
                           <FieldError message={err("pickup_time_id")} />
                         </div>
                       ) : (
@@ -309,14 +311,14 @@ export function ShipmentFormView({ data }: { data: ShipmentForm }) {
                         <label htmlFor="branch_id" className="form-label">
                           Cabang Drop Off <span className="text-rose-500">*</span> <Hint text="Cabang / agen kurir tempat paket akan diantar." />
                         </label>
-                        <select id="branch_id" name="branch_id" className="form-input" defaultValue="" disabled={method !== "dropoff"}>
+                        <SelectInput id="branch_id" name="branch_id" className="form-input" defaultValue="" disabled={method !== "dropoff"}>
                           <option value="">Pilih cabang</option>
                           {shopee.dropoff.branches.map((b) => (
                             <option key={b.value} value={b.value}>
                               {b.label}
                             </option>
                           ))}
-                        </select>
+                        </SelectInput>
                         <FieldError message={err("branch_id")} />
                       </div>
                     )}
@@ -325,14 +327,14 @@ export function ShipmentFormView({ data }: { data: ShipmentForm }) {
                         <label htmlFor="slug" className="form-label">
                           Kurir <span className="text-rose-500">*</span>
                         </label>
-                        <select id="slug" name="slug" className="form-input" defaultValue="" disabled={method !== "dropoff"}>
+                        <SelectInput id="slug" name="slug" className="form-input" defaultValue="" disabled={method !== "dropoff"}>
                           <option value="">Pilih kurir</option>
                           {shopee.dropoff.slugs.map((s) => (
                             <option key={s.value} value={s.value}>
                               {s.label}
                             </option>
                           ))}
-                        </select>
+                        </SelectInput>
                         <FieldError message={err("slug")} />
                       </div>
                     )}
@@ -386,7 +388,7 @@ export function ShipmentFormView({ data }: { data: ShipmentForm }) {
                     <label htmlFor="pickup_at" className="form-label">
                       Jadwal Jemput <span className="text-rose-500">*</span> <Hint text="Perkiraan waktu kurir datang menjemput. Tampil di daftar pesanan sebagai pengingat." />
                     </label>
-                    <input
+                    <DateInput
                       id="pickup_at"
                       name="pickup_at"
                       type="datetime-local"
@@ -423,14 +425,14 @@ export function ShipmentFormView({ data }: { data: ShipmentForm }) {
                   <label htmlFor="courier_id" className="form-label">
                     Kurir
                   </label>
-                  <select id="courier_id" name="courier_id" className="form-input" defaultValue={record.courier_id ?? ""}>
+                  <SelectInput id="courier_id" name="courier_id" className="form-input" defaultValue={record.courier_id ?? ""}>
                     <option value="">Pilih kurir</option>
                     {data.couriers.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
                     ))}
-                  </select>
+                  </SelectInput>
                   <FieldError message={err("courier_id")} />
                 </div>
                 <div>

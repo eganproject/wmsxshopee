@@ -12,6 +12,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListFooter } from "@/components/master/list-tools";
 import { PlatformBadge } from "./marketplace-page";
+import { SelectInput } from "@/components/ui/select-input";
 
 export const PRODUCT_STATUS_PATH = "/marketplace/status-produk";
 
@@ -107,7 +108,7 @@ export function ProductStatusView({ data }: { data: ProductStatusPage }) {
             <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
             <input type="search" name="search" defaultValue={query.search ?? ""} placeholder="Cari SKU atau nama..." className="form-input pl-8" />
           </div>
-          <select
+          <SelectInput
             name="shop"
             defaultValue={query.shop ?? ""}
             className="form-input md:w-56"
@@ -121,8 +122,8 @@ export function ProductStatusView({ data }: { data: ProductStatusPage }) {
                 {c.test ? " (test)" : ""}
               </option>
             ))}
-          </select>
-          <select
+          </SelectInput>
+          <SelectInput
             name="status"
             defaultValue={query.status ?? ""}
             className="form-input md:w-48"
@@ -135,7 +136,7 @@ export function ProductStatusView({ data }: { data: ProductStatusPage }) {
                 {s.label}
               </option>
             ))}
-          </select>
+          </SelectInput>
           <div className="flex gap-2">
             <button type="submit" className="btn-secondary">
               <FunnelIcon className="size-5" /> Filter

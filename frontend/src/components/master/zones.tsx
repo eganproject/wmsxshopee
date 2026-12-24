@@ -17,6 +17,7 @@ import { useToast } from "@/components/ui/toast";
 import { StatusBadge, STATUS_HINT } from "./master-page";
 import { DeleteButton, EditLink, LabelLink, ListFilters, ListFooter, SelectAllHeader, SelectCell, SelectionBar, useSelection, WarehouseSelect } from "./list-tools";
 import { ActiveToggle, FormSection, Input, ResourceForm, Select, Textarea } from "@/components/forms/resource-form";
+import { SelectInput } from "@/components/ui/select-input";
 
 const PATH = "/master/gudang/zona";
 const th = "h-8 px-4 py-0 font-normal";
@@ -30,14 +31,14 @@ export function ZonesView({ data }: { data: ZoneList }) {
     <div className="card">
       <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari kode atau nama zona..." filtered={data.filtered}>
         <WarehouseSelect value={query.warehouse ?? ""} options={data.options.warehouses} />
-        <select name="type" defaultValue={query.type ?? ""} className="form-input md:w-52" aria-label="Jenis">
+        <SelectInput name="type" defaultValue={query.type ?? ""} className="form-input md:w-52" aria-label="Jenis">
           <option value="">Semua jenis</option>
           {data.options.types.map((t) => (
             <option key={t.value} value={t.value}>
               {t.label}
             </option>
           ))}
-        </select>
+        </SelectInput>
       </ListFilters>
       <SelectionBar selected={sel.selected} labelsUrl={data.urls.labels} param="zones" onClear={sel.clear}>
         {can.delete && <BulkDeleteZones ids={sel.selected} onDone={sel.clear} />}

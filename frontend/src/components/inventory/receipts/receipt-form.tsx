@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/toast";
 import { ResourceForm, Field, Input, Select, Textarea } from "@/components/forms/resource-form";
 import { findVariant, ItemsError, reportScanMiss, RowError, ScanBox } from "../doc-shared";
 import { BulkModal, type BulkEntry } from "./receipt-bulk-modal";
+import { SelectInput } from "@/components/ui/select-input";
 
 type Row = ReceiptItemInput & { key: number };
 
@@ -393,7 +394,7 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                               </span>
                             </td>
                             <td className="px-2 py-1.5">
-                              <select
+                              <SelectInput
                                 className={clsx("form-input min-w-36", err(`items.${index}.warehouse_location_id`) && "form-input-error")}
                                 name={`items[${index}][warehouse_location_id]`}
                                 value={item.warehouse_location_id}
@@ -406,7 +407,7 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                     {l.code}
                                   </option>
                                 ))}
-                              </select>
+                              </SelectInput>
                               <RowError message={err(`items.${index}.warehouse_location_id`)} />
                             </td>
                             <td className="px-2 py-1.5">

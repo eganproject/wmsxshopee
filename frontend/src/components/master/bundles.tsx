@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge, STATUS_HINT } from "./master-page";
 import { DeleteButton, EditLink, LabelLink, ListFilters, ListFooter, SelectAllHeader, SelectCell, SelectionBar, StatusSelect, useSelection } from "./list-tools";
 import { ActiveToggle, FormSection, GroupErrors, Input, ResourceForm, Textarea, useFormErrors } from "@/components/forms/resource-form";
+import { SelectInput } from "@/components/ui/select-input";
 
 const PATH = "/master/produk/paket";
 
@@ -25,13 +26,13 @@ export function BundlesView({ data }: { data: BundleList }) {
     <div className="card">
       <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari SKU, nama, atau barcode paket..." filtered={data.filtered}>
         {multiWarehouse && (
-          <select name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input md:w-56" aria-label="Gudang" title="Hitung ketersediaan paket dari stok gudang ini">
+          <SelectInput name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input md:w-56" aria-label="Gudang" title="Hitung ketersediaan paket dari stok gudang ini">
             {data.options.warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 Stok di {w.code}
               </option>
             ))}
-          </select>
+          </SelectInput>
         )}
         <StatusSelect value={query.status ?? ""} options={data.options.statuses} />
       </ListFilters>
@@ -228,7 +229,7 @@ export function BundleFormView({ data }: { data: BundleForm }) {
                 {items.map((item, index) => (
                   <tr key={item.key} data-testid="item-row">
                     <td className="py-1.5 pr-2">
-                      <select
+                      <SelectInput
                         className={clsx("form-input min-w-72", errors[`items.${index}.product_variant_id`] && "form-input-error")}
                         name={`items[${index}][product_variant_id]`}
                         value={item.product_variant_id}
@@ -241,7 +242,7 @@ export function BundleFormView({ data }: { data: BundleForm }) {
                             {v.label}
                           </option>
                         ))}
-                      </select>
+                      </SelectInput>
                     </td>
                     <td className="px-2 py-1.5 text-right">
                       <input

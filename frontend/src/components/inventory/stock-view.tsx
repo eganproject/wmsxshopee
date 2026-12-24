@@ -24,6 +24,7 @@ import { Hint } from "@/components/ui/hint";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MultiSearch } from "@/components/ui/multi-search";
+import { SelectInput } from "@/components/ui/select-input";
 
 const PATH = "/inventori/stok";
 const MODES: { value: StockList["mode"]; label: string }[] = [
@@ -197,14 +198,14 @@ function SearchForm({ data }: { data: StockList }) {
           placeholder={PLACEHOLDER[mode][0]}
           multiPlaceholder={PLACEHOLDER[mode][1]}
         />
-        <select name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input md:w-52" onChange={autoSubmit} aria-label="Gudang">
+        <SelectInput name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input md:w-52" onChange={autoSubmit} aria-label="Gudang">
           <option value="">Semua gudang</option>
           {data.options.warehouses.map((w) => (
             <option key={w.id} value={w.id}>
               {w.code} · {w.name}
             </option>
           ))}
-        </select>
+        </SelectInput>
         <label className="flex items-center gap-2 text-sm whitespace-nowrap text-slate-600 md:h-10">
           <input type="checkbox" name="zero" value="1" defaultChecked={query.zero === "1"} className="form-checkbox" onChange={autoSubmit} />
           {ZERO_LABEL[mode]}

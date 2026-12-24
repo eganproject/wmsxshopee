@@ -12,6 +12,8 @@ import { Hint } from "@/components/ui/hint";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/icon";
+import { SelectInput } from "@/components/ui/select-input";
+import { DateInput } from "@/components/ui/date-input";
 
 export const REPORTS_PATH = "/laporan";
 
@@ -183,16 +185,16 @@ export function ReportView({ data, slug }: { data: ReportPage; slug: string }) {
         );
       case "select":
         return (
-          <select key={f.name} name={f.name} defaultValue={String(f.value)} className={clsx("form-input", f.width)} aria-label={f.label} onChange={(e) => autoSubmit(e, f.clears)}>
+          <SelectInput key={f.name} name={f.name} defaultValue={String(f.value)} className={clsx("form-input", f.width)} aria-label={f.label} onChange={(e) => autoSubmit(e, f.clears)}>
             {f.options?.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.text}
               </option>
             ))}
-          </select>
+          </SelectInput>
         );
       case "date":
-        return <input key={f.name} type="date" name={f.name} defaultValue={String(f.value)} max={f.max ?? undefined} className="form-input lg:w-40" title={f.label} aria-label={f.label} />;
+        return <DateInput key={f.name} type="date" name={f.name} defaultValue={String(f.value)} max={f.max ?? undefined} className="form-input lg:w-40" title={f.label} aria-label={f.label} />;
       case "number":
         return (
           <label key={f.name} className="flex items-center gap-2 text-sm whitespace-nowrap text-slate-600">

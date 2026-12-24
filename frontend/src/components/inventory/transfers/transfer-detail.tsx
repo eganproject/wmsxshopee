@@ -12,6 +12,7 @@ import { AppLink } from "@/components/ui/app-link";
 import { useToast } from "@/components/ui/toast";
 import { ActivityHistory } from "@/components/order-detail/activity-history";
 import { DocStatusBadge, InfoCell } from "../doc-shared";
+import { SelectInput } from "@/components/ui/select-input";
 
 const th = "h-8 px-4 py-0 font-normal";
 
@@ -191,7 +192,7 @@ export function TransferDetailView({ data }: { data: TransferDetail }) {
                     <td className="px-4 py-2.5">
                       {data.receiving ? (
                         <>
-                          <select
+                          <SelectInput
                             className={clsx("form-input min-w-36", errors[`items.${item.id}.to_location_id`] && "form-input-error")}
                             value={row.loc}
                             aria-label="Ke bin"
@@ -203,7 +204,7 @@ export function TransferDetailView({ data }: { data: TransferDetail }) {
                                 {l.code}
                               </option>
                             ))}
-                          </select>
+                          </SelectInput>
                           {errors[`items.${item.id}.to_location_id`] && <p className="mt-1 text-xs text-rose-600">{errors[`items.${item.id}.to_location_id`][0]}</p>}
                         </>
                       ) : (

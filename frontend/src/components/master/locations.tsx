@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge, STATUS_HINT } from "./master-page";
 import { DeleteButton, EditLink, LabelLink, ListFilters, ListFooter, SelectAllHeader, SelectCell, SelectionBar, StatusSelect, useSelection, WarehouseSelect } from "./list-tools";
 import { ActiveToggle, FormSection, Input, ResourceForm, Select } from "@/components/forms/resource-form";
+import { SelectInput } from "@/components/ui/select-input";
 
 const PATH = "/master/gudang/lokasi";
 const th = "h-8 px-4 py-0 font-normal";
@@ -25,14 +26,14 @@ export function LocationsView({ data }: { data: LocationList }) {
     <div className="card">
       <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari kode lokasi..." filtered={data.filtered}>
         <WarehouseSelect value={query.warehouse ?? ""} options={data.options.warehouses} className="md:w-52" />
-        <select name="rack" defaultValue={query.rack ?? ""} className="form-input md:w-52" aria-label="Rak">
+        <SelectInput name="rack" defaultValue={query.rack ?? ""} className="form-input md:w-52" aria-label="Rak">
           <option value="">Semua rak</option>
           {data.options.racks.map((r) => (
             <option key={r.id} value={r.id}>
               {r.label}
             </option>
           ))}
-        </select>
+        </SelectInput>
         <StatusSelect value={query.status ?? ""} options={data.options.statuses} className="md:w-36" />
       </ListFilters>
       <SelectionBar selected={sel.selected} labelsUrl={data.urls.labels} param="locations" onClear={sel.clear}>

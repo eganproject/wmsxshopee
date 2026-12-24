@@ -11,6 +11,8 @@ import { Hint } from "@/components/ui/hint";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TypeBadge } from "./type-badge";
+import { SelectInput } from "@/components/ui/select-input";
+import { DateInput } from "@/components/ui/date-input";
 
 const PATH = "/inventori/mutasi";
 
@@ -45,24 +47,24 @@ export function MovementsView({ data }: { data: MovementList }) {
           <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-slate-400" />
           <input type="search" name="search" defaultValue={query.search ?? ""} placeholder="Cari no. dokumen atau referensi..." className="form-input pl-11" />
         </div>
-        <select name="type" defaultValue={query.type ?? ""} className="form-input lg:w-44" onChange={autoSubmit} aria-label="Jenis">
+        <SelectInput name="type" defaultValue={query.type ?? ""} className="form-input lg:w-44" onChange={autoSubmit} aria-label="Jenis">
           <option value="">Semua jenis</option>
           {data.options.types.map((t) => (
             <option key={t.value} value={t.value}>
               {t.label}
             </option>
           ))}
-        </select>
-        <select name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-48" onChange={autoSubmit} aria-label="Gudang">
+        </SelectInput>
+        <SelectInput name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-48" onChange={autoSubmit} aria-label="Gudang">
           <option value="">Semua gudang</option>
           {data.options.warehouses.map((w) => (
             <option key={w.id} value={w.id}>
               {w.code} · {w.name}
             </option>
           ))}
-        </select>
-        <input type="date" name="from" defaultValue={query.from ?? ""} className="form-input lg:w-40" title="Dari tanggal" aria-label="Dari tanggal" />
-        <input type="date" name="to" defaultValue={query.to ?? ""} className="form-input lg:w-40" title="Sampai tanggal" aria-label="Sampai tanggal" />
+        </SelectInput>
+        <DateInput type="date" name="from" defaultValue={query.from ?? ""} className="form-input lg:w-40" title="Dari tanggal" aria-label="Dari tanggal" />
+        <DateInput type="date" name="to" defaultValue={query.to ?? ""} className="form-input lg:w-40" title="Sampai tanggal" aria-label="Sampai tanggal" />
         <div className="flex gap-2">
           <button type="submit" className="btn-secondary">
             <FunnelIcon className="size-5" /> Filter

@@ -28,6 +28,7 @@ import { Hint } from "@/components/ui/hint";
 import { LocalSelect } from "@/components/ui/local-select";
 import { ResourceForm, Input, Select, Textarea } from "@/components/forms/resource-form";
 import { ItemsError, reportScanMiss, RowError, ScanBox } from "@/components/inventory/doc-shared";
+import { SelectInput } from "@/components/ui/select-input";
 
 type Row = ReturnItemInput & { key: number; preview: string; fileKey: number; line?: ReturnOrderLine };
 
@@ -539,7 +540,7 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                             })}
                             <td className="px-2 py-1.5">
                               {showLocation ? (
-                                <select
+                                <SelectInput
                                   className={clsx("form-input min-w-32", err(`items.${index}.warehouse_location_id`) && "form-input-error")}
                                   name={`items[${index}][warehouse_location_id]`}
                                   value={item.warehouse_location_id}
@@ -552,14 +553,14 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                                       {l.code}
                                     </option>
                                   ))}
-                                </select>
+                                </SelectInput>
                               ) : (
                                 <span className="inline-block pt-1.5 text-xs text-slate-400">—</span>
                               )}
                               <RowError message={err(`items.${index}.warehouse_location_id`)} />
                             </td>
                             <td className="px-2 py-1.5">
-                              <select
+                              <SelectInput
                                 className={clsx("form-input w-44", err(`items.${index}.reason`) && "form-input-error")}
                                 name={`items[${index}][reason]`}
                                 value={item.reason}
@@ -572,7 +573,7 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                                     {o.label}
                                   </option>
                                 ))}
-                              </select>
+                              </SelectInput>
                               <RowError message={err(`items.${index}.reason`)} />
                             </td>
                             <td className="px-2 py-1.5">

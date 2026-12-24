@@ -10,6 +10,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { AppLink } from "@/components/ui/app-link";
 import { ListFilters, ListFooter } from "@/components/master/list-tools";
 import { DAMAGED_PATH, DamagedTypeBadge } from "./damaged-shared";
+import { SelectInput } from "@/components/ui/select-input";
+import { DateInput } from "@/components/ui/date-input";
 
 const PATH = `${DAMAGED_PATH}/kartu`;
 const th = "h-8 px-4 py-0 font-normal";
@@ -21,24 +23,24 @@ export function LedgerView({ data }: { data: DamagedLedgerList }) {
     <div className="card">
       <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari SKU, produk, atau no. dokumen..." filtered={data.filtered}>
         {query.variant && <input type="hidden" name="variant" value={query.variant} />}
-        <select name="type" defaultValue={query.type ?? ""} className="form-input lg:w-44" aria-label="Jenis">
+        <SelectInput name="type" defaultValue={query.type ?? ""} className="form-input lg:w-44" aria-label="Jenis">
           <option value="">Semua jenis</option>
           {data.options.types.map((t) => (
             <option key={t.value} value={t.value}>
               {t.label}
             </option>
           ))}
-        </select>
-        <select name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-36" aria-label="Gudang">
+        </SelectInput>
+        <SelectInput name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-36" aria-label="Gudang">
           <option value="">Semua gudang</option>
           {data.options.warehouses.map((w) => (
             <option key={w.id} value={w.id}>
               {w.code}
             </option>
           ))}
-        </select>
-        <input type="date" name="from" defaultValue={query.from ?? ""} className="form-input lg:w-36" title="Dari tanggal" aria-label="Dari tanggal" />
-        <input type="date" name="to" defaultValue={query.to ?? ""} className="form-input lg:w-36" title="Sampai tanggal" aria-label="Sampai tanggal" />
+        </SelectInput>
+        <DateInput type="date" name="from" defaultValue={query.from ?? ""} className="form-input lg:w-36" title="Dari tanggal" aria-label="Dari tanggal" />
+        <DateInput type="date" name="to" defaultValue={query.to ?? ""} className="form-input lg:w-36" title="Sampai tanggal" aria-label="Sampai tanggal" />
       </ListFilters>
       <div className="overflow-x-auto">
         <table className="min-w-full text-sm">

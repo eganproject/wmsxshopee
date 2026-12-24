@@ -23,6 +23,7 @@ import { Icon } from "@/components/icon";
 import { Avatar } from "@/components/avatar";
 import { NotificationBell } from "@/components/notifications/bell";
 import { AppLink } from "@/components/ui/app-link";
+import { AppLogo } from "@/components/ui/app-logo";
 import { logout } from "@/lib/session";
 import { useStored } from "@/lib/use-stored";
 
@@ -113,7 +114,7 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
       >
         <div className="flex items-center justify-between gap-2 px-1.5 pt-1 pb-2 lg:collapsed:justify-center lg:collapsed:px-0">
           <Link href="/" className="flex min-w-0 items-center gap-2 rounded-lg p-1 hover:bg-slate-100" title={me.app.name}>
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-xs font-bold text-white">{me.app.name.slice(0, 1)}</span>
+            <AppLogo className="size-7" title={me.app.name} />
             <span className="min-w-0 leading-tight lg:collapsed:hidden">
               <span className="block truncate text-sm font-medium text-slate-900">{me.app.name}</span>
               <span className="block truncate text-xs text-slate-500">{me.app.tagline}</span>

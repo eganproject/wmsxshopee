@@ -5,6 +5,7 @@ import type { QcDuplicateLog } from "@/lib/types";
 import { QcPageHead, QcTabs } from "@/components/qc/qc-page";
 import { LogFilters } from "@/components/qc/log-filters";
 import { DuplicatesTable, LogPagination } from "@/components/qc/log-tables";
+import { SelectInput } from "@/components/ui/select-input";
 
 export const metadata: Metadata = { title: "Scan Resi Ganda" };
 export const dynamic = "force-dynamic";
@@ -22,14 +23,14 @@ export default async function DuplicatesPage({ searchParams }: PageProps<"/qc/sc
       <QcTabs active="duplicates" />
       <div className="card">
         <LogFilters data={data} path="/qc/scan-ganda" placeholder="Cari resi atau no. SO...">
-          <select name="context" defaultValue={data.query.context ?? ""} className="form-input lg:w-44" aria-label="Tempat scan">
+          <SelectInput name="context" defaultValue={data.query.context ?? ""} className="form-input lg:w-44" aria-label="Tempat scan">
             <option value="">Semua tempat scan</option>
             {data.contexts.map((c) => (
               <option key={c.value} value={c.value}>
                 {c.label}
               </option>
             ))}
-          </select>
+          </SelectInput>
         </LogFilters>
         <DuplicatesTable data={data} />
         <LogPagination pagination={data.pagination} query={data.query} path="/qc/scan-ganda" />

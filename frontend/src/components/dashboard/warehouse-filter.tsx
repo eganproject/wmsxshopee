@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
 import type { Warehouse } from "@/lib/types";
+import { SelectInput } from "@/components/ui/select-input";
 
 /** Filter gudang: mengubah ?warehouse= di URL, halaman dimuat ulang dari server tanpa reload penuh. */
 export function WarehouseFilter({ warehouses, value }: { warehouses: Warehouse[]; value: number | null }) {
@@ -20,20 +21,14 @@ export function WarehouseFilter({ warehouses, value }: { warehouses: Warehouse[]
 
   return (
     <div className="flex items-center gap-2">
-      <select
-        className="form-input sm:w-56"
-        aria-label="Filter gudang"
-        value={value ?? ""}
-        onChange={(event) => change(event.target.value)}
-        disabled={pending}
-      >
+      <SelectInput className="form-input sm:w-56" aria-label="Filter gudang" value={value ?? ""} onChange={(event) => change(event.target.value)} disabled={pending}>
         <option value="">Semua gudang</option>
         {warehouses.map((warehouse) => (
           <option key={warehouse.id} value={warehouse.id}>
             {warehouse.code} · {warehouse.name}
           </option>
         ))}
-      </select>
+      </SelectInput>
     </div>
   );
 }
