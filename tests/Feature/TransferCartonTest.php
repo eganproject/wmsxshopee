@@ -38,8 +38,8 @@ class TransferCartonTest extends TestCase
     {
         parent::setUp();
 
-        $this->bogor = Warehouse::create(['code' => 'BGR01', 'name' => 'Gudang Bogor', 'is_active' => true, 'receiving_unit' => 'carton', 'carton_label' => 'print', 'carton_storage' => 'whole']);
-        $this->jakarta = Warehouse::create(['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'is_active' => true, 'receiving_unit' => 'carton', 'carton_label' => 'scan', 'carton_storage' => 'pcs']);
+        $this->bogor = Warehouse::create(['code' => 'BGR01', 'name' => 'Gudang Bogor', 'is_active' => true, 'carton_label' => 'print', 'carton_storage' => 'whole']);
+        $this->jakarta = Warehouse::create(['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'is_active' => true, 'carton_label' => 'scan', 'carton_storage' => 'pcs']);
         $this->binBgr = $this->bin($this->bogor, 'B01-01-01');
         $this->binJkt = $this->bin($this->jakarta, 'J01-01-01');
 

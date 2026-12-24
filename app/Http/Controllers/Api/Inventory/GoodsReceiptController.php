@@ -107,7 +107,7 @@ class GoodsReceiptController extends Controller
             'options' => [
                 'suppliers' => $data['suppliers']->map(fn ($s) => ['id' => $s->id, 'label' => "{$s->code} · {$s->name}"])->values(),
                 // Setelan alur per gudang menentukan kolom form: koli vs satuan, bin wajib.
-                'warehouses' => $warehouses->map(fn ($w) => ['id' => $w->id, 'label' => "{$w->code} · {$w->name}", 'receiving_unit' => $w->receiving_unit ?? 'pcs', 'carton_label' => $w->receivesCartons() ? ($w->carton_label ?? 'none') : 'none', 'bin_required' => (bool) $w->receiving_bin_required])->values(),
+                'warehouses' => $warehouses->map(fn ($w) => ['id' => $w->id, 'label' => "{$w->code} · {$w->name}", 'carton_label' => $w->carton_label ?? 'none', 'bin_required' => (bool) $w->receiving_bin_required])->values(),
                 'locations' => $data['locations'],
                 'variants' => $data['variants'],
                 'defaults' => $data['defaults'],

@@ -15,13 +15,7 @@ class Warehouse extends Model
 {
     use LogsActivity, ScopedToWarehouse;
 
-    /** Satuan penerimaan barang per gudang (kartu Alur Penerimaan di form Gudang). */
-    public const RECEIVING_UNITS = [
-        'pcs' => ['label' => 'Satuan (pcs)', 'hint' => 'Form penerimaan seperti biasa: scan SKU lalu isi jumlah baik dan rusak.'],
-        'carton' => ['label' => 'Koli', 'hint' => 'Tiap baris diisi jumlah koli dan isi tiap koli (boleh berbeda) ditambah pcs lepas; total pcs dihitung otomatis.'],
-    ];
-
-    /** Label koli di gudang bermode koli. */
+    /** Label koli: tiap baris penerimaan di gudang mana pun boleh berupa koli × isi; setelan ini menentukan apakah koli diberi kode. */
     public const CARTON_LABELS = [
         'none' => ['label' => 'Tidak ada, koli hanya dihitung', 'hint' => 'Jumlah koli dan isinya dicatat di dokumen, tanpa kode per koli.'],
         'print' => ['label' => 'Cetak QR dari Optima', 'hint' => 'Setiap koli diberi kode (nomor penerimaan + urutan) dan labelnya dicetak setelah Terima.'],
@@ -61,7 +55,6 @@ class Warehouse extends Model
         'pic_name',
         'supply_warehouse_id',
         'supply_stock_percent',
-        'receiving_unit',
         'carton_label',
         'carton_storage',
         'receiving_putaway',
@@ -82,20 +75,10 @@ class Warehouse extends Model
         ];
     }
 
-    public function receivesCartons(): bool
-    {
-        return $this->receiving_unit === 'carton';
-    }
-
-    public function receivingUnitLabel(): string
-    {
-        return self::RECEIVING_UNITS[$this->receiving_unit]['label'] ?? $this->receiving_unit;
-    }
-
     /** Koli diberi kode (dicetak Optima atau discan dari label yang ada), jadi tercatat di tabel koli. */
     public function labelsCartons(): bool
     {
-        return $this->receivesCartons() && in_array($this->carton_label, ['print', 'scan'], true);
+        return in_array($this->carton_label, ['print', 'scan'], true);
     }
 
     /** Koli disimpan utuh di rak dan dilacak isinya per koli. */
@@ -149,10 +132,10 @@ class Warehouse extends Model
     public function receivingSummary(): ?string
     {
         $parts = [];
-        if ($this->receivesCartons()) {
+        if ($this->labelsCartons()) {
             $parts[] = 'Koli'.match ($this->carton_label) {
                 'print' => ' QR Optima', 'scan' => ' QR scan', default => ''
-            }.($this->labelsCartons() && $this->storesWholeCartons() ? ' utuh' : '');
+            }.($this->storesWholeCartons() ? ' utuh' : '');
         }
         if ($this->receiving_bin_required && ! $this->stagesPutaway()) {
             $parts[] = 'bin wajib';

@@ -167,7 +167,7 @@ class GoodsReceipt extends Model
         return $this->belongsTo(User::class, 'approved_by');
     }
 
-    /** Dokumen dibuat di gudang bermode koli (salinan setelan saat dibuat). */
+    /** Dokumen ini memakai baris koli (koli × isi); 'pcs' bila semua baris diisi jumlah pcs saja. */
     public function receivesCartons(): bool
     {
         return $this->receiving_unit === 'carton';

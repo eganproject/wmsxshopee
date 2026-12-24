@@ -68,7 +68,7 @@ class ApiInventoryDocumentsTest extends TestCase
         $this->assertSame('KAOS-M', $form->json('options.variants.0.sku'));
         $this->assertSame(['8991001'], array_values(array_filter([$form->json('options.variants.0.barcode')])));
         $this->assertTrue($form->json('can.receive'));
-        $this->assertSame('pcs', $form->json('options.warehouses.0.receiving_unit'));
+        $this->assertSame('none', $form->json('options.warehouses.0.carton_label'));
         $this->assertFalse($form->json('options.warehouses.0.bin_required'));
 
         // Baris tanpa jumlah diterima / rusak ditolak dengan pesan per baris.

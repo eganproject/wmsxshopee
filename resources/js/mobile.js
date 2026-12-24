@@ -2098,9 +2098,7 @@ Alpine.data('signApp', (config) => ({
 
 Alpine.data('receiptApp', (config) => ({
     data: null,
-    // Setelan alur gudang aktif: terima per koli (isi tiap koli boleh beda) dan bin wajib.
-    cartons: !!config.cartons,
-    // Label koli: 'scan' = tiap koli punya QR dari supplier/sistem lama yang harus discan;
+    // Label koli (berlaku untuk baris yang diubah jadi koli lewat tombol Koli): 'scan' = tiap koli punya QR dari supplier/sistem lama yang harus discan;
     // 'print' = Optima memberi kode & label setelah diterima; 'none' = koli hanya alat hitung.
     cartonLabel: config.cartonLabel || 'none',
     binRequired: !!config.binRequired,
@@ -2139,10 +2137,10 @@ Alpine.data('receiptApp', (config) => ({
         if (this.result) return this.confirmPutaway(code);
         const hit = await resolveCode(code).catch(() => null);
         if (!hit) {
-            // Mode scan QR koli: kode yang bukan barang/rak dianggap label koli untuk baris aktif.
-            if (this.cartons && this.cartonLabel === 'scan' && this.active !== null) return this.addCartonCode(code);
+            // Gudang scan QR koli: kode yang bukan barang/rak dianggap label koli untuk baris aktif (baris jadi koli).
+            if (this.cartonLabel === 'scan' && this.active !== null) return this.addCartonCode(code);
             bridge.feedback('error');
-            return toast(this.cartons && this.cartonLabel === 'scan' ? `Kode "${code}" tidak dikenal. Scan barangnya dulu, lalu QR tiap kolinya.` : `Kode "${code}" tidak dikenal.`, 'bad', 4000);
+            return toast(this.cartonLabel === 'scan' ? `Kode "${code}" tidak dikenal. Scan barangnya dulu, lalu QR tiap kolinya.` : `Kode "${code}" tidak dikenal.`, 'bad', 4000);
         }
         if (hit.type === 'location') {
             if (this.active === null) {
@@ -2162,13 +2160,13 @@ Alpine.data('receiptApp', (config) => ({
         bridge.feedback('scan');
     },
 
-    /** Tambah barang: mode satuan menambah pcs, mode koli menambah 1 koli (atau pcs lepas bila loose). */
+    /** Tambah barang: baris pcs menambah pcs; baris yang sudah diubah jadi koli menambah 1 koli (atau pcs lepas bila loose). */
     add(variant, qty, loose = false) {
         if (!variant) return;
         const index = this.lines.findIndex((l) => l.variant_id === variant.id);
         if (index >= 0) {
             const line = this.lines[index];
-            if (!this.cartons) line.received += qty;
+            if (!line.koli) line.received += qty;
             else if (loose) line.loose += qty;
             else this.setCartons(line, line.cartons.length + qty);
             this.active = index;
@@ -2179,19 +2177,41 @@ Alpine.data('receiptApp', (config) => ({
             variant_id: variant.id,
             sku: variant.sku,
             name: variantLabel(variant),
-            received: this.cartons ? 0 : qty,
+            received: qty,
             damaged: 0,
-            // Mode koli: isi per koli dari produk jadi nilai awal tiap koli, bisa diubah per koli.
+            // Baris koli (tombol Koli): isi per koli dari produk jadi nilai awal tiap koli, bisa diubah per koli.
+            koli: false,
             per,
-            cartons: this.cartons && !loose ? Array.from({ length: qty }, () => per) : [],
+            cartons: [],
             // Mode scan: kode QR tiap koli, sejajar dengan cartons[j].
-            codes: this.cartons && !loose ? Array.from({ length: qty }, () => '') : [],
-            loose: this.cartons && loose ? qty : 0,
+            codes: [],
+            loose: 0,
             open: false,
             // Lokasi tetap SKU jadi saran awal; boleh dikosongkan (stok masuk tanpa bin).
             location_id: variant.bins?.[0] ?? '',
         });
         this.active = 0;
+    },
+
+    /** Baris pcs ↔ koli. Ke koli: pcs dipecah jadi koli utuh (isi per koli) + pcs lepas; ke pcs: total koli jadi jumlah pcs. */
+    toggleKoli(line) {
+        if (line.koli) {
+            line.received = this.lineTotal(line);
+            line.koli = false;
+            line.cartons = [];
+            line.codes = [];
+            line.loose = 0;
+            line.open = false;
+            return;
+        }
+        const per = Number(line.per) || 0;
+        const pcs = Number(line.received) || 0;
+        const n = per > 0 ? Math.floor(pcs / per) : 0;
+        line.koli = true;
+        line.cartons = Array.from({ length: n }, () => per);
+        line.codes = Array.from({ length: n }, () => '');
+        line.loose = pcs - n * per;
+        line.received = 0;
     },
 
     /** Ubah jumlah koli: koli lama tetap isinya, koli baru memakai isi per koli. */
@@ -2205,6 +2225,7 @@ Alpine.data('receiptApp', (config) => ({
     /** Mode scan QR koli: isi kode pada koli pertama yang belum berkode, atau tambah koli baru. */
     addCartonCode(code) {
         const line = this.lines[this.active];
+        if (!line.koli) this.toggleKoli(line);
         if (this.lines.some((l) => l.codes.includes(code))) {
             bridge.feedback('warn');
             return toast(`QR ${code} sudah discan.`, 'warn');
@@ -2231,7 +2252,7 @@ Alpine.data('receiptApp', (config) => ({
     },
 
     lineTotal(line) {
-        if (!this.cartons) return Number(line.received || 0);
+        if (!line.koli) return Number(line.received || 0);
         return line.cartons.reduce((s, q) => s + Number(q || 0), 0) + Number(line.loose || 0);
     },
 
@@ -2267,7 +2288,7 @@ Alpine.data('receiptApp', (config) => ({
             bridge.feedback('warn');
             return toast('Gudang ini mewajibkan rak: scan kode rak untuk tiap barang.', 'warn', 4000);
         }
-        if (this.cartons && this.missingCodes > 0) {
+        if (this.missingCodes > 0) {
             bridge.feedback('warn');
             return toast(`${this.missingCodes} koli belum discan QR-nya. Pilih barangnya lalu scan QR tiap koli.`, 'warn', 4500);
         }
@@ -2284,7 +2305,7 @@ Alpine.data('receiptApp', (config) => ({
             body.append(`items[${i}][qty_received]`, this.lineTotal(l));
             body.append(`items[${i}][qty_damaged]`, l.damaged || 0);
             body.append(`items[${i}][warehouse_location_id]`, l.location_id || '');
-            if (this.cartons) {
+            if (l.koli) {
                 // Rincian koli: server menghitung ulang total pcs dari isi tiap koli + pcs lepas.
                 l.cartons.forEach((q, j) => body.append(`items[${i}][carton_qtys][${j}]`, Number(q) || 0));
                 if (this.cartonLabel === 'scan') l.codes.forEach((c, j) => body.append(`items[${i}][carton_codes][${j}]`, c));

@@ -34,23 +34,23 @@ class GoodsReceiptRequest extends FormRequest
         return $this->targetWarehouse ??= Warehouse::withoutGlobalScope('warehouse_access')->find($this->integer('warehouse_id'));
     }
 
-    /** Gudang bermode koli: baris boleh membawa rincian isi tiap koli + pcs lepas. */
+    /** Ada baris yang diisi sebagai koli × isi (klien mengirim carton_qtys). Gudang mana pun boleh. */
     public function receivesCartons(): bool
     {
-        return (bool) $this->targetWarehouse()?->receivesCartons();
+        return collect($this->input('items', []))->contains(fn ($row) => is_array($row) && is_array($row['carton_qtys'] ?? null));
     }
 
-    /** Gudang scan QR koli yang sudah ada: tiap koli wajib membawa kodenya. */
+    /** Gudang scan QR koli yang sudah ada: tiap koli pada baris koli wajib membawa kodenya. */
     public function scansCartons(): bool
     {
-        return $this->receivesCartons() && $this->targetWarehouse()?->carton_label === 'scan';
+        return $this->targetWarehouse()?->carton_label === 'scan';
     }
 
     protected function prepareForValidation(): void
     {
         // Baris koli: jumlah diterima = isi semua koli + pcs lepas, dihitung di server
         // supaya klien tidak bisa mengirim total yang tidak cocok dengan rinciannya.
-        if (! $this->receivesCartons() || ! is_array($this->input('items'))) {
+        if (! is_array($this->input('items'))) {
             return;
         }
 
@@ -209,7 +209,7 @@ class GoodsReceiptRequest extends FormRequest
                 'warehouse_id' => (int) $data['warehouse_id'],
                 // Salinan setelan gudang saat dokumen dibuat: dokumen lama tetap terbaca benar bila setelan diubah.
                 'receiving_unit' => $this->receivesCartons() ? 'carton' : 'pcs',
-                'carton_label' => $this->receivesCartons() ? ($this->targetWarehouse()?->carton_label ?? 'none') : 'none',
+                'carton_label' => $this->targetWarehouse()?->carton_label ?? 'none',
                 'carton_storage' => $this->targetWarehouse()?->storesWholeCartons() ? 'whole' : 'pcs',
                 'receiving_putaway' => $this->targetWarehouse()?->stagesPutaway() ? 'staged' : 'direct',
                 'receiving_approval' => (bool) $this->targetWarehouse()?->requiresApproval(),
@@ -225,12 +225,9 @@ class GoodsReceiptRequest extends FormRequest
     /** @return list<array<string, mixed>> */
     protected function items(): array
     {
-        $cartons = $this->receivesCartons();
-
-        return collect($this->input('items', []))->map(function ($row) use ($cartons) {
-            // Baris koli hanya bila gudang bermode koli DAN klien mengirim rinciannya;
-            // klien lama (form Blade) tetap bisa mengirim jumlah pcs seperti biasa.
-            $isCarton = $cartons && is_array($row['carton_qtys'] ?? null);
+        return collect($this->input('items', []))->map(function ($row) {
+            // Baris koli bila klien mengirim rinciannya (koli × isi + pcs lepas); baris lain tetap jumlah pcs biasa.
+            $isCarton = is_array($row['carton_qtys'] ?? null);
 
             return [
                 'product_variant_id' => (int) ($row['product_variant_id'] ?? 0),

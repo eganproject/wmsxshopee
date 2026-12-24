@@ -283,9 +283,9 @@ class MobileAppTest extends TestCase
     public function test_carton_warehouse_receipt_from_android_sums_cartons_and_loose_pcs(): void
     {
         $supplier = Supplier::create(['code' => 'SUP2', 'name' => 'PT Koli', 'is_active' => true]);
-        $this->warehouse->update(['receiving_unit' => 'carton', 'receiving_bin_required' => true]);
+        $this->warehouse->update(['receiving_bin_required' => true]);
 
-        // Form HP tahu mode gudang (jumlah koli + isi per koli + pcs lepas, rak wajib).
+        // Form HP: tiap baris bisa diubah jadi koli (jumlah koli + isi per koli + pcs lepas); rak wajib.
         $this->get('/m/receipts/create')->assertOk()->assertSee('Isi tiap koli')->assertSee('Rak (wajib)');
 
         $payload = [
@@ -314,7 +314,7 @@ class MobileAppTest extends TestCase
     public function test_labelled_cartons_from_android_can_be_scanned_taken_and_moved(): void
     {
         $supplier = Supplier::create(['code' => 'SUP2', 'name' => 'PT Koli', 'is_active' => true]);
-        $this->warehouse->update(['receiving_unit' => 'carton', 'carton_label' => 'scan', 'carton_storage' => 'whole']);
+        $this->warehouse->update(['carton_label' => 'scan', 'carton_storage' => 'whole']);
         $rack = $this->warehouse->zones()->first()->racks()->first();
         $binB = $rack->locations()->create(['warehouse_id' => $this->warehouse->id, 'code' => 'A01-01-02', 'type' => 'bin', 'is_active' => true]);
 
