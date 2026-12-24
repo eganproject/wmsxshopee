@@ -1,5 +1,5 @@
 <x-layouts.mobile title="Terima Barang" :sub="$warehouse?->name" :back="route('mobile.receipts')" :nav="false" with-bar>
-    <div x-data="receiptApp(@js(['indexUrl' => route('mobile.receipts'), 'cartons' => (bool) $warehouse?->receivesCartons(), 'binRequired' => (bool) $warehouse?->receiving_bin_required]))" class="content stack">
+    <div x-data="receiptApp(@js(['indexUrl' => route('mobile.receipts'), 'cartons' => (bool) $warehouse?->receivesCartons(), 'cartonLabel' => $warehouse?->carton_label ?? 'none', 'binRequired' => (bool) $warehouse?->receiving_bin_required]))" class="content stack">
         <template x-if="!result">
             <div class="stack">
                 <label class="field-label" style="margin-top:0" for="supplier">Supplier</label>
@@ -19,7 +19,7 @@
 
                 <div class="h2"><span>Barang diterima <span class="muted" x-text="cartons ? `(${totalCartons} koli · ${totalReceived} pcs)` : `(${totalReceived} pcs)`"></span></span></div>
                 <template x-if="cartons">
-                    <p class="muted" style="font-size:12px;margin:-6px 2px 0">Gudang ini menerima per koli: tiap scan menambah 1 koli. Isi koli boleh berbeda-beda, ketuk <b>Isi tiap koli</b> untuk mengubahnya.</p>
+                    <p class="muted" style="font-size:12px;margin:-6px 2px 0" x-text="cartonLabel === 'scan' ? 'Gudang ini menerima per koli berlabel: scan barcode barang, lalu scan QR tiap kolinya. Isi koli boleh berbeda-beda, ketuk Isi tiap koli untuk mengubahnya.' : 'Gudang ini menerima per koli: tiap scan menambah 1 koli. Isi koli boleh berbeda-beda, ketuk Isi tiap koli untuk mengubahnya.'"></p>
                 </template>
                 <form class="scanfield" @submit.prevent="scan()">
                     <input x-model="code" class="input" placeholder="Scan / ketik SKU, lalu kode rak" autocomplete="off" autocapitalize="off" enterkeyhint="go">
@@ -76,11 +76,19 @@
                             <div style="margin-top:10px">
                                 <div class="row" style="justify-content:space-between;align-items:center">
                                     <span class="muted" style="font-size:12.5px">Total <b x-text="lineTotal(line)"></b> pcs</span>
-                                    <button type="button" class="muted" style="font-size:12.5px;text-decoration:underline" x-show="line.cartons.length" @click.stop="line.open = !line.open" x-text="line.open ? 'Tutup isi tiap koli' : 'Isi tiap koli'"></button>
+                                    <button type="button" class="muted" style="font-size:12.5px;text-decoration:underline" x-show="line.cartons.length" @click.stop="line.open = !line.open" x-text="line.open ? 'Tutup isi tiap koli' : (cartonLabel === 'scan' && line.codes.some((c) => !c) ? `Isi tiap koli (${line.codes.filter((c) => !c).length} belum discan)` : 'Isi tiap koli')"></button>
                                 </div>
-                                <div x-show="line.open" class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
+                                <div x-show="line.open || (cartonLabel === 'scan' && line.codes.some((c) => !c))" class="stack" style="margin-top:8px;gap:6px">
                                     <template x-for="(q, j) in line.cartons" :key="j">
-                                        <label class="row" style="gap:4px;font-size:12px"><span class="muted" x-text="`K${j + 1}`"></span><input type="number" inputmode="numeric" class="input" style="width:64px;height:36px;border-radius:10px;padding:0 8px" :value="q" @change.stop="line.cartons[j] = Math.max(0, parseInt($event.target.value) || 0)" @click.stop :aria-label="`Isi koli ${j + 1}`"></label>
+                                        <div class="row" style="gap:6px;font-size:12px">
+                                            <span class="muted" style="width:28px" x-text="`K${j + 1}`"></span>
+                                            <template x-if="cartonLabel === 'scan'">
+                                                <input type="text" class="input mono grow" style="height:36px;border-radius:10px;padding:0 8px;font-size:12px" :value="line.codes[j]" :placeholder="j === 0 ? 'scan QR koli' : 'QR koli'" @change.stop="line.codes[j] = $event.target.value.trim()" @click.stop autocapitalize="off" autocomplete="off" :aria-label="`Kode koli ${j + 1}`">
+                                            </template>
+                                            <template x-if="cartonLabel !== 'scan'"><span class="grow"></span></template>
+                                            <input type="number" inputmode="numeric" class="input" style="width:72px;height:36px;border-radius:10px;padding:0 8px" :value="q" @change.stop="line.cartons[j] = Math.max(0, parseInt($event.target.value) || 0)" @click.stop :aria-label="`Isi koli ${j + 1}`">
+                                            <span class="muted">pcs</span>
+                                        </div>
                                     </template>
                                 </div>
                             </div>
@@ -115,6 +123,26 @@
                                 </div>
                             </template>
                         </div>
+                    </div>
+                </template>
+                <template x-if="result.cartons?.length">
+                    <div>
+                        <div class="h2">Koli tercatat <span class="muted" style="font-size:12px" x-text="`${result.cartons.length} koli`"></span></div>
+                        <div class="card list">
+                            <template x-for="c in result.cartons" :key="c.id">
+                                <div class="it">
+                                    <span class="thumb tone-info"><x-m-icon name="package" size="s" /></span>
+                                    <div class="grow" style="min-width:0"><div class="t mono" style="font-size:13px" x-text="c.code"></div><div class="m truncate" x-text="`${c.sku} · ${c.qty} pcs`"></div></div>
+                                    <span class="chip" x-text="c.location || 'Tanpa bin'"></span>
+                                </div>
+                            </template>
+                        </div>
+                        <template x-if="result.labels_url">
+                            <div class="row" style="gap:8px;margin-top:8px">
+                                <button type="button" class="btn s grow" :class="busy && 'is-busy'" @click="printCartons()"><x-m-icon name="printer" />Cetak via Bluetooth</button>
+                                <a :href="result.labels_url" target="_blank" class="btn s grow"><x-m-icon name="printer" />Cetak lembar label</a>
+                            </div>
+                        </template>
                     </div>
                 </template>
                 <div class="bar">

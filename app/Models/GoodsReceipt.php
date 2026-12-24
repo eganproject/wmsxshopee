@@ -28,6 +28,8 @@ class GoodsReceipt extends Model
         'supplier_id',
         'warehouse_id',
         'receiving_unit',
+        'carton_label',
+        'carton_storage',
         'receipt_date',
         'supplier_reference',
         'attachment_path',
@@ -74,6 +76,28 @@ class GoodsReceipt extends Model
     public function items(): HasMany
     {
         return $this->hasMany(GoodsReceiptItem::class)->orderBy('id');
+    }
+
+    public function cartons(): HasMany
+    {
+        return $this->hasMany(Carton::class)->orderBy('id');
+    }
+
+    /** Koli dokumen ini diberi kode dan tercatat di tabel koli (salinan setelan gudang). */
+    public function labelsCartons(): bool
+    {
+        return $this->receivesCartons() && in_array($this->carton_label, ['print', 'scan'], true);
+    }
+
+    /** Petugas harus scan QR koli yang sudah ada untuk tiap koli. */
+    public function scansCartons(): bool
+    {
+        return $this->receivesCartons() && $this->carton_label === 'scan';
+    }
+
+    public function storesWholeCartons(): bool
+    {
+        return $this->labelsCartons() && $this->carton_storage === 'whole';
     }
 
     public function isDraft(): bool

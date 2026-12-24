@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Mobile;
 
 use App\Http\Controllers\Controller;
 use App\Models\Bundle;
+use App\Models\Carton;
 use App\Models\ProductVariant;
 use App\Models\SalesOrder;
 use App\Models\Stock;
 use App\Models\WarehouseLocation;
 use App\Support\Barcodes;
+use App\Support\Inventory\Cartons;
 use App\Support\ScanCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,6 +37,11 @@ class ScanController extends Controller
 
         if ($user->canAny(['sales.view', 'sales.fulfill', 'returns.create']) && ($order = SalesOrder::findByScan($code))) {
             return view('mobile.scan-order', ['order' => $order->load(['courier', 'warehouse', 'items.variant.product'])]);
+        }
+
+        // QR label koli (atau kode koli lama yang diimpor) → halaman koli di aplikasi.
+        if ($user->can('cartons.view') && ($carton = Carton::findByCode($code)) && Carton::whereKey($carton->id)->exists()) {
+            return redirect()->route('mobile.cartons', ['code' => $carton->code]);
         }
 
         $location = WarehouseLocation::query()->where('warehouse_id', $warehouseId)->where('code', $code)->first();

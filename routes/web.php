@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Inventory\AreaController;
+use App\Http\Controllers\Inventory\CartonController;
 use App\Http\Controllers\Inventory\DamagedDocumentController;
 use App\Http\Controllers\Inventory\DamagedStockController;
 use App\Http\Controllers\Inventory\GoodsReceiptController;
@@ -42,6 +43,7 @@ use App\Http\Controllers\Master\UnitController;
 use App\Http\Controllers\Master\WarehouseController;
 use App\Http\Controllers\Master\ZoneController;
 use App\Http\Controllers\Mobile\AppController as MobileAppController;
+use App\Http\Controllers\Mobile\CartonController as MobileCartonController;
 use App\Http\Controllers\Mobile\CatalogController as MobileCatalogController;
 use App\Http\Controllers\Mobile\HandoverController as MobileHandoverController;
 use App\Http\Controllers\Mobile\HomeController as MobileHomeController;
@@ -248,6 +250,17 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::post('receipts/{receipt}/receive', [GoodsReceiptController::class, 'receive'])->middleware('can:receipts.receive')->name('receipts.receive');
         Route::delete('receipts/{receipt}', [GoodsReceiptController::class, 'destroy'])->middleware('can:receipts.delete')->name('receipts.destroy');
 
+        // Koli berlabel: daftar, detail (ambil sebagian / pindah rak), impor koli dari sistem lama.
+        Route::get('cartons', [CartonController::class, 'index'])->middleware('can:cartons.view')->name('cartons.index');
+        Route::middleware('can:cartons.manage')->group(function () {
+            Route::get('cartons/import', [CartonController::class, 'import'])->name('cartons.import');
+            Route::post('cartons/import', [CartonController::class, 'storeImport'])->name('cartons.import.store');
+            Route::get('cartons/import/template.{format}', [CartonController::class, 'template'])->name('cartons.import.template');
+            Route::post('cartons/{carton}/take', [CartonController::class, 'take'])->name('cartons.take');
+            Route::post('cartons/{carton}/move', [CartonController::class, 'move'])->name('cartons.move');
+        });
+        Route::get('cartons/{carton}', [CartonController::class, 'show'])->middleware('can:cartons.view')->name('cartons.show');
+
         // Stok rusak per gudang, terpisah dari stok jual. Masuk dari penerimaan, retur
         // penjualan atau Pindah ke Rusak; keluar lewat retur ke supplier, pemusnahan,
         // perbaikan (kembali ke stok baik) atau rakit / campur. Hak buat dicek per jenis
@@ -294,6 +307,8 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
             Route::get('areas/lookup', [LabelController::class, 'areaLookup'])->name('areas.lookup');
             Route::match(['get', 'post'], 'areas/print', [LabelController::class, 'printAreas'])->name('areas.print');
         });
+        // Label koli (QR menuju halaman koli): per penerimaan atau koli pilihan.
+        Route::match(['get', 'post'], 'cartons', [LabelController::class, 'printCartons'])->middleware('can:cartons.manage')->name('cartons');
     });
 
     // Isi zona & rak (tujuan QR label A6): barang, SKU, stok per bin, dan
@@ -306,6 +321,8 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
     // kode (bukan id) dan path pendek supaya QR renggang dan scanner bisa mengembalikan
     // tautan jadi kode bin (App\Support\ScanCode).
     Route::get('b/{code}', [AreaController::class, 'bin'])->middleware('can:areas.view')->where('code', '[^/]+')->name('areas.bin');
+    // Halaman koli (tujuan QR label koli): isi, rak, dan riwayat koli itu.
+    Route::get('k/{code}', [CartonController::class, 'qr'])->middleware('can:cartons.view')->where('code', '.+')->name('cartons.qr');
 
     // Laporan stok; tiap laporan bisa diekspor ke Excel lewat ?export=xlsx.
     Route::prefix('reports')->name('reports.')->middleware('can:reports.view')->group(function () {
@@ -522,6 +539,12 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::post('receipts', [MobileReceiptController::class, 'mobileStore'])->middleware('can:receipts.create')->name('receipts.store');
         Route::get('receipts/{receipt}', [MobileReceiptController::class, 'mobileShow'])->middleware('can:receipts.view')->name('receipts.show');
         Route::post('receipts/{receipt}/receive', [MobileReceiptController::class, 'mobileReceive'])->middleware('can:receipts.receive')->name('receipts.receive');
+
+        // Koli: scan QR koli → isi & rak, ambil sebagian, pindah rak dengan scan label rak.
+        Route::get('cartons', [MobileCartonController::class, 'index'])->middleware('can:cartons.view')->name('cartons');
+        Route::get('cartons/find', [MobileCartonController::class, 'find'])->middleware('can:cartons.view')->name('cartons.find');
+        Route::post('cartons/{carton}/take', [MobileCartonController::class, 'take'])->middleware('can:cartons.manage')->name('cartons.take');
+        Route::post('cartons/{carton}/move', [MobileCartonController::class, 'move'])->middleware('can:cartons.manage')->name('cartons.move');
 
         Route::get('opname', [MobileOpnameController::class, 'index'])->middleware('can:opname.create')->name('opname');
         Route::get('opname/{count}', [MobileOpnameController::class, 'show'])->middleware('can:opname.create')->name('opname.show');

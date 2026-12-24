@@ -782,10 +782,19 @@ export type WarehouseForm = {
     supply_stock_percent: number;
     receiving_unit: "pcs" | "carton";
     receiving_bin_required: boolean;
+    /** Label koli (hanya gudang koli): none = koli alat hitung, print = Optima cetak QR, scan = scan QR yang sudah ada. */
+    carton_label: CartonLabelMode;
+    /** Simpan sebagai: pcs (koli dibuka saat diterima) atau whole (koli utuh di rak). */
+    carton_storage: "pcs" | "whole";
     notes: string | null;
     is_active: boolean;
   };
-  options: { supply: WarehouseOption[]; receiving_units: { value: "pcs" | "carton"; label: string; hint: string }[] };
+  options: {
+    supply: WarehouseOption[];
+    receiving_units: { value: "pcs" | "carton"; label: string; hint: string }[];
+    carton_labels: { value: CartonLabelMode; label: string; hint: string }[];
+    carton_storages: { value: "pcs" | "whole"; label: string; hint: string }[];
+  };
   urls: { back: string };
 };
 
@@ -1019,6 +1028,8 @@ export type ReceiptItemInput = {
   unit?: "pcs" | "carton";
   carton_qtys?: string[];
   loose_qty?: string;
+  /** Kode QR tiap koli (gudang bermode scan QR koli), sejajar dengan carton_qtys. */
+  carton_codes?: string[] | null;
 };
 export type ReceiptForm = {
   locked: boolean;
@@ -1038,7 +1049,7 @@ export type ReceiptForm = {
   };
   options: {
     suppliers: { id: number; label: string }[];
-    warehouses: { id: number; label: string; receiving_unit: "pcs" | "carton"; bin_required: boolean }[];
+    warehouses: { id: number; label: string; receiving_unit: "pcs" | "carton"; carton_label: CartonLabelMode; bin_required: boolean }[];
     locations: LocationOption[];
     variants: VariantOption[];
     defaults: [number, number, [number, number | null][]][];
@@ -1069,6 +1080,7 @@ export type ReceiptDetail = {
     has_ordered: boolean;
     has_cartons: boolean;
     cartons_total: number;
+    carton_label: CartonLabelMode;
   };
   items: {
     no: number;
@@ -1080,13 +1092,68 @@ export type ReceiptDetail = {
     qty_received: number;
     qty_damaged: number;
     cartons: string | null;
+    carton_codes: string[] | null;
     variance: number | null;
     location: string | null;
     notes: string | null;
   }[];
+  /** Koli berlabel yang tercatat saat diterima (kosong bila gudang tidak melabeli koli). */
+  cartons: CartonRow[];
   can: { edit: boolean; delete: boolean; receive: boolean };
-  urls: { list: string; edit: string };
+  urls: { list: string; edit: string; labels: string | null; cartons: string | null };
   history: ActivityHistoryData;
+};
+
+/* ---------- Koli berlabel ---------- */
+export type CartonLabelMode = "none" | "print" | "scan";
+export type CartonStatus = { key: "stored" | "opened" | "empty" | "broken_down" | "shipped"; label: string; color: string; hint: string };
+export type CartonRow = {
+  id: number;
+  code: string;
+  sku: string;
+  name: string;
+  variant_id: number;
+  warehouse: { id: number; code: string; name: string };
+  location: { id: number; code: string } | null;
+  qty_initial: number;
+  qty_current: number;
+  status: CartonStatus;
+  source: string;
+  reference: string | null;
+  receipt: { id: number; number: string; url: string | null } | null;
+  received_at: string | null;
+  is_active: boolean;
+  url: string;
+  qr_url: string;
+};
+export type CartonEventRow = {
+  id: number;
+  at: string | null;
+  type: { key: string; label: string; color: string };
+  qty_delta: number;
+  qty_after: number;
+  from: string | null;
+  to: string | null;
+  reference: string | null;
+  notes: string | null;
+  user: string | null;
+};
+export type CartonDetail = {
+  carton: CartonRow & { notes: string | null; creator: string | null; created_at: string | null };
+  events: CartonEventRow[];
+  locations: { id: number; code: string }[];
+  can: { take: boolean; move: boolean; print: boolean };
+  urls: { list: string; labels: string | null; stock_card: string | null; bin: string | null };
+};
+export type CartonList = {
+  query: Query;
+  filtered: boolean;
+  options: { warehouses: { id: number; code: string; name: string }[]; statuses: Option[] };
+  summary: { stored: number; opened: number; pcs: number; no_bin: number };
+  rows: CartonRow[];
+  pagination: Pagination;
+  urls: { import: string | null; labels: string | null; receipts: string | null };
+  can: { manage: boolean };
 };
 
 export type TransferSuggestionRow = {

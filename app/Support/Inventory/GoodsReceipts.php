@@ -231,6 +231,9 @@ class GoodsReceipts
                 'received_by' => $userId,
                 'received_at' => now(),
             ]);
+
+            // Gudang koli berlabel: satu baris koli per koli fisik (kode QR, isi, rak).
+            Cartons::createForReceipt($receipt, $userId);
         });
 
         $receipt->refresh()->load('movement');
@@ -240,9 +243,12 @@ class GoodsReceipts
     {
         $damaged = (int) $receipt->items()->sum('qty_damaged');
 
+        $cartons = $receipt->labelsCartons() ? $receipt->cartons()->count() : 0;
+
         return "Penerimaan {$receipt->number} diterima."
             .($receipt->movement ? " Stok masuk lewat {$receipt->movement->number}." : '')
-            .($damaged ? " {$damaged} barang rusak masuk Stok Rusak." : '');
+            .($damaged ? " {$damaged} barang rusak masuk Stok Rusak." : '')
+            .($cartons ? " {$cartons} koli tercatat".($receipt->carton_label === 'print' ? ', label siap dicetak.' : '.') : '');
     }
 
     protected static function storeAttachment(Request $request, GoodsReceipt $receipt): void

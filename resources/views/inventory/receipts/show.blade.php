@@ -177,6 +177,41 @@
         </div>
     </div>
 
+    @if ($receipt->labelsCartons() && ! $receipt->isDraft())
+        @php($cartons = $receipt->cartons()->with(['variant', 'location'])->get())
+        <div class="card mt-6">
+            <div class="flex flex-col gap-2 border-b border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <h2 class="text-base font-semibold text-slate-900">Koli berlabel <span class="text-sm font-normal text-slate-500">· {{ $cartons->count() }} koli</span></h2>
+                <div class="flex gap-2">
+                    @can('cartons.view')
+                        <a href="{{ \App\Support\Frontend::url('inventory.cartons.index', ['receipt' => $receipt->id]) }}" class="btn-secondary">Buka di halaman Koli</a>
+                    @endcan
+                    @can('cartons.manage')
+                        <a href="{{ route('labels.cartons', ['receipt' => $receipt->id]) }}" target="_blank" class="btn-primary"><x-heroicon-o-qr-code class="size-5" /> Cetak Label Koli</a>
+                    @endcan
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead class="bg-slate-50 text-left text-[13px] text-slate-500">
+                        <tr><th class="h-8 px-4 py-0 font-normal">Kode Koli</th><th class="h-8 px-4 py-0 font-normal">SKU</th><th class="h-8 px-4 py-0 text-right font-normal">Isi</th><th class="h-8 px-4 py-0 font-normal">Rak</th><th class="h-8 px-4 py-0 font-normal">Status</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach ($cartons as $carton)
+                            <tr>
+                                <td class="px-4 py-2 font-mono font-medium text-slate-900"><a href="{{ route('cartons.qr', ['code' => $carton->code]) }}" class="hover:text-brand-600">{{ $carton->code }}</a></td>
+                                <td class="px-4 py-2 font-mono text-slate-700">{{ $carton->variant->sku }}</td>
+                                <td class="px-4 py-2 text-right tabular-nums">{{ $carton->qty_current }} / {{ $carton->qty_initial }}</td>
+                                <td class="px-4 py-2 font-mono text-slate-600">{{ $carton->location?->code ?? 'Tanpa bin' }}</td>
+                                <td class="px-4 py-2"><span class="badge badge-{{ $carton->statusColor() }}">{{ $carton->statusLabel() }}</span></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
+
     <p class="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
         @if ($receipt->isDraft())
             <x-heroicon-o-information-circle class="size-4" /> Stok belum bertambah. Klik Terima setelah barang dicek dan ditaruh di lokasi bin.

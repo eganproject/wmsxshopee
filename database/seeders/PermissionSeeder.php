@@ -23,7 +23,7 @@ class PermissionSeeder extends Seeder
             'inventory.view', 'inventory.create',
             'adjustments.view', 'adjustments.create', 'adjustments.approve',
             'suppliers.view', 'suppliers.create', 'suppliers.edit', 'suppliers.delete',
-            'receipts.view', 'receipts.create', 'receipts.receive', 'receipts.delete',
+            'receipts.view', 'receipts.create', 'receipts.receive', 'receipts.delete', 'cartons.view', 'cartons.manage',
             'sales.view', 'sales.create', 'sales.confirm', 'sales.fulfill', 'sales.skip_scan', 'sales.qc_substitute', 'sales.qc_manual_count', 'sales.qc_settings', 'sales.cancel', 'sales.delete',
             'returns.view', 'returns.create', 'returns.receive', 'returns.delete',
             'damaged.view', 'damaged.move', 'damaged.return', 'damaged.dispose', 'damaged.repair', 'damaged.assemble', 'damaged.approve',
@@ -34,7 +34,7 @@ class PermissionSeeder extends Seeder
         'Staff Gudang' => [
             'dashboard.view', 'warehouses.view', 'products.view', 'couriers.view', 'inventory.view', 'inventory.create',
             'adjustments.view', 'adjustments.create',
-            'suppliers.view', 'receipts.view', 'receipts.create', 'receipts.receive',
+            'suppliers.view', 'receipts.view', 'receipts.create', 'receipts.receive', 'cartons.view', 'cartons.manage',
             'sales.view', 'sales.fulfill', 'returns.view', 'returns.create', 'returns.receive',
             'damaged.view', 'damaged.move', 'opname.view', 'opname.create', 'mobile.access',
         ],

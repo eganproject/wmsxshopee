@@ -14,9 +14,11 @@ import { findVariant, ItemsError, reportScanMiss, RowError, ScanBox } from "../d
 import { BulkModal, type BulkEntry } from "./receipt-bulk-modal";
 import { SelectInput } from "@/components/ui/select-input";
 
-type Row = ReceiptItemInput & { key: number; carton_qtys: string[]; loose_qty: string; per: string; open?: boolean };
+type Row = ReceiptItemInput & { key: number; carton_qtys: string[]; carton_codes: string[]; loose_qty: string; per: string; open?: boolean };
 
-const BLANK: Row = { key: 0, product_variant_id: "", warehouse_location_id: "", qty_ordered: "", qty_received: "", qty_damaged: "", notes: "", carton_qtys: [], loose_qty: "", per: "" };
+const BLANK: Row = { key: 0, product_variant_id: "", warehouse_location_id: "", qty_ordered: "", qty_received: "", qty_damaged: "", notes: "", carton_qtys: [], carton_codes: [], loose_qty: "", per: "" };
+/** Samakan panjang daftar kode QR koli dengan daftar isi koli. */
+const alignCodes = (codes: string[], count: number): string[] => (count <= codes.length ? codes.slice(0, count) : [...codes, ...Array.from({ length: count - codes.length }, () => "")]);
 const int = (v: string | number | undefined | null) => parseInt(String(v ?? "")) || 0;
 /** Total pcs baris koli: isi semua koli + pcs lepas. */
 const cartonTotal = (row: Pick<Row, "carton_qtys" | "loose_qty">) => row.carton_qtys.reduce((s, q) => s + int(q), 0) + int(row.loose_qty);
@@ -35,11 +37,13 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
   const warehouseOf = (id: string) => options.warehouses.find((w) => String(w.id) === id);
   /** Gudang bermode koli: baris diisi jumlah koli + isi tiap koli + pcs lepas (setelan Alur Penerimaan di form Gudang). */
   const cartonMode = warehouseOf(warehouse)?.receiving_unit === "carton";
+  /** Gudang bermode scan QR koli: tiap koli harus punya kode dari label yang sudah menempel (scan atau ketik). */
+  const scanCartons = cartonMode && warehouseOf(warehouse)?.carton_label === "scan";
   const binRequired = warehouseOf(warehouse)?.bin_required ?? false;
   const perOf = (variantId: string) => options.variants.find((v) => String(v.id) === variantId)?.per ?? null;
   const [items, setItems] = useState<Row[]>(() =>
     (r.items.length ? r.items : [BLANK]).map((it, i) => {
-      const row: Row = { ...BLANK, ...it, key: i, carton_qtys: it.carton_qtys ?? [], loose_qty: it.loose_qty ?? "" };
+      const row: Row = { ...BLANK, ...it, key: i, carton_qtys: it.carton_qtys ?? [], carton_codes: alignCodes(it.carton_codes ?? [], (it.carton_qtys ?? []).length), loose_qty: it.loose_qty ?? "" };
       row.per = row.carton_qtys[0] ?? (perOf(row.product_variant_id) ? String(perOf(row.product_variant_id)) : "");
       // Draft lama berbaris satuan di gudang yang kini bermode koli: jumlahnya jadi pcs lepas.
       if (warehouseOf(String(r.warehouse_id))?.receiving_unit === "carton" && it.unit !== "carton" && it.qty_received) row.loose_qty = it.qty_received;
@@ -120,6 +124,7 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
           const pcs = int(qty);
           const cartons = per > 0 ? Math.floor(pcs / per) : 0;
           row.carton_qtys = [...row.carton_qtys, ...Array.from({ length: cartons }, () => String(per))];
+          row.carton_codes = alignCodes(row.carton_codes, row.carton_qtys.length);
           row.loose_qty = String(int(row.loose_qty) + (per > 0 ? pcs % per : pcs));
           return;
         }
@@ -127,6 +132,7 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
       };
       const addCartons = (row: Row, count: number) => {
         row.carton_qtys = resizeCartons(row, row.carton_qtys.length + count);
+        row.carton_codes = alignCodes(row.carton_codes, row.carton_qtys.length);
       };
       for (const entry of entries) {
         const id = String(entry.id);
@@ -138,7 +144,7 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
             next.push(blank(takeKey(), next));
             index = next.length - 1;
           }
-          next[index] = { ...next[index], product_variant_id: id, qty_received: "", carton_qtys: [], loose_qty: "", per: perOf(id) ? String(perOf(id)) : "" };
+          next[index] = { ...next[index], product_variant_id: id, qty_received: "", carton_qtys: [], carton_codes: [], loose_qty: "", per: perOf(id) ? String(perOf(id)) : "" };
         }
         if (entry.cartons) addCartons(next[index], entry.cartons);
         add(next[index], "qty_received", entry.received);
@@ -153,11 +159,41 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
     if (entries.length > 1) toast.push("success", `${entries.length} barang ditambahkan ke daftar.`);
   };
 
+  /** Mode scan QR koli: kode yang bukan barang dianggap label koli untuk baris terakhir yang berisi barang. */
+  const addCartonCode = (code: string): boolean => {
+    const index = items.map((row) => row.product_variant_id).findLastIndex(Boolean);
+    if (index < 0) {
+      setScanError(`Kode ${code} bukan barang. Scan barangnya dulu, lalu QR tiap kolinya.`);
+      return false;
+    }
+    if (items.some((row) => row.carton_codes.includes(code))) {
+      setScanError(`QR koli ${code} sudah discan.`);
+      return false;
+    }
+    setItems((rows) =>
+      rows.map((row, i) => {
+        if (i !== index) return row;
+        let j = row.carton_codes.findIndex((c) => !c);
+        let qtys = row.carton_qtys;
+        if (j < 0) {
+          qtys = resizeCartons(row, row.carton_qtys.length + 1);
+          j = qtys.length - 1;
+        }
+        const codes = alignCodes(row.carton_codes, qtys.length);
+        codes[j] = code;
+        return { ...row, carton_qtys: qtys, carton_codes: codes, open: true };
+      }),
+    );
+    setScanError("");
+    return true;
+  };
+
   const onScan = (code: string) => {
     const variant = findVariant(options.variants, code);
     if (!variant) {
+      if (scanCartons && addCartonCode(code)) return;
       reportScanMiss(code, "receipt");
-      setScanError(`SKU / barcode ${code} tidak ditemukan.`);
+      if (!scanCartons) setScanError(`SKU / barcode ${code} tidak ditemukan.`);
       return;
     }
     setScanError("");
@@ -305,9 +341,11 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                       <CubeIcon className="size-5 text-slate-400" /> Barang Diterima
                     </h2>
                     <p className="mt-0.5 text-sm text-slate-500">
-                      {cartonMode
-                        ? "Gudang ini menerima per koli: tiap scan menambah 1 koli. Isi tiap koli boleh berbeda, klik Rinci untuk mengubahnya; sisa yang tidak genap satu koli diisi di Pcs lepas."
-                        : "Scan SKU / barcode: barang baru menambah baris, barang yang sama menambah jumlah diterima."}
+                      {scanCartons
+                        ? "Gudang ini menerima koli berlabel: scan barcode barang, lalu scan QR tiap kolinya (kode masuk ke baris barang terakhir). Isi tiap koli boleh berbeda; sisa yang tidak genap satu koli diisi di Pcs lepas."
+                        : cartonMode
+                          ? "Gudang ini menerima per koli: tiap scan menambah 1 koli. Isi tiap koli boleh berbeda, klik Rinci untuk mengubahnya; sisa yang tidak genap satu koli diisi di Pcs lepas."
+                          : "Scan SKU / barcode: barang baru menambah baris, barang yang sama menambah jumlah diterima."}
                     </p>
                   </div>
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -425,7 +463,15 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                     value={item.carton_qtys.length}
                                     aria-label="Jumlah koli"
                                     title="Jumlah koli"
-                                    onChange={(e) => update(item.key, {}, (rows, i) => rows.map((row, j) => (j === i ? { ...row, carton_qtys: resizeCartons(row, int(e.target.value)) } : row)))}
+                                    onChange={(e) =>
+                                      update(item.key, {}, (rows, i) =>
+                                        rows.map((row, j) => {
+                                          if (j !== i) return row;
+                                          const qtys = resizeCartons(row, int(e.target.value));
+                                          return { ...row, carton_qtys: qtys, carton_codes: alignCodes(row.carton_codes, qtys.length) };
+                                        }),
+                                      )
+                                    }
                                   />
                                   <span className="pt-1.5 text-slate-400">×</span>
                                   <input
@@ -465,16 +511,27 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                   <input key={j} type="hidden" name={`items[${index}][carton_qtys][${j}]`} value={q} />
                                 ))}
                                 {item.carton_qtys.length === 0 && <input type="hidden" name={`items[${index}][carton_qtys]`} value="" />}
+                                {scanCartons && item.carton_codes.map((c, j) => <input key={j} type="hidden" name={`items[${index}][carton_codes][${j}]`} value={c} />)}
                                 {item.carton_qtys.length > 0 && (
                                   <button type="button" className="mt-1 text-xs text-brand-600 hover:underline" onClick={() => update(item.key, { open: !item.open })}>
-                                    {item.open ? "Tutup rincian" : "Rinci isi tiap koli"}
+                                    {item.open ? "Tutup rincian" : scanCartons && item.carton_codes.some((c) => !c) ? `Rinci isi tiap koli (${item.carton_codes.filter((c) => !c).length} belum discan)` : "Rinci isi tiap koli"}
                                   </button>
                                 )}
                                 {item.open && (
-                                  <div className="mt-1 flex max-w-xs flex-wrap gap-1.5" data-testid="carton-detail">
+                                  <div className={clsx("mt-1 flex flex-wrap gap-1.5", scanCartons ? "max-w-md flex-col" : "max-w-xs")} data-testid="carton-detail">
                                     {item.carton_qtys.map((q, j) => (
-                                      <label key={j} className="flex items-center gap-1 text-xs text-slate-500">
-                                        K{j + 1}
+                                      <div key={j} className="flex items-center gap-1 text-xs text-slate-500">
+                                        <span className="w-6">K{j + 1}</span>
+                                        {scanCartons && (
+                                          <input
+                                            type="text"
+                                            className={clsx("form-input w-44 px-2 py-1 font-mono text-xs", err(`items.${index}.carton_codes.${j}`) && "form-input-error")}
+                                            value={item.carton_codes[j] ?? ""}
+                                            placeholder="scan / ketik QR koli"
+                                            aria-label={`Kode koli ${j + 1}`}
+                                            onChange={(e) => update(item.key, {}, (rows, i) => rows.map((row, k) => (k === i ? { ...row, carton_codes: alignCodes(row.carton_codes, row.carton_qtys.length).map((v, m) => (m === j ? e.target.value.trim() : v)) } : row)))}
+                                          />
+                                        )}
                                         <input
                                           type="number"
                                           min={0}
@@ -484,11 +541,12 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                           aria-label={`Isi koli ${j + 1}`}
                                           onChange={(e) => update(item.key, {}, (rows, i) => rows.map((row, k) => (k === i ? { ...row, carton_qtys: row.carton_qtys.map((v, m) => (m === j ? e.target.value : v)) } : row)))}
                                         />
-                                      </label>
+                                        {scanCartons && <span>pcs</span>}
+                                      </div>
                                     ))}
                                   </div>
                                 )}
-                                <RowError message={err(`items.${index}.carton_qtys`) ?? err(`items.${index}.loose_qty`)} />
+                                <RowError message={err(`items.${index}.carton_qtys`) ?? err(`items.${index}.loose_qty`) ?? err(`items.${index}.carton_codes`) ?? item.carton_codes.map((_, j) => err(`items.${index}.carton_codes.${j}`)).find(Boolean)} />
                               </td>
                             )}
                             <td className="px-2 py-1.5">

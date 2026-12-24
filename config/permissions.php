@@ -79,6 +79,15 @@ return [
             ],
         ],
 
+        'cartons' => [
+            'label' => 'Koli',
+            'icon' => 'heroicon-o-archive-box',
+            'actions' => [
+                'view' => 'Lihat daftar koli & halaman QR koli (isi, lokasi, riwayat)',
+                'manage' => 'Ambil sebagian isi koli, pindah rak, cetak ulang label & impor koli lama',
+            ],
+        ],
+
         'damaged' => [
             'label' => 'Stok Rusak',
             'icon' => 'heroicon-o-exclamation-triangle',

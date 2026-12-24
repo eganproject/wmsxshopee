@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { AppLink } from "@/components/ui/app-link";
 import { ArchiveBoxIcon, BuildingOffice2Icon, LinkIcon, PlusIcon, QrCodeIcon } from "@heroicons/react/24/outline";
 import type { WarehouseForm, WarehouseList } from "@/lib/types";
@@ -134,6 +135,9 @@ export function WarehouseButtons({ data }: { data: WarehouseList }) {
 export function WarehouseFormView({ data }: { data: WarehouseForm }) {
   const { record: w } = data;
   const edit = w.id !== null;
+  // Setelan koli hanya berlaku bila gudang menerima per koli; pilihan simpan hanya bila koli berlabel.
+  const [unit, setUnit] = useState(w.receiving_unit);
+  const [label, setLabel] = useState(w.carton_label);
 
   return (
     <ResourceForm
@@ -207,8 +211,8 @@ export function WarehouseFormView({ data }: { data: WarehouseForm }) {
             name="receiving_unit"
             label="Satuan Penerimaan"
             tip="Koli: tiap baris penerimaan diisi jumlah koli dan isi tiap koli (boleh berbeda-beda) ditambah pcs lepas; total pcs dihitung otomatis. Satuan: form penerimaan seperti biasa. Berlaku di web dan aplikasi Android."
-            defaultValue={w.receiving_unit}
             hint={data.options.receiving_units.map((u) => `${u.label}: ${u.hint}`).join(" ")}
+            selectProps={{ value: unit, onChange: (e) => setUnit(e.target.value as "pcs" | "carton") }}
           >
             {data.options.receiving_units.map((u) => (
               <option key={u.value} value={u.value}>
@@ -225,6 +229,36 @@ export function WarehouseFormView({ data }: { data: WarehouseForm }) {
             <option value="0">Boleh kosong (Tanpa bin)</option>
             <option value="1">Wajib diisi</option>
           </Select>
+          {unit === "carton" && (
+            <Select
+              name="carton_label"
+              label="Label Koli"
+              tip="Tanpa label: koli hanya alat hitung. Cetak QR Optima: tiap koli diberi kode (GRyymm-nnn-Kxx) dan label QR yang membuka halaman isi koli. Scan QR yang ada: petugas scan QR koli dari supplier/sistem lama di tiap koli."
+              hint={data.options.carton_labels.map((u) => `${u.label}: ${u.hint}`).join(" ")}
+              selectProps={{ value: label, onChange: (e) => setLabel(e.target.value as WarehouseForm["record"]["carton_label"]) }}
+            >
+              {data.options.carton_labels.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </Select>
+          )}
+          {unit === "carton" && label !== "none" && (
+            <Select
+              name="carton_storage"
+              label="Simpan Sebagai"
+              tip="Koli utuh di rak: koli tetap tercatat berisi (bisa diambil sebagian / dipindah rak lewat scan). Pcs di bin: koli dibuka saat diterima, isinya langsung jadi pcs di bin."
+              defaultValue={w.carton_storage}
+              hint={data.options.carton_storages.map((u) => `${u.label}: ${u.hint}`).join(" ")}
+            >
+              {data.options.carton_storages.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </Select>
+          )}
         </FormSection>
         <ActiveToggle checked={w.is_active} title="Status Gudang" description="Gudang nonaktif tidak bisa dipakai untuk transaksi baru." />
         <div className="card p-5">

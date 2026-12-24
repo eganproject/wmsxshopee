@@ -29,6 +29,22 @@
             @endforeach
         </div>
 
+        @if (count($cartons))
+            <div class="h2"><span>Koli berlabel</span><span class="chip">{{ count($cartons) }} koli</span></div>
+            <div class="card list">
+                @foreach ($cartons as $c)
+                    <a href="{{ route('mobile.cartons', ['code' => $c['code']]) }}" class="it">
+                        <span class="thumb tone-info"><x-m-icon name="package" size="s" /></span>
+                        <div class="grow" style="min-width:0"><div class="t mono" style="font-size:13px">{{ $c['code'] }}</div><div class="m truncate">{{ $c['sku'] }} · {{ $c['qty'] }} pcs · {{ $c['status'] }}</div></div>
+                        <span class="chip">{{ $c['location'] ?? 'Tanpa bin' }}</span>
+                    </a>
+                @endforeach
+            </div>
+            @if ($receipt->carton_label === 'print' && auth()->user()->can('cartons.manage'))
+                <a href="{{ route('labels.cartons', ['receipt' => $receipt->id]) }}" target="_blank" class="btn s"><x-m-icon name="printer" />Cetak lembar label koli</a>
+            @endif
+        @endif
+
         @if (! $receipt->isDraft() && count($putaway))
             <div class="h2"><span>Simpan ke rak</span><span class="chip" x-text="remaining ? `${remaining} lagi` : 'Selesai'"></span></div>
             <div class="card list">

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class GoodsReceiptItem extends Model
 {
@@ -13,6 +14,7 @@ class GoodsReceiptItem extends Model
         'warehouse_location_id',
         'unit',
         'carton_qtys',
+        'carton_codes',
         'loose_qty',
         'qty_ordered',
         'qty_received',
@@ -27,6 +29,7 @@ class GoodsReceiptItem extends Model
             'qty_received' => 'integer',
             'qty_damaged' => 'integer',
             'carton_qtys' => 'array',
+            'carton_codes' => 'array',
             'loose_qty' => 'integer',
         ];
     }
@@ -44,6 +47,11 @@ class GoodsReceiptItem extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(WarehouseLocation::class, 'warehouse_location_id');
+    }
+
+    public function cartons(): HasMany
+    {
+        return $this->hasMany(Carton::class)->orderBy('id');
     }
 
     public function isCarton(): bool

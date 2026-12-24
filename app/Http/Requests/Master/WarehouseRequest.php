@@ -43,6 +43,8 @@ class WarehouseRequest extends FormRequest
             'supply_warehouse_id' => ['nullable', 'integer', Rule::exists('warehouses', 'id'), Rule::notIn(array_filter([$warehouse?->id]))],
             'supply_stock_percent' => ['nullable', 'integer', 'between:0,100'],
             'receiving_unit' => ['nullable', Rule::in(array_keys(Warehouse::RECEIVING_UNITS))],
+            'carton_label' => ['nullable', Rule::in(array_keys(Warehouse::CARTON_LABELS))],
+            'carton_storage' => ['nullable', Rule::in(array_keys(Warehouse::CARTON_STORAGES))],
             'receiving_bin_required' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:1000'],
@@ -64,6 +66,8 @@ class WarehouseRequest extends FormRequest
             'supply_warehouse_id' => 'gudang cadangan',
             'supply_stock_percent' => 'persentase stok cadangan',
             'receiving_unit' => 'satuan penerimaan',
+            'carton_label' => 'label koli',
+            'carton_storage' => 'cara simpan koli',
             'receiving_bin_required' => 'lokasi bin wajib',
         ];
     }
@@ -93,7 +97,10 @@ class WarehouseRequest extends FormRequest
             ...$data,
             'supply_warehouse_id' => $data['supply_warehouse_id'] ?? null,
             'supply_stock_percent' => $data['supply_stock_percent'] ?? 100,
-            'receiving_unit' => $data['receiving_unit'] ?? 'pcs',
+            'receiving_unit' => $unit = $data['receiving_unit'] ?? 'pcs',
+            // Label & cara simpan koli hanya berarti di gudang koli; koli utuh perlu label.
+            'carton_label' => $label = $unit === 'carton' ? ($data['carton_label'] ?? 'none') : 'none',
+            'carton_storage' => $label !== 'none' && ($data['carton_storage'] ?? 'pcs') === 'whole' ? 'whole' : 'pcs',
             'receiving_bin_required' => (bool) ($data['receiving_bin_required'] ?? false),
             'is_active' => $data['is_active'] ?? false,
         ];

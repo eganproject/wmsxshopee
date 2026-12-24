@@ -1,18 +1,19 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowLeftIcon, CheckIcon, InformationCircleIcon, LockClosedIcon, PaperClipIcon, PencilSquareIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { ArrowLeftIcon, CheckIcon, InformationCircleIcon, LockClosedIcon, PaperClipIcon, PencilSquareIcon, QrCodeIcon, TrashIcon } from "@heroicons/react/24/outline";
 import type { ReceiptDetail } from "@/lib/types";
 import { num } from "@/lib/format";
 import { Hint } from "@/components/ui/hint";
 import { AppLink } from "@/components/ui/app-link";
 import { ActivityHistory } from "@/components/order-detail/activity-history";
 import { DocAction, DocStatusBadge, InfoCell } from "../doc-shared";
+import { CartonBadge } from "../cartons/carton-badge";
 
 const th = "h-8 px-4 py-0 font-normal";
 
 export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
-  const { receipt: r, items, can } = data;
+  const { receipt: r, items, can, cartons } = data;
 
   return (
     <>
@@ -27,6 +28,11 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
           <AppLink href={data.urls.list} className="btn-secondary">
             <ArrowLeftIcon className="size-5" /> Kembali
           </AppLink>
+          {data.urls.labels && (
+            <a href={data.urls.labels} target="_blank" rel="noreferrer" className="btn-secondary" title="Cetak label QR semua koli penerimaan ini">
+              <QrCodeIcon className="size-5" /> Cetak Label Koli
+            </a>
+          )}
           {can.delete && (
             <DocAction
               url={`/api/inventory/receipts/${r.id}`}
@@ -216,6 +222,7 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
                   {r.has_cartons && (
                     <td className="cell-wrap px-4 py-2.5 text-slate-600" data-testid="cartons">
                       {item.cartons ?? "—"}
+                      {item.carton_codes && item.carton_codes.length > 0 && <p className="mt-0.5 font-mono text-xs text-slate-400">{item.carton_codes.join(", ")}</p>}
                     </td>
                   )}
                   <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-slate-900">
@@ -252,6 +259,58 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
           </table>
         </div>
       </div>
+
+      {cartons.length > 0 && (
+        <div className="card mt-6" data-testid="receipt-cartons">
+          <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                <QrCodeIcon className="size-5 text-slate-400" /> Koli berlabel
+              </h2>
+              <p className="mt-0.5 text-sm text-slate-500">
+                {r.carton_label === "scan" ? "Kode QR koli yang discan saat diterima." : "Kode koli diberi Optima saat diterima; tempel label QR ke tiap koli."} Scan QR membuka halaman isi &amp; riwayat koli.
+              </p>
+            </div>
+            {data.urls.cartons && (
+              <AppLink href={data.urls.cartons} className="btn-secondary">
+                Buka di halaman Koli
+              </AppLink>
+            )}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-50 text-left text-[13px] text-slate-500">
+                <tr>
+                  <th className={th}>Kode Koli</th>
+                  <th className={th}>SKU</th>
+                  <th className={`${th} text-right`}>Isi</th>
+                  <th className={th}>Rak</th>
+                  <th className={th}>Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {cartons.map((c) => (
+                  <tr key={c.id}>
+                    <td className="px-4 py-2 font-mono font-medium text-slate-900">
+                      <AppLink href={c.url} className="hover:text-brand-600">
+                        {c.code}
+                      </AppLink>
+                    </td>
+                    <td className="px-4 py-2 font-mono text-slate-700">{c.sku}</td>
+                    <td className="px-4 py-2 text-right tabular-nums text-slate-700">
+                      {num(c.qty_current)} <span className="text-xs text-slate-400">/ {num(c.qty_initial)}</span>
+                    </td>
+                    <td className={clsx("px-4 py-2", c.location ? "font-mono text-slate-700" : "text-slate-400")}>{c.location?.code ?? "Tanpa bin"}</td>
+                    <td className="px-4 py-2">
+                      <CartonBadge {...c.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
         {r.is_draft ? (

@@ -24,9 +24,7 @@ class WarehouseController extends MasterController
                 'code' => $w->code,
                 'name' => $w->name,
                 'supply' => $w->supplyWarehouse?->code,
-                'receiving' => $w->receivesCartons() || $w->receiving_bin_required
-                    ? trim(($w->receivesCartons() ? 'Koli' : 'Satuan').($w->receiving_bin_required ? ' · bin wajib' : ''))
-                    : null,
+                'receiving' => $w->receivingSummary(),
                 'location' => collect([$w->city, $w->province])->filter()->join(', ') ?: null,
                 'pic_name' => $w->pic_name,
                 'phone' => $w->phone,
@@ -57,11 +55,15 @@ class WarehouseController extends MasterController
                 ...$warehouse->only(['id', 'code', 'name', 'pic_name', 'phone', 'address', 'city', 'province', 'postal_code', 'supply_warehouse_id', 'notes']),
                 'supply_stock_percent' => $warehouse->supply_stock_percent ?? 100,
                 'receiving_unit' => $warehouse->receiving_unit ?? 'pcs',
+                'carton_label' => $warehouse->carton_label ?? 'none',
+                'carton_storage' => $warehouse->carton_storage ?? 'pcs',
                 'receiving_bin_required' => (bool) $warehouse->receiving_bin_required,
                 'is_active' => (bool) $warehouse->is_active,
             ],
             'options' => [
                 'receiving_units' => collect(Warehouse::RECEIVING_UNITS)->map(fn ($meta, $key) => ['value' => $key, 'label' => $meta['label'], 'hint' => $meta['hint']])->values()->all(),
+                'carton_labels' => collect(Warehouse::CARTON_LABELS)->map(fn ($meta, $key) => ['value' => $key, 'label' => $meta['label'], 'hint' => $meta['hint']])->values()->all(),
+                'carton_storages' => collect(Warehouse::CARTON_STORAGES)->map(fn ($meta, $key) => ['value' => $key, 'label' => $meta['label'], 'hint' => $meta['hint']])->values()->all(),
                 'supply' => Warehouses::supplyOptions($warehouse->exists ? $warehouse : null)->map(fn ($o) => ['id' => $o->id, 'code' => $o->code, 'name' => $o->name, 'is_active' => $o->is_active])->all(),
             ],
             'urls' => ['back' => Frontend::url('master.warehouses.index')],

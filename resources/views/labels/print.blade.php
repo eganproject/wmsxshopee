@@ -1,6 +1,7 @@
 @php
     $sheet = $size['sheet'] ?? null;
     $isProduct = $kind === 'products';
+    $isCarton = $kind === 'cartons';
     $symbol = $options['symbol'];
     $flag = fn (string $key, bool $default = true) => (bool) ($options[$key] ?? $default);
     $mm = fn (float $value) => rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.').'mm';
@@ -14,7 +15,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $isProduct ? 'Label Produk' : 'Label Lokasi' }} · {{ config('app.name') }}</title>
+    <title>{{ $isProduct ? 'Label Produk' : ($isCarton ? 'Label Koli' : 'Label Lokasi') }} · {{ config('app.name') }}</title>
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
     <style>
         @page { size: {{ $sheet ? $mm($sheet['width']).' '.$mm($sheet['height']) : $mm($size['width']).' '.$mm($size['height']) }}; margin: 0; }
@@ -79,6 +80,11 @@
         .product.with-bars.with-qr:not(.portrait) .title { -webkit-line-clamp: 1; }
         .product.with-bars.with-qr .bars { flex: 0 0 26%; }
         .product .value { font-size: .85em; }
+        /* Label koli: kode koli sedikit lebih kecil dari SKU produk (lebih panjang), QR lebih besar supaya mudah discan dari jauh. */
+        .carton .sku { font-size: 2em; }
+        .carton .qr { max-width: 48%; }
+        .carton .title { font-size: 1em; -webkit-line-clamp: 2; }
+        .carton .path { font-size: .85em; white-space: normal; }
         .path { font-size: .9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .code { font-weight: 800; font-size: 2.8em; line-height: 1.05; white-space: nowrap; letter-spacing: .02em; }
         .center { text-align: center; }
@@ -110,7 +116,7 @@
     @unless ($preview)
         <div class="toolbar">
             <div>
-                <strong>{{ $isProduct ? 'Label Produk' : 'Label Lokasi Bin' }}</strong>
+                <strong>{{ $isProduct ? 'Label Produk' : ($isCarton ? 'Label Koli' : 'Label Lokasi Bin') }}</strong>
                 <span class="muted">· {{ number_format($count, 0, ',', '.') }} label · {{ $size['label'] }} · {{ $pages->count() }} halaman</span>
             </div>
             <div class="muted">

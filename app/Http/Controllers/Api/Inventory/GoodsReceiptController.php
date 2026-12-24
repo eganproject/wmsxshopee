@@ -11,6 +11,7 @@ use App\Models\Warehouse;
 use App\Support\Activity;
 use App\Support\ActivityHistory;
 use App\Support\Frontend;
+use App\Support\Inventory\Cartons;
 use App\Support\Inventory\GoodsReceipts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -90,6 +91,7 @@ class GoodsReceiptController extends Controller
                     'warehouse_location_id' => (string) ($item->warehouse_location_id ?? ''),
                     'unit' => $item->unit ?? 'pcs',
                     'carton_qtys' => array_map('strval', $item->carton_qtys ?? []),
+                    'carton_codes' => $item->carton_codes ? array_map('strval', $item->carton_codes) : null,
                     'loose_qty' => $item->loose_qty ? (string) $item->loose_qty : '',
                     'qty_ordered' => $item->qty_ordered === null ? '' : (string) $item->qty_ordered,
                     'qty_received' => (string) $item->qty_received,
@@ -100,7 +102,7 @@ class GoodsReceiptController extends Controller
             'options' => [
                 'suppliers' => $data['suppliers']->map(fn ($s) => ['id' => $s->id, 'label' => "{$s->code} · {$s->name}"])->values(),
                 // Setelan alur per gudang menentukan kolom form: koli vs satuan, bin wajib.
-                'warehouses' => $warehouses->map(fn ($w) => ['id' => $w->id, 'label' => "{$w->code} · {$w->name}", 'receiving_unit' => $w->receiving_unit ?? 'pcs', 'bin_required' => (bool) $w->receiving_bin_required])->values(),
+                'warehouses' => $warehouses->map(fn ($w) => ['id' => $w->id, 'label' => "{$w->code} · {$w->name}", 'receiving_unit' => $w->receiving_unit ?? 'pcs', 'carton_label' => $w->receivesCartons() ? ($w->carton_label ?? 'none') : 'none', 'bin_required' => (bool) $w->receiving_bin_required])->values(),
                 'locations' => $data['locations'],
                 'variants' => $data['variants'],
                 'defaults' => $data['defaults'],
@@ -133,7 +135,7 @@ class GoodsReceiptController extends Controller
 
     public function show(Request $request, GoodsReceipt $receipt): JsonResponse
     {
-        $receipt->load(['supplier', 'warehouse', 'creator', 'receiver', 'movement', 'items.variant.product.unit', 'items.location']);
+        $receipt->load(['supplier', 'warehouse', 'creator', 'receiver', 'movement', 'items.variant.product.unit', 'items.location', 'cartons.variant.product', 'cartons.location', 'cartons.warehouse']);
         $user = $request->user();
         $totals = [
             'ordered' => $receipt->items->sum(fn ($item) => $item->qty_ordered ?? 0),
@@ -163,7 +165,12 @@ class GoodsReceiptController extends Controller
                 'has_ordered' => $receipt->items->contains(fn ($item) => $item->qty_ordered !== null),
                 'has_cartons' => $receipt->items->contains(fn ($item) => $item->isCarton()),
                 'cartons_total' => $receipt->items->sum(fn ($item) => $item->cartonCount()),
+                // Mode label koli (salinan setelan gudang): koli berkode tercatat di tabel koli setelah Terima.
+                'carton_label' => $receipt->carton_label ?? 'none',
+                'carton_storage' => $receipt->carton_storage ?? 'pcs',
             ],
+            // Koli berlabel dokumen ini (setelah Terima): kode QR, isi, rak, status.
+            'cartons' => $receipt->cartons->map(fn ($c) => Cartons::row($c, $user))->values(),
             'items' => $receipt->items->values()->map(fn ($item, $i) => [
                 'no' => $i + 1,
                 'sku' => $item->variant->sku,
@@ -174,6 +181,7 @@ class GoodsReceiptController extends Controller
                 'qty_received' => $item->qty_received,
                 'qty_damaged' => $item->qty_damaged,
                 'cartons' => $item->cartonLabel(),
+                'carton_codes' => $item->carton_codes,
                 'variance' => $item->variance(),
                 'location' => $item->location?->code,
                 'notes' => $item->notes,
@@ -186,6 +194,8 @@ class GoodsReceiptController extends Controller
             'urls' => [
                 'list' => Frontend::url('inventory.receipts.index'),
                 'edit' => Frontend::url('inventory.receipts.edit', $receipt),
+                'labels' => $receipt->cartons->isNotEmpty() && $user->can('cartons.manage') ? route('labels.cartons', ['receipt' => $receipt->id]) : null,
+                'cartons' => $receipt->cartons->isNotEmpty() && $user->can('cartons.view') ? Frontend::url('inventory.cartons.index', ['receipt' => $receipt->id]) : null,
             ],
             'history' => ActivityHistory::for($receipt, $user),
         ]);

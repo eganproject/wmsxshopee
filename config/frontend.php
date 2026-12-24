@@ -82,6 +82,8 @@ return [
         'inventory.receipts.create' => '/inventori/penerimaan/baru',
         'inventory.receipts.show' => '/inventori/penerimaan/{receipt}',
         'inventory.receipts.edit' => '/inventori/penerimaan/{receipt}/edit',
+        'inventory.cartons.index' => '/inventori/koli',
+        'cartons.qr' => '/inventori/koli/{code}',
         'sales.returns.index' => '/retur',
         'sales.returns.create' => '/retur/baru',
         'sales.returns.show' => '/retur/{return}',
