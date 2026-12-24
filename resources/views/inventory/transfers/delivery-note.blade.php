@@ -32,6 +32,8 @@
         .center { text-align: center; }
         .check { width: 90px; }
         .notes { margin-top: 12px; }
+        .fulfils { margin: 0 0 12px; padding: 8px 12px; border: 1px dashed #999; border-radius: 6px; background: #fafafa; }
+        .group td { background: #f0f0f0; font-weight: 700; }
         .sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 28px; text-align: center; }
         .sign .space { height: 64px; }
         .sign .line { border-top: 1px solid #1f1f1f; padding-top: 4px; }
@@ -83,6 +85,10 @@
             @endforeach
         </div>
 
+        @if ($requests->isNotEmpty())
+            <div class="fulfils"><span class="label">Memenuhi permintaan:</span> <strong class="mono">{{ $requests->pluck('number')->implode(', ') }}</strong></div>
+        @endif
+
         <div class="meta">
             <div><div class="label">Referensi</div><div>{{ $transfer->reference ?? '—' }}</div></div>
             <div><div class="label">Dibuat oleh</div><div>{{ $transfer->creator?->name ?? '—' }} · {{ $transfer->created_at->format('d/m/Y H:i') }}</div></div>
@@ -95,6 +101,9 @@
                     <th class="center" style="width: 32px;">No</th>
                     <th>SKU</th>
                     <th>Nama Barang</th>
+                    @if ($requests->isNotEmpty())
+                        <th>Permintaan</th>
+                    @endif
                     <th>Lokasi Asal</th>
                     <th class="right">Jumlah</th>
                     <th class="right check">Diterima</th>
@@ -107,6 +116,9 @@
                         <td class="center">{{ $loop->iteration }}</td>
                         <td class="mono"><strong>{{ $item->variant->sku }}</strong>@if ($item->carton)<br><span class="muted">Koli {{ $item->carton->code }}</span>@endif</td>
                         <td>{{ $item->variant->product->name }}@if ($item->variant->name)<br><span class="muted">{{ $item->variant->name }}</span>@endif</td>
+                        @if ($requests->isNotEmpty())
+                            <td class="mono">{{ $item->requestItem?->request?->number ?? '—' }}</td>
+                        @endif
                         <td class="mono">{{ $item->fromLocation?->code ?? '—' }}</td>
                         <td class="right">
                             <strong>{{ $fmt($item->qty) }}</strong> {{ $item->variant->product->unit->code }}
@@ -121,7 +133,7 @@
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="4" class="right">Total ({{ $transfer->items->count() }} baris)</td>
+                    <td colspan="{{ $requests->isNotEmpty() ? 5 : 4 }}" class="right">Total ({{ $transfer->items->count() }} baris)</td>
                     <td class="right">{{ $fmt($transfer->items->sum('qty')) }}</td>
                     <td class="right">{{ $transfer->received_at ? $fmt($transfer->items->sum('received_qty')) : '' }}</td>
                     <td></td>

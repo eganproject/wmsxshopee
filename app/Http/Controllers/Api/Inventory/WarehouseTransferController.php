@@ -12,6 +12,7 @@ use App\Services\WarehouseSupply;
 use App\Services\WarehouseTransferService;
 use App\Support\ActivityHistory;
 use App\Support\Frontend;
+use App\Support\Inventory\StockRequests;
 use App\Support\Inventory\Transfers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,7 @@ class WarehouseTransferController extends Controller
     {
         $rows = Transfers::query($request)->paginate(Transfers::PER_PAGE)->withQueryString();
         $user = $request->user();
+        $requestNumbers = Transfers::requestNumbers($rows->getCollection());
 
         return response()->json([
             'query' => $this->query($request),
@@ -60,6 +62,7 @@ class WarehouseTransferController extends Controller
                 'qty' => (int) $t->items_sum_qty,
                 'status' => $this->status($t),
                 'creator' => $t->creator?->name,
+                'requests' => $requestNumbers[$t->id] ?? [],
                 'url' => Frontend::url('inventory.transfers.show', $t),
             ])->values(),
             'pagination' => $this->paginated($rows),
@@ -81,6 +84,9 @@ class WarehouseTransferController extends Controller
                 'items' => $data['prefill'],
             ],
             'held_order' => $data['heldOrder'] ? ['number' => $data['heldOrder']->number, 'url' => Frontend::url('sales.orders.show', $data['heldOrder'])] : null,
+            // Permintaan Barang yang sedang dipenuhi (?request=1,2); null bila form transfer biasa.
+            'requests' => $data['requests']?->map(fn ($pb) => ['id' => $pb->id, 'number' => $pb->number, 'url' => Frontend::url('inventory.requests.show', $pb), 'remaining' => (int) $pb->items->sum(fn ($i) => $i->remaining())])->values(),
+            'request_invalid' => $request->filled('request') && $data['requests'] === null,
             'options' => [
                 'sources' => $data['sources']->map($label)->values(),
                 'destinations' => $data['destinations']->map($label)->values(),
@@ -140,12 +146,14 @@ class WarehouseTransferController extends Controller
                 'qty' => (int) $item->qty,
                 'qty_label' => $item->carton ? null : $item->variant->cartonLabel((int) $item->qty),
                 'carton' => $item->carton ? ['id' => $item->carton->id, 'code' => $item->carton->code, 'status' => $item->carton->statusLabel(), 'url' => $user->can('cartons.view') ? Frontend::url('cartons.qr', ['code' => $item->carton->code]) : null] : null,
+                'request' => $item->requestItem?->request ? ['id' => $item->requestItem->request->id, 'number' => $item->requestItem->request->number, 'url' => $user->can('requests.view') ? Frontend::url('inventory.requests.show', $item->requestItem->request) : null] : null,
                 'received_qty' => $item->received_qty,
                 'lost_url' => $item->received_qty !== null && $item->received_qty < $item->qty && $user->can('reports.view')
                     ? route('reports.lost-items', ['search' => $transfer->number, 'from' => $transfer->transfer_date->toDateString()]) : null,
             ]),
             'receiving' => $receiving,
             'locations' => $receiving ? Transfers::receiveLocations($transfer)->map(fn ($l) => ['id' => $l->id, 'code' => $l->code])->values() : [],
+            'requests' => $user->can('requests.view') ? StockRequests::summary($transfer) : [],
             'can' => ['cancel' => $transfer->isSent() && Transfers::canCancel($transfer) && $user->can('inventory.create')],
             'urls' => [
                 'list' => Frontend::url('inventory.transfers.index'),

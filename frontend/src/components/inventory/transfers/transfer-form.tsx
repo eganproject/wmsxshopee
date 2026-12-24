@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { CubeIcon, DocumentTextIcon, InformationCircleIcon, PlusIcon, QrCodeIcon, ShoppingBagIcon, TrashIcon, TruckIcon } from "@heroicons/react/24/outline";
+import { ClipboardDocumentListIcon, CubeIcon, DocumentTextIcon, InformationCircleIcon, PlusIcon, QrCodeIcon, ShoppingBagIcon, TrashIcon, TruckIcon } from "@heroicons/react/24/outline";
 import type { CartonDetail, TransferForm, TransferItemInput } from "@/lib/types";
 import { clientApi } from "@/lib/client-api";
 import { fixedBinsFor, spreadToFixedBins } from "@/lib/fixed-bins";
@@ -176,6 +176,29 @@ export function TransferFormView({ data }: { data: TransferForm }) {
         return (
           <>
             <div className="space-y-6">
+              {data.requests && data.requests.length > 0 && (
+                <div className="flex items-start gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800" data-testid="request-banner">
+                  <ClipboardDocumentListIcon className="mt-0.5 size-5 shrink-0" />
+                  <p>
+                    Memenuhi permintaan{" "}
+                    {data.requests.map((pb, i) => (
+                      <span key={pb.id}>
+                        {i > 0 && ", "}
+                        <AppLink href={pb.url} className="font-mono font-medium underline">
+                          {pb.number}
+                        </AppLink>
+                      </span>
+                    ))}
+                    . Baris di bawah terisi sisa yang belum dikirim; kurangi jumlahnya untuk kirim sebagian, sisanya bisa dikirim di transfer berikutnya. Boleh menambah barang lain di luar permintaan.
+                    Satu transfer ini jadi satu surat jalan untuk semua permintaan tersebut.
+                  </p>
+                </div>
+              )}
+              {data.request_invalid && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" data-testid="request-invalid">
+                  Permintaan yang dipilih tidak bisa digabung: pastikan semuanya masih terbuka, gudang pemasok dan peminta sama, dan Anda punya akses ke gudang pemasok.
+                </div>
+              )}
               {data.held_order && (
                 <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" data-testid="held-banner">
                   <ShoppingBagIcon className="mt-0.5 size-5 shrink-0" />
@@ -349,7 +372,14 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                                 invalid={!!err(`items.${index}.product_variant_id`)}
                                 aria-label="Barang"
                                 onChange={(value) => update(item.key, { product_variant_id: value }, (rows, i) => (value ? fillDefault(rows, i) : rows))}
+                                disabled={!!item.stock_request_item_id}
                               />
+                              {item.stock_request_item_id && (
+                                <p className="mt-1 flex items-center gap-1 text-xs text-sky-700" data-testid="request-chip">
+                                  <input type="hidden" name={`items[${index}][stock_request_item_id]`} value={item.stock_request_item_id} />
+                                  <ClipboardDocumentListIcon className="size-3.5" /> <span className="font-mono">{item.request_number}</span> · sisa {item.request_remaining}
+                                </p>
+                              )}
                               <RowError message={err(`items.${index}.product_variant_id`)} />
                             </td>
                             <td className="px-2 py-1.5">
@@ -411,6 +441,9 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                                 )}
                               </div>
                               {carton && <p className="mt-1 text-xs text-slate-500">{carton}</p>}
+                              {item.stock_request_item_id && int(item.qty) > (item.request_remaining ?? 0) && (
+                                <p className="mt-1 text-xs text-amber-700">Melebihi sisa permintaan ({item.request_remaining}).</p>
+                              )}
                               <RowError message={err(`items.${index}.qty`)} />
                             </td>
                             <td className="px-2 py-1.5">

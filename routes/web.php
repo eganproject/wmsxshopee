@@ -19,6 +19,7 @@ use App\Http\Controllers\Inventory\StockCardController;
 use App\Http\Controllers\Inventory\StockController;
 use App\Http\Controllers\Inventory\StockCountController;
 use App\Http\Controllers\Inventory\StockMovementController;
+use App\Http\Controllers\Inventory\StockRequestController;
 use App\Http\Controllers\Inventory\VariantLookupController;
 use App\Http\Controllers\Inventory\WarehouseTransferController;
 use App\Http\Controllers\Inventory\WarehouseVariantSettingController;
@@ -44,7 +45,6 @@ use App\Http\Controllers\Master\WarehouseController;
 use App\Http\Controllers\Master\ZoneController;
 use App\Http\Controllers\Mobile\AppController as MobileAppController;
 use App\Http\Controllers\Mobile\CartonController as MobileCartonController;
-use App\Http\Controllers\Mobile\PutawayController as MobilePutawayController;
 use App\Http\Controllers\Mobile\CatalogController as MobileCatalogController;
 use App\Http\Controllers\Mobile\HandoverController as MobileHandoverController;
 use App\Http\Controllers\Mobile\HomeController as MobileHomeController;
@@ -52,6 +52,7 @@ use App\Http\Controllers\Mobile\LocationController as MobileLocationController;
 use App\Http\Controllers\Mobile\OpnameController as MobileOpnameController;
 use App\Http\Controllers\Mobile\PickController as MobilePickController;
 use App\Http\Controllers\Mobile\PrintController as MobilePrintController;
+use App\Http\Controllers\Mobile\PutawayController as MobilePutawayController;
 use App\Http\Controllers\Mobile\QcController as MobileQcController;
 use App\Http\Controllers\Mobile\ReceiptController as MobileReceiptController;
 use App\Http\Controllers\Mobile\ReleaseController as MobileReleaseController;
@@ -226,6 +227,16 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('transfers/{transfer}/delivery-note', [WarehouseTransferController::class, 'deliveryNote'])->middleware('can:inventory.view')->name('transfers.delivery-note');
         Route::post('transfers/{transfer}/receive', [WarehouseTransferController::class, 'receive'])->middleware('can:inventory.create')->name('transfers.receive');
         Route::post('transfers/{transfer}/cancel', [WarehouseTransferController::class, 'cancel'])->middleware('can:inventory.create')->name('transfers.cancel');
+
+        // Permintaan Barang antar gudang (PB): gudang peminta mencatat kebutuhan, gudang pemasok
+        // mengirimnya (bisa sebagian / digabung) lewat form Transfer yang sudah ada.
+        Route::get('requests', [StockRequestController::class, 'index'])->middleware('can:requests.view')->name('requests.index');
+        Route::get('requests/create', [StockRequestController::class, 'create'])->middleware('can:requests.create')->name('requests.create');
+        Route::post('requests', [StockRequestController::class, 'store'])->middleware('can:requests.create')->name('requests.store');
+        Route::get('requests/{stockRequest}', [StockRequestController::class, 'show'])->middleware('can:requests.view')->name('requests.show');
+        Route::get('requests/{stockRequest}/edit', [StockRequestController::class, 'edit'])->middleware('can:requests.create')->name('requests.edit');
+        Route::put('requests/{stockRequest}', [StockRequestController::class, 'update'])->middleware('can:requests.create')->name('requests.update');
+        Route::post('requests/{stockRequest}/close', [StockRequestController::class, 'close'])->middleware('can:requests.create')->name('requests.close');
 
         // Lokasi tetap SKU & stok min/maks per gudang.
         Route::get('sku-settings', [WarehouseVariantSettingController::class, 'index'])->middleware('can:inventory.view')->name('sku-settings.index');

@@ -1193,7 +1193,7 @@ export type TransferSuggestionRow = {
   qty: number;
   qty_label: string | null;
 };
-export type TransferRow = { id: number; number: string; date: string; from: string | null; to: string | null; qty: number; status: DocStatus; creator: string | null; url: string };
+export type TransferRow = { id: number; number: string; date: string; from: string | null; to: string | null; qty: number; status: DocStatus; creator: string | null; /** Nomor Permintaan Barang yang dipenuhi transfer ini. */ requests: string[]; url: string };
 export type TransferList = {
   query: Query;
   filtered: boolean;
@@ -1204,10 +1204,26 @@ export type TransferList = {
   urls: { create: string };
   can: { create: boolean };
 };
-export type TransferItemInput = { product_variant_id: string; from_location_id: string; to_location_id: string; qty: string | number; notes: string; carton_code?: string; carton_sku?: string };
+export type TransferItemInput = {
+  product_variant_id: string;
+  from_location_id: string;
+  to_location_id: string;
+  qty: string | number;
+  notes: string;
+  carton_code?: string;
+  carton_sku?: string;
+  /** Baris Permintaan Barang yang dipenuhi baris ini (form dibuka dari PB). */
+  stock_request_item_id?: string;
+  request_number?: string;
+  request_remaining?: number;
+};
 export type TransferForm = {
   record: { from_warehouse_id: number | null; to_warehouse_id: number | null; transfer_date: string; items: TransferItemInput[] };
   held_order: { number: string; url: string } | null;
+  /** Permintaan Barang yang sedang dipenuhi (?request=1,2); null bila transfer biasa. */
+  requests: { id: number; number: string; url: string; remaining: number }[] | null;
+  /** ?request= diisi tapi permintaannya tidak bisa digabung / tidak ditemukan. */
+  request_invalid: boolean;
   options: {
     sources: { id: number; label: string }[];
     destinations: { id: number; label: string }[];
@@ -1251,11 +1267,15 @@ export type TransferDetail = {
     qty_label: string | null;
     /** Koli utuh yang dikirim di baris ini (gudang koli). */
     carton: { id: number; code: string; status: string; url: string | null } | null;
+    /** Permintaan Barang yang dipenuhi baris ini. */
+    request: { id: number; number: string; url: string | null } | null;
     received_qty: number | null;
     lost_url: string | null;
   }[];
   receiving: boolean;
   locations: { id: number; code: string }[];
+  /** Ringkasan permintaan yang dipenuhi transfer ini ("Memenuhi PB-..."). */
+  requests: { id: number; number: string; url: string }[];
   can: { cancel: boolean };
   urls: { list: string; delivery_note: string };
   history: ActivityHistoryData;
@@ -2665,3 +2685,107 @@ export type AreaBin = AreaBase & {
 };
 
 export type AreaBinResponse = AreaBin | { code: string; choose: AreaBinChoice[] };
+
+// ---- Permintaan Barang antar gudang (PB) ----
+export type StockRequestRow = {
+  id: number;
+  number: string;
+  date: string;
+  needed_by: string | null;
+  overdue: boolean;
+  from: { id: number; code: string | null };
+  to: { id: number; code: string | null };
+  requested: number;
+  sent: number;
+  received: number;
+  remaining: number;
+  status: DocStatus;
+  can_send: boolean;
+  creator: string | null;
+  url: string;
+};
+export type StockRequestList = {
+  query: Query;
+  filtered: boolean;
+  counts: Record<string, number>;
+  options: { statuses: Option[]; warehouses: { id: number; code: string; name: string }[] };
+  rows: StockRequestRow[];
+  pagination: Pagination;
+  urls: { create: string; send: string };
+  can: { create: boolean };
+};
+export type StockRequestItemInput = { product_variant_id: string; qty_requested: string | number; notes: string };
+export type StockRequestForm = {
+  locked: boolean;
+  redirect?: string;
+  record: {
+    id: number | null;
+    number: string | null;
+    to_warehouse_id: number | null;
+    from_warehouse_id: number | null;
+    request_date: string;
+    needed_by: string | null;
+    reference: string | null;
+    notes: string | null;
+    items: StockRequestItemInput[];
+  };
+  options: {
+    requesters: { id: number; label: string }[];
+    suppliers: { id: number; label: string }[];
+    /** Gudang cadangan tiap gudang peminta (bawaan gudang pemasok). */
+    supply_of: Record<string, number>;
+    variants: VariantOption[];
+    today: string;
+  };
+  urls: { back: string };
+};
+export type StockRequestDetail = {
+  request: {
+    id: number;
+    number: string;
+    status: DocStatus;
+    is_open: boolean;
+    from: { id: number; code: string; name: string };
+    to: { id: number; code: string; name: string };
+    date: string;
+    needed_by: string | null;
+    overdue: boolean;
+    reference: string | null;
+    notes: string | null;
+    creator: string | null;
+    created_at: string;
+    completed_at: string | null;
+    closed_at: string | null;
+    closer: string | null;
+    close_reason: string | null;
+    totals: { requested: number; sent: number; received: number; remaining: number };
+  };
+  items: {
+    id: number;
+    sku: string;
+    product: string;
+    name: string | null;
+    unit: string | null;
+    notes: string | null;
+    requested: number;
+    requested_label: string | null;
+    sent: number;
+    received: number;
+    remaining: number;
+  }[];
+  shipments: {
+    id: number;
+    number: string;
+    date: string;
+    status: DocStatus;
+    qty: number;
+    received_qty: number | null;
+    creator: string | null;
+    received_at: string | null;
+    url: string;
+    delivery_note_url: string;
+  }[];
+  can: { send: boolean; edit: boolean; close: boolean; reopen: boolean };
+  urls: { list: string; edit: string; send: string; transfers: string };
+  history: ActivityHistoryData;
+};

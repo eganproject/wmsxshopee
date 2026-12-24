@@ -10,6 +10,7 @@ use App\Models\SalesReturn;
 use App\Models\StockAdjustment;
 use App\Models\StockCount;
 use App\Models\StockMovement;
+use App\Models\StockRequest;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\WarehouseLocation;
@@ -55,6 +56,7 @@ class GlobalSearch
             ['orders', 'Pesanan', 'sales.view', fn () => $this->orders()],
             ['returns', 'Retur Penjualan', 'returns.view', fn () => $this->returns()],
             ['receipts', 'Penerimaan Barang', 'receipts.view', fn () => $this->receipts()],
+            ['requests', 'Permintaan Barang', 'requests.view', fn () => $this->requests()],
             ['movements', 'Mutasi Stok', 'inventory.view', fn () => $this->movements()],
             ['adjustments', 'Penyesuaian Stok', 'adjustments.view', fn () => $this->adjustments()],
             ['counts', 'Stock Opname', 'opname.view', fn () => $this->counts()],
@@ -226,6 +228,31 @@ class GlobalSearch
                 ])->filter()->join(' · '),
                 'badge' => $receipt->statusLabel(),
                 'url' => Frontend::url('inventory.receipts.show', $receipt),
+            ]);
+    }
+
+    private function requests(): Collection
+    {
+        $query = StockRequest::query()
+            ->with(['fromWarehouse' => fn ($q) => $q->withoutGlobalScope('warehouse_access'), 'toWarehouse' => fn ($q) => $q->withoutGlobalScope('warehouse_access')])
+            ->where(fn (Builder $query) => $query
+                ->where('number', 'like', $this->like)
+                ->orWhere('reference', 'like', $this->like));
+
+        return $this->exactFirst($query, ['number', 'reference'])
+            ->latest('request_date')
+            ->latest('id')
+            ->limit(self::PER_GROUP)
+            ->get()
+            ->map(fn (StockRequest $request) => [
+                'title' => $request->number,
+                'subtitle' => collect([
+                    $request->fromWarehouse?->code.' → '.$request->toWarehouse?->code,
+                    $request->reference ? "Ref. {$request->reference}" : null,
+                    $request->request_date?->format('d/m/Y'),
+                ])->filter()->join(' · '),
+                'badge' => $request->statusLabel(),
+                'url' => Frontend::url('inventory.requests.show', $request),
             ]);
     }
 
