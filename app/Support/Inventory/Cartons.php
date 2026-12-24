@@ -71,6 +71,9 @@ class Cartons
 
         $receipt->loadMissing('items');
         $whole = $receipt->storesWholeCartons();
+        // Putaway terpisah: koli utuh menunggu di Area Terima sampai discan ke rak.
+        $staged = $receipt->stagesPutaway();
+        $area = $staged ? $receipt->warehouse->receivingArea() : null;
         $sequence = 0;
         $created = collect();
 
@@ -93,20 +96,21 @@ class Cartons
                     'code' => $code,
                     'warehouse_id' => $receipt->warehouse_id,
                     'product_variant_id' => $item->product_variant_id,
-                    'warehouse_location_id' => $item->warehouse_location_id,
+                    'warehouse_location_id' => $staged ? $area->id : $item->warehouse_location_id,
                     'goods_receipt_id' => $receipt->id,
                     'goods_receipt_item_id' => $item->id,
                     'qty_initial' => $qty,
                     'qty_current' => $whole ? $qty : 0,
-                    'status' => $whole ? 'stored' : 'broken_down',
+                    'status' => $whole ? ($staged ? 'pending' : 'stored') : 'broken_down',
                     'source' => 'receipt',
                     'reference' => $receipt->number,
                     'received_at' => now(),
                     'created_by' => $userId,
                 ]);
-                self::event($carton, 'received', $qty, null, $item->warehouse_location_id, $receipt->number, null, $userId);
+                $at = $staged ? $area->id : $item->warehouse_location_id;
+                self::event($carton, 'received', $qty, null, $at, $receipt->number, $staged ? 'Menunggu putaway di Area Terima' : null, $userId);
                 if (! $whole) {
-                    self::event($carton, 'broken_down', -$qty, $item->warehouse_location_id, $item->warehouse_location_id, $receipt->number, 'Isi koli jadi stok pcs di bin', $userId);
+                    self::event($carton, 'broken_down', -$qty, $at, $at, $receipt->number, 'Isi koli jadi stok pcs di bin', $userId);
                 }
                 $created->push($carton);
             }
@@ -183,8 +187,10 @@ class Cartons
                 'notes' => "Koli {$carton->code}",
             ]]);
 
-            $carton->update(['warehouse_location_id' => $to->id]);
-            self::event($carton, 'moved', 0, $from, $to->id, $movement->number, $notes, $userId);
+            $wasPending = $carton->status === 'pending';
+            // Koli dari Area Terima yang discan ke rak: putaway selesai, status jadi Di rak.
+            $carton->update(['warehouse_location_id' => $to->id, 'status' => $wasPending ? 'stored' : $carton->status]);
+            self::event($carton, $wasPending ? 'putaway' : 'moved', 0, $from, $to->id, $movement->number, $notes, $userId);
 
             return $movement;
         });

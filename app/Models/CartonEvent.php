@@ -17,6 +17,7 @@ class CartonEvent extends Model
         'taken' => ['label' => 'Diambil sebagian', 'color' => 'amber'],
         'emptied' => ['label' => 'Habis', 'color' => 'slate'],
         'moved' => ['label' => 'Pindah rak', 'color' => 'sky'],
+        'putaway' => ['label' => 'Putaway ke rak', 'color' => 'emerald'],
         'adjusted' => ['label' => 'Isi dikoreksi', 'color' => 'amber'],
         'shipped' => ['label' => 'Dikirim', 'color' => 'violet'],
         'arrived' => ['label' => 'Tiba di gudang', 'color' => 'emerald'],

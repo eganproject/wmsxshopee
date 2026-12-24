@@ -59,14 +59,34 @@
             <p class="muted" style="font-size:12px;margin:0 2px">Tekan tombol scan, lalu scan label rak tempat barang ditaruh.</p>
         @endif
 
+        @if ($receipt->isDraft() && $receipt->approval_note)
+            <div class="banner bad"><x-m-icon name="alert" size="s" /><div><b>Ditolak {{ $receipt->approver?->name }}</b>{{ $receipt->approval_note }}</div></div>
+        @endif
+        @if ($receipt->awaitsPutaway())
+            <a href="{{ route('mobile.putaway.show', $receipt) }}" class="banner warn" style="text-decoration:none"><x-m-icon name="move" size="s" /><div><b>Menunggu putaway</b>Barang masih di Area Terima. Ketuk untuk scan koli / SKU lalu scan rak.</div></a>
+        @endif
         @if ($receipt->isDraft())
             <div class="bar">
                 @can('receipts.receive')
-                    <button type="button" class="btn p" x-data="postAction(@js(route('mobile.receipts.receive', $receipt)), 'Terima barang ini? Stok akan bertambah.')" :class="busy && 'is-busy'" @click="go()"><x-m-icon name="check" />Konfirmasi terima</button>
+                    <button type="button" class="btn p" x-data="postAction(@js(route('mobile.receipts.receive', $receipt)), @js($receipt->requiresApproval() ? 'Ajukan penerimaan ini ke kepala gudang? Stok masuk setelah disetujui.' : 'Terima barang ini? Stok akan bertambah.'))" :class="busy && 'is-busy'" @click="go()"><x-m-icon name="check" />{{ $receipt->requiresApproval() ? 'Ajukan terima' : 'Konfirmasi terima' }}</button>
                 @else
                     <div class="banner plain grow">Menunggu admin gudang mengonfirmasi penerimaan.</div>
                 @endcan
             </div>
+        @elseif ($receipt->isPendingApproval())
+            @can('receipts.approve')
+                <div class="card pad stack" x-data="{ note: '' }">
+                    <div class="h2" style="margin:0">Persetujuan</div>
+                    <p class="muted" style="font-size:12px;margin:0">Diajukan {{ $receipt->submitter?->name }} · {{ $receipt->submitted_at?->translatedFormat('d M H.i') }}. Setujui agar stok masuk, atau tolak dengan alasan.</p>
+                    <input x-model="note" class="input" placeholder="Catatan / alasan penolakan" autocomplete="off">
+                    <div class="row" style="gap:8px">
+                        <button type="button" class="btn s grow" x-data="postAction(@js(route('mobile.receipts.reject', $receipt)), 'Tolak penerimaan ini? Dokumen kembali jadi draft.')" :class="busy && 'is-busy'" @click="body = { note }; go()"><x-m-icon name="x" />Tolak</button>
+                        <button type="button" class="btn p grow" x-data="postAction(@js(route('mobile.receipts.approve', $receipt)), 'Setujui penerimaan ini? Stok akan bertambah.')" :class="busy && 'is-busy'" @click="body = { note }; go()"><x-m-icon name="check" />Setujui</button>
+                    </div>
+                </div>
+            @else
+                <div class="banner warn"><x-m-icon name="clock" size="s" /><div><b>Menunggu persetujuan</b>Kepala gudang belum menyetujui; stok belum bertambah.</div></div>
+            @endcan
         @endif
     </div>
 </x-layouts.mobile>

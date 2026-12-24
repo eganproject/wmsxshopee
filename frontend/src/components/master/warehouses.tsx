@@ -138,6 +138,7 @@ export function WarehouseFormView({ data }: { data: WarehouseForm }) {
   // Setelan koli hanya berlaku bila gudang menerima per koli; pilihan simpan hanya bila koli berlabel.
   const [unit, setUnit] = useState(w.receiving_unit);
   const [label, setLabel] = useState(w.carton_label);
+  const [putaway, setPutaway] = useState(w.receiving_putaway);
 
   return (
     <ResourceForm
@@ -221,13 +222,51 @@ export function WarehouseFormView({ data }: { data: WarehouseForm }) {
             ))}
           </Select>
           <Select
-            name="receiving_bin_required"
-            label="Lokasi Bin"
-            tip="Wajib: penerimaan tidak bisa disimpan bila ada baris tanpa lokasi bin, dan petugas Android harus scan rak untuk tiap barang."
-            defaultValue={w.receiving_bin_required ? "1" : "0"}
+            name="receiving_putaway"
+            label="Naik Rak (Putaway)"
+            tip="Tahap terpisah: saat Terima stok masuk Area Terima (tidak dipakai picking), lalu petugas Android scan koli / SKU dan scan rak di menu Putaway. Dokumen berstatus Menunggu Putaway sampai semua barang naik rak."
+            hint={data.options.putaway_modes.map((u) => `${u.label}: ${u.hint}`).join(" ")}
+            selectProps={{ value: putaway, onChange: (e) => setPutaway(e.target.value as WarehouseForm["record"]["receiving_putaway"]) }}
           >
-            <option value="0">Boleh kosong (Tanpa bin)</option>
-            <option value="1">Wajib diisi</option>
+            {data.options.putaway_modes.map((u) => (
+              <option key={u.value} value={u.value}>
+                {u.label}
+              </option>
+            ))}
+          </Select>
+          {putaway === "staged" ? (
+            <Select
+              name="putaway_rack_scan"
+              label="Scan Rak saat Putaway"
+              tip="Wajib scan: rak hanya boleh discan dari labelnya. Daftar: boleh pilih rak dari daftar. Boleh dilewati: rak dikosongkan, stok jadi Tanpa bin."
+              defaultValue={w.putaway_rack_scan}
+              hint={data.options.rack_scans.map((u) => `${u.label}: ${u.hint}`).join(" ")}
+            >
+              {data.options.rack_scans.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <Select
+              name="receiving_bin_required"
+              label="Lokasi Bin"
+              tip="Wajib: penerimaan tidak bisa disimpan bila ada baris tanpa lokasi bin, dan petugas Android harus scan rak untuk tiap barang."
+              defaultValue={w.receiving_bin_required ? "1" : "0"}
+            >
+              <option value="0">Boleh kosong (Tanpa bin)</option>
+              <option value="1">Wajib diisi</option>
+            </Select>
+          )}
+          <Select
+            name="receiving_approval"
+            label="Persetujuan"
+            tip="Perlu: tombol Terima hanya mengajukan (Menunggu Persetujuan); stok masuk setelah pemegang hak Setujui Penerimaan menyetujui. Ditolak = kembali Draft dengan catatan."
+            defaultValue={w.receiving_approval ? "1" : "0"}
+          >
+            <option value="0">Tidak perlu</option>
+            <option value="1">Perlu, stok masuk setelah disetujui</option>
           </Select>
           {unit === "carton" && (
             <Select

@@ -2301,7 +2301,7 @@ Alpine.data('receiptApp', (config) => ({
             toast(result.data.message, 'ok', 4000);
             this.result = result.data;
             scanOptions = { hint: 'Scan label rak untuk konfirmasi' };
-            if (!result.data.putaway?.length && !result.data.cartons?.length) setTimeout(() => (window.location.href = config.indexUrl), 1500);
+            if (!result.data.putaway?.length && !result.data.cartons?.length) setTimeout(() => (window.location.href = config.indexUrl), 1800);
         } catch (e) {
             bridge.feedback('error');
             toast(e.message, 'bad', 6000);
@@ -2356,6 +2356,79 @@ Alpine.data('putawayApp', (rows) => ({
     },
     get remaining() {
         return this.rows.filter((r) => !this.confirmed[r.sku + r.location]).length;
+    },
+}));
+
+/* ---------- Putaway terpisah: scan koli / SKU lalu scan rak ---------- */
+Alpine.data('putawayStageApp', (config) => ({
+    data: config.data,
+    racks: config.racks || [],
+    code: '',
+    target: null,
+    qty: 1,
+    rackId: '',
+    busy: false,
+
+    init() {
+        useScan((code) => this.scan(code), { hint: 'Scan koli / barang, lalu rak' });
+    },
+
+    suggested() {
+        if (!this.target) return null;
+        return this.target.type === 'carton' ? this.target.carton.suggested : this.target.item.suggested?.code;
+    },
+
+    pick(target) {
+        this.target = target;
+        this.qty = target.type === 'item' ? target.item.loose_remaining : 1;
+        this.rackId = '';
+        scanOptions = { hint: 'Scan label rak tujuan' };
+    },
+
+    /** Belum ada target: cari koli / SKU. Sudah ada target: kode dianggap rak tujuan. */
+    async scan(raw) {
+        const code = String(raw || this.code).trim();
+        this.code = '';
+        if (!code) return;
+        if (this.target) return this.put({ to_code: code });
+        try {
+            const hit = await getJson(`${config.find}?code=${encodeURIComponent(code)}`);
+            if (hit.type === 'location') {
+                bridge.feedback('warn');
+                return toast(`${hit.location.code} adalah rak. Scan koli atau barangnya dulu.`, 'warn', 3500);
+            }
+            bridge.feedback('scan');
+            this.pick(hit);
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad', 4500);
+        }
+    },
+
+    async put(dest) {
+        if (!this.target || this.busy) return;
+        this.busy = true;
+        const body = { ...dest, scanned: !!dest.to_code };
+        if (this.target.type === 'carton') body.carton_id = this.target.carton.id;
+        else {
+            body.item_id = this.target.item.id;
+            body.qty = Math.max(1, parseInt(this.qty) || 1);
+        }
+        try {
+            const { message, completed, ...data } = await postJson(config.store, body);
+            this.data = data;
+            this.target = null;
+            this.rackId = '';
+            bridge.feedback('ok');
+            toast(message, 'ok', 3000);
+            scanOptions = { hint: 'Scan koli / barang, lalu rak' };
+            if (completed) setTimeout(() => (window.location.href = '/m/putaway'), 1500);
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad', 5000);
+        } finally {
+            this.busy = false;
+        }
     },
 }));
 
@@ -3044,11 +3117,13 @@ Alpine.data('printResi', (url) => ({
 /* Tombol aksi sederhana (POST JSON lalu muat ulang), cth. konfirmasi terima barang. */
 Alpine.data('postAction', (url, confirmText = '') => ({
     busy: false,
+    /** Isi tambahan (mis. catatan persetujuan) yang ikut dikirim. */
+    body: {},
     async go() {
         if (confirmText && !confirm(confirmText)) return;
         this.busy = true;
         try {
-            const data = await request(url, { method: 'POST', body: {} });
+            const data = await request(url, { method: 'POST', body: this.body || {} });
             toast(data.message || 'Tersimpan.', 'ok');
             setTimeout(() => window.location.reload(), 900);
         } catch (e) {

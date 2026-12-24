@@ -34,6 +34,22 @@ class Warehouse extends Model
         'whole' => ['label' => 'Koli utuh di rak, dilacak per koli', 'hint' => 'Koli disimpan utuh; isi sekarang per koli dicatat saat diambil sebagian. Perlu label koli.'],
     ];
 
+    /** Cara barang naik rak setelah diterima. */
+    public const PUTAWAY_MODES = [
+        'direct' => ['label' => 'Langsung saat Terima', 'hint' => 'Bin diisi di dokumen; stok langsung masuk bin saat Terima.'],
+        'staged' => ['label' => 'Tahap terpisah (scan koli/SKU lalu scan rak)', 'hint' => 'Saat Terima stok masuk Area Terima (tidak dipakai picking); petugas memindahkannya ke rak lewat menu Putaway di Android.'],
+    ];
+
+    /** Aturan scan rak saat putaway terpisah. */
+    public const RACK_SCANS = [
+        'required' => ['label' => 'Wajib scan label rak', 'hint' => 'Pilih rak dari daftar ditolak; rak harus discan.'],
+        'list' => ['label' => 'Boleh pilih rak dari daftar', 'hint' => 'Scan atau pilih rak dari daftar.'],
+        'optional' => ['label' => 'Boleh dilewati, stok masuk Tanpa bin', 'hint' => 'Rak boleh dikosongkan; barang tercatat sebagai stok Tanpa bin.'],
+    ];
+
+    /** Kode lokasi sistem Area Terima (zona, rak, bin) yang dibuat otomatis per gudang. */
+    public const RECEIVING_AREA_CODE = 'AREA-TERIMA';
+
     protected $fillable = [
         'code',
         'name',
@@ -48,6 +64,9 @@ class Warehouse extends Model
         'receiving_unit',
         'carton_label',
         'carton_storage',
+        'receiving_putaway',
+        'receiving_approval',
+        'putaway_rack_scan',
         'receiving_bin_required',
         'is_active',
         'notes',
@@ -59,6 +78,7 @@ class Warehouse extends Model
             'is_active' => 'boolean',
             'supply_stock_percent' => 'integer',
             'receiving_bin_required' => 'boolean',
+            'receiving_approval' => 'boolean',
         ];
     }
 
@@ -84,6 +104,47 @@ class Warehouse extends Model
         return $this->labelsCartons() && $this->carton_storage === 'whole';
     }
 
+    /** Putaway terpisah: stok masuk Area Terima dulu, lalu dipindah ke rak lewat scan. */
+    public function stagesPutaway(): bool
+    {
+        return $this->receiving_putaway === 'staged';
+    }
+
+    public function requiresApproval(): bool
+    {
+        return (bool) $this->receiving_approval;
+    }
+
+    /**
+     * Lokasi sistem Area Terima gudang ini (zona TERIMA → rak TERIMA → bin AREA-TERIMA),
+     * dibuat saat pertama dibutuhkan. Stok di sini tidak dihitung tersedia untuk picking.
+     */
+    public function receivingArea(): WarehouseLocation
+    {
+        $existing = WarehouseLocation::withoutGlobalScope('warehouse_access')->where('warehouse_id', $this->id)->where('is_receiving', true)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $zone = WarehouseZone::withoutGlobalScope('warehouse_access')->firstOrCreate(
+            ['warehouse_id' => $this->id, 'code' => 'TERIMA'],
+            ['name' => 'Area Terima', 'type' => 'receiving', 'is_active' => true],
+        );
+        $rack = WarehouseRack::withoutGlobalScope('warehouse_access')->firstOrCreate(
+            ['warehouse_zone_id' => $zone->id, 'code' => 'TERIMA'],
+            ['name' => 'Area Terima', 'levels' => 1, 'is_active' => true],
+        );
+        $location = WarehouseLocation::withoutGlobalScope('warehouse_access')->firstOrCreate(
+            ['warehouse_id' => $this->id, 'code' => self::RECEIVING_AREA_CODE],
+            ['warehouse_rack_id' => $rack->id, 'type' => 'floor', 'is_active' => true],
+        );
+        if (! $location->is_receiving) {
+            $location->forceFill(['is_receiving' => true])->save();
+        }
+
+        return $location;
+    }
+
     /** Ringkasan mode penerimaan untuk daftar gudang, null bila sama dengan bawaan. */
     public function receivingSummary(): ?string
     {
@@ -93,8 +154,14 @@ class Warehouse extends Model
                 'print' => ' QR Optima', 'scan' => ' QR scan', default => ''
             }.($this->labelsCartons() && $this->storesWholeCartons() ? ' utuh' : '');
         }
-        if ($this->receiving_bin_required) {
+        if ($this->receiving_bin_required && ! $this->stagesPutaway()) {
             $parts[] = 'bin wajib';
+        }
+        if ($this->stagesPutaway()) {
+            $parts[] = 'putaway scan';
+        }
+        if ($this->requiresApproval()) {
+            $parts[] = 'persetujuan';
         }
 
         return $parts ? implode(' · ', $parts) : null;

@@ -32,8 +32,22 @@
             @can('receipts.receive')
                 <form id="receive-receipt" method="POST" action="{{ route('inventory.receipts.receive', $receipt) }}">@csrf</form>
                 <button type="button" class="btn-primary"
-                        @click="$dispatch('confirm', { form: 'receive-receipt', title: 'Konfirmasi diterima?', message: @js("Stok {$totals['received']} barang kondisi baik akan masuk ke lokasi bin. Setelah ini dokumen tidak bisa diubah."), confirmText: 'Terima', variant: 'primary' })">
-                    <x-heroicon-o-check class="size-5" /> Terima
+                        @click="$dispatch('confirm', { form: 'receive-receipt', title: @js($receipt->requiresApproval() ? 'Ajukan penerimaan?' : 'Konfirmasi diterima?'), message: @js($receipt->requiresApproval() ? "Dokumen diajukan ke kepala gudang. Stok {$totals['received']} barang baru masuk setelah disetujui." : ($receipt->stagesPutaway() ? "Stok {$totals['received']} barang kondisi baik masuk ke Area Terima, lalu dipindah ke rak lewat Putaway. Setelah ini dokumen tidak bisa diubah." : "Stok {$totals['received']} barang kondisi baik akan masuk ke lokasi bin. Setelah ini dokumen tidak bisa diubah.")), confirmText: @js($receipt->requiresApproval() ? 'Ajukan' : 'Terima'), variant: 'primary' })">
+                    <x-heroicon-o-check class="size-5" /> {{ $receipt->requiresApproval() ? 'Ajukan Terima' : 'Terima' }}
+                </button>
+            @endcan
+        @endif
+        @if ($receipt->isPendingApproval())
+            @can('receipts.approve')
+                <form id="reject-receipt" method="POST" action="{{ route('inventory.receipts.reject', $receipt) }}" class="flex items-center gap-2">
+                    @csrf
+                    <input type="text" name="note" class="form-input w-56" placeholder="Alasan penolakan" value="{{ old('note') }}" required>
+                    <button class="btn-secondary hover:text-rose-600"><x-heroicon-o-x-mark class="size-5" /> Tolak</button>
+                </form>
+                <form id="approve-receipt" method="POST" action="{{ route('inventory.receipts.approve', $receipt) }}">@csrf</form>
+                <button type="button" class="btn-primary"
+                        @click="$dispatch('confirm', { form: 'approve-receipt', title: 'Setujui penerimaan?', message: @js("Stok {$totals['received']} barang kondisi baik akan masuk".($receipt->stagesPutaway() ? ' ke Area Terima (menunggu putaway).' : ' ke lokasi bin.')), confirmText: 'Setujui', variant: 'primary' })">
+                    <x-heroicon-o-check-badge class="size-5" /> Setujui
                 </button>
             @endcan
         @endif
@@ -72,6 +86,15 @@
                 <p class="mt-1 text-sm text-slate-400">—</p>
             @endif
         </div>
+        @if ($receipt->requiresApproval() && ($receipt->submitted_at || $receipt->approved_at))
+            <div>
+                <p class="text-xs text-slate-500">Persetujuan</p>
+                <p class="mt-1 text-sm text-slate-700">Diajukan {{ $receipt->submitter?->name ?? '—' }} · {{ $receipt->submitted_at?->format('d/m/Y H:i') }}</p>
+                @if ($receipt->approved_at)
+                    <p class="text-xs {{ $receipt->isDraft() ? 'text-rose-600' : 'text-emerald-700' }}">{{ $receipt->isDraft() ? 'Ditolak' : 'Disetujui' }} {{ $receipt->approver?->name ?? '—' }} · {{ $receipt->approved_at->format('d/m/Y H:i') }}@if ($receipt->approval_note) · {{ $receipt->approval_note }}@endif</p>
+                @endif
+            </div>
+        @endif
         <div>
             <p class="text-xs text-slate-500">Dibuat oleh</p>
             <p class="mt-1 text-sm text-slate-700">{{ $receipt->creator?->name ?? '—' }} · {{ $receipt->created_at->format('d/m/Y H:i') }}</p>
@@ -212,9 +235,60 @@
         </div>
     @endif
 
+    @if ($putaway)
+        <div class="card mt-6">
+            <div class="flex flex-col gap-2 border-b border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h2 class="flex items-center gap-2 text-base font-semibold text-slate-900"><x-heroicon-o-arrows-right-left class="size-5 text-slate-400" /> Putaway dari Area Terima</h2>
+                    <p class="mt-0.5 text-sm text-slate-500">{{ number_format($putaway['done'], 0, ',', '.') }} dari {{ number_format($putaway['total'], 0, ',', '.') }} pcs sudah di rak{{ $putaway['remaining'] ? ', sisa '.number_format($putaway['remaining'], 0, ',', '.').' pcs di '.$putaway['receipt']['area'] : '. Selesai.' }} Di Android: menu Putaway, scan koli / SKU lalu scan rak.</p>
+                </div>
+            </div>
+            @if ($receipt->awaitsPutaway())
+                <div class="divide-y divide-slate-100">
+                    @foreach ($putaway['cartons'] as $c)
+                        <form method="POST" action="{{ route('inventory.receipts.putaway', $receipt) }}" class="flex flex-wrap items-center gap-3 px-5 py-2.5 text-sm">
+                            @csrf
+                            <input type="hidden" name="carton_id" value="{{ $c['id'] }}">
+                            <span class="font-mono font-medium text-slate-900">{{ $c['code'] }}</span>
+                            <span class="text-slate-600">{{ $c['sku'] }} · {{ $c['qty'] }} pcs</span>
+                            @can('receipts.putaway')
+                                <select name="to_location_id" class="form-input w-44" required>
+                                    <option value="">Rak tujuan…</option>
+                                    @foreach ($racks as $rack)<option value="{{ $rack->id }}" @selected($c['suggested'] === $rack->code)>{{ $rack->code }}</option>@endforeach
+                                </select>
+                                <button class="btn-secondary">Taruh</button>
+                            @endcan
+                        </form>
+                    @endforeach
+                    @foreach ($putaway['items'] as $i)
+                        @if ($i['loose_remaining'] > 0)
+                            <form method="POST" action="{{ route('inventory.receipts.putaway', $receipt) }}" class="flex flex-wrap items-center gap-3 px-5 py-2.5 text-sm">
+                                @csrf
+                                <input type="hidden" name="item_id" value="{{ $i['id'] }}">
+                                <span class="font-mono font-medium text-slate-900">{{ $i['sku'] }}</span>
+                                <span class="text-slate-600">sisa {{ $i['loose_remaining'] }} pcs</span>
+                                @can('receipts.putaway')
+                                    <input type="number" name="qty" class="form-input w-24" min="1" max="{{ $i['loose_remaining'] }}" value="{{ $i['loose_remaining'] }}" required>
+                                    <select name="to_location_id" class="form-input w-44" @required($receipt->putaway_rack_scan !== 'optional')>
+                                        <option value="">{{ $receipt->putaway_rack_scan === 'optional' ? 'Tanpa bin' : 'Rak tujuan…' }}</option>
+                                        @foreach ($racks as $rack)<option value="{{ $rack->id }}" @selected(($i['suggested']['code'] ?? null) === $rack->code)>{{ $rack->code }}</option>@endforeach
+                                    </select>
+                                    <button class="btn-secondary">Taruh</button>
+                                @endcan
+                            </form>
+                        @endif
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    @endif
+
     <p class="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
         @if ($receipt->isDraft())
-            <x-heroicon-o-information-circle class="size-4" /> Stok belum bertambah. Klik Terima setelah barang dicek dan ditaruh di lokasi bin.
+            <x-heroicon-o-information-circle class="size-4" /> Stok belum bertambah. Klik {{ $receipt->requiresApproval() ? 'Ajukan Terima' : 'Terima' }} setelah barang dicek{{ $receipt->stagesPutaway() ? '.' : ' dan ditaruh di lokasi bin.' }}
+            @if ($receipt->approval_note)<span class="text-rose-600">Ditolak: {{ $receipt->approval_note }}</span>@endif
+        @elseif ($receipt->isPendingApproval())
+            <x-heroicon-o-clock class="size-4" /> Menunggu persetujuan kepala gudang. Stok belum bertambah; dokumen terkunci sampai disetujui atau ditolak.
         @else
             <x-heroicon-o-lock-closed class="size-4" /> Penerimaan yang sudah diterima tidak bisa diubah. Untuk koreksi, catat penyesuaian stok.
         @endif

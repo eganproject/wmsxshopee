@@ -786,6 +786,10 @@ export type WarehouseForm = {
     carton_label: CartonLabelMode;
     /** Simpan sebagai: pcs (koli dibuka saat diterima) atau whole (koli utuh di rak). */
     carton_storage: "pcs" | "whole";
+    /** Naik rak: direct (bin di dokumen) atau staged (Area Terima lalu scan rak di Android). */
+    receiving_putaway: PutawayMode;
+    receiving_approval: boolean;
+    putaway_rack_scan: RackScanMode;
     notes: string | null;
     is_active: boolean;
   };
@@ -794,6 +798,8 @@ export type WarehouseForm = {
     receiving_units: { value: "pcs" | "carton"; label: string; hint: string }[];
     carton_labels: { value: CartonLabelMode; label: string; hint: string }[];
     carton_storages: { value: "pcs" | "whole"; label: string; hint: string }[];
+    putaway_modes: { value: PutawayMode; label: string; hint: string }[];
+    rack_scans: { value: RackScanMode; label: string; hint: string }[];
   };
   urls: { back: string };
 };
@@ -1081,7 +1087,14 @@ export type ReceiptDetail = {
     has_cartons: boolean;
     cartons_total: number;
     carton_label: CartonLabelMode;
+    requires_approval: boolean;
+    stages_putaway: boolean;
+    rack_scan: RackScanMode;
+    approval: { submitter: string | null; submitted_at: string | null; approver: string | null; approved_at: string | null; note: string | null; rejected: boolean } | null;
   };
+  /** Putaway terpisah: sisa koli & pcs di Area Terima (null bila gudang naik rak langsung atau belum diterima). */
+  putaway: PutawayPending | null;
+  racks: { id: number; code: string }[];
   items: {
     no: number;
     sku: string;
@@ -1099,14 +1112,24 @@ export type ReceiptDetail = {
   }[];
   /** Koli berlabel yang tercatat saat diterima (kosong bila gudang tidak melabeli koli). */
   cartons: CartonRow[];
-  can: { edit: boolean; delete: boolean; receive: boolean };
+  can: { edit: boolean; delete: boolean; receive: boolean; approve: boolean; putaway: boolean };
   urls: { list: string; edit: string; labels: string | null; cartons: string | null };
   history: ActivityHistoryData;
+};
+export type PutawayMode = "direct" | "staged";
+export type RackScanMode = "required" | "list" | "optional";
+export type PutawayPending = {
+  receipt: { id: number; number: string; status: string; status_label: string; rack_scan: RackScanMode; warehouse: { id: number; code: string }; area: string | null; url: string | null };
+  cartons: { id: number; code: string; sku: string; name: string; qty: number; suggested: string | null }[];
+  items: { id: number; variant_id: number; sku: string; barcode: string | null; name: string; qty_received: number; qty_putaway: number; loose_total: number; loose_remaining: number; suggested: { id: number; code: string } | null; cartons_pending: number }[];
+  remaining: number;
+  done: number;
+  total: number;
 };
 
 /* ---------- Koli berlabel ---------- */
 export type CartonLabelMode = "none" | "print" | "scan";
-export type CartonStatus = { key: "stored" | "opened" | "empty" | "broken_down" | "shipped"; label: string; color: string; hint: string };
+export type CartonStatus = { key: "pending" | "stored" | "opened" | "empty" | "broken_down" | "shipped"; label: string; color: string; hint: string };
 export type CartonRow = {
   id: number;
   code: string;

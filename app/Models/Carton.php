@@ -19,6 +19,7 @@ class Carton extends Model
     use ScopedToWarehouse;
 
     public const STATUSES = [
+        'pending' => ['label' => 'Menunggu putaway', 'color' => 'amber', 'hint' => 'Koli masih di Area Terima; scan koli lalu scan rak di menu Putaway untuk menaruhnya.'],
         'stored' => ['label' => 'Di rak', 'color' => 'emerald', 'hint' => 'Koli utuh, isinya tersimpan di rak / bin yang tercatat.'],
         'opened' => ['label' => 'Dibuka', 'color' => 'amber', 'hint' => 'Sebagian isi sudah diambil; isi sekarang lebih kecil dari isi awal.'],
         'empty' => ['label' => 'Habis', 'color' => 'slate', 'hint' => 'Seluruh isi sudah diambil. Kardusnya boleh dibuang.'],
@@ -27,7 +28,7 @@ class Carton extends Model
     ];
 
     /** Status yang masih punya isi di gudang ini. */
-    public const ACTIVE_STATUSES = ['stored', 'opened'];
+    public const ACTIVE_STATUSES = ['pending', 'stored', 'opened'];
 
     public const SOURCES = ['receipt' => 'Penerimaan', 'import' => 'Impor koli lama', 'transfer' => 'Transfer antar gudang'];
 

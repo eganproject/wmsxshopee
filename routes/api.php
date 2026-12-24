@@ -242,6 +242,9 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::get('receipts/{receipt}/form', [ApiGoodsReceiptController::class, 'form'])->middleware('can:receipts.create')->name('receipts.edit');
         Route::put('receipts/{receipt}', [ApiGoodsReceiptController::class, 'update'])->middleware('can:receipts.create')->name('receipts.update');
         Route::post('receipts/{receipt}/receive', [ApiGoodsReceiptController::class, 'receive'])->middleware('can:receipts.receive')->name('receipts.receive');
+        Route::post('receipts/{receipt}/approve', [ApiGoodsReceiptController::class, 'approve'])->middleware('can:receipts.approve')->name('receipts.approve');
+        Route::post('receipts/{receipt}/reject', [ApiGoodsReceiptController::class, 'reject'])->middleware('can:receipts.approve')->name('receipts.reject');
+        Route::post('receipts/{receipt}/putaway', [ApiGoodsReceiptController::class, 'putaway'])->middleware('can:receipts.putaway')->name('receipts.putaway');
         Route::delete('receipts/{receipt}', [ApiGoodsReceiptController::class, 'destroy'])->middleware('can:receipts.delete')->name('receipts.destroy');
 
         // Koli berlabel (halaman Koli & tujuan QR /k/KODE).

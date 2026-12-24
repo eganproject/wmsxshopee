@@ -75,6 +75,8 @@ return [
                 'view' => 'Lihat penerimaan barang',
                 'create' => 'Buat & ubah draft penerimaan',
                 'receive' => 'Konfirmasi diterima (stok masuk)',
+                'approve' => 'Setujui / tolak penerimaan di gudang yang memakai persetujuan',
+                'putaway' => 'Putaway: pindahkan barang dari Area Terima ke rak',
                 'delete' => 'Hapus draft penerimaan',
             ],
         ],

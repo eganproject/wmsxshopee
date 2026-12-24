@@ -18,8 +18,14 @@ class GoodsReceipt extends Model
     public const STATUSES = [
         'draft' => ['label' => 'Draft', 'color' => 'slate',
             'hint' => 'Barang sudah dicatat tapi belum dikonfirmasi diterima. Stok belum bertambah dan dokumen masih bisa diubah.'],
+        'pending_approval' => ['label' => 'Menunggu Persetujuan', 'color' => 'amber',
+            'hint' => 'Petugas sudah mengajukan Terima. Stok belum bertambah sampai kepala gudang menyetujui; bila ditolak kembali jadi Draft.'],
         'received' => ['label' => 'Diterima', 'color' => 'emerald',
             'hint' => 'Penerimaan sudah dikonfirmasi: barang baik masuk stok bin, barang rusak masuk Stok Rusak. Dokumen terkunci.'],
+        'putaway' => ['label' => 'Menunggu Putaway', 'color' => 'sky',
+            'hint' => 'Stok sudah masuk ke Area Terima (tidak dipakai picking). Petugas memindahkannya ke rak lewat menu Putaway: scan koli / SKU lalu scan rak.'],
+        'completed' => ['label' => 'Selesai', 'color' => 'emerald',
+            'hint' => 'Semua barang penerimaan ini sudah dipindah dari Area Terima ke rak.'],
     ];
 
     protected $fillable = [
@@ -30,6 +36,9 @@ class GoodsReceipt extends Model
         'receiving_unit',
         'carton_label',
         'carton_storage',
+        'receiving_putaway',
+        'receiving_approval',
+        'putaway_rack_scan',
         'receipt_date',
         'supplier_reference',
         'attachment_path',
@@ -38,6 +47,12 @@ class GoodsReceipt extends Model
         'created_by',
         'received_by',
         'received_at',
+        'submitted_by',
+        'submitted_at',
+        'approved_by',
+        'approved_at',
+        'approval_note',
+        'completed_at',
     ];
 
     protected function casts(): array
@@ -45,6 +60,10 @@ class GoodsReceipt extends Model
         return [
             'receipt_date' => 'date',
             'received_at' => 'datetime',
+            'submitted_at' => 'datetime',
+            'approved_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'receiving_approval' => 'boolean',
         ];
     }
 
@@ -103,6 +122,49 @@ class GoodsReceipt extends Model
     public function isDraft(): bool
     {
         return $this->status === 'draft';
+    }
+
+    public function isPendingApproval(): bool
+    {
+        return $this->status === 'pending_approval';
+    }
+
+    /** Stok sudah masuk (diterima, menunggu putaway, atau selesai). */
+    public function isPosted(): bool
+    {
+        return in_array($this->status, ['received', 'putaway', 'completed'], true);
+    }
+
+    public function awaitsPutaway(): bool
+    {
+        return $this->status === 'putaway';
+    }
+
+    /** Salinan setelan gudang: stok masuk Area Terima dulu, lalu putaway lewat scan. */
+    public function stagesPutaway(): bool
+    {
+        return $this->receiving_putaway === 'staged';
+    }
+
+    /** Setelan scan rak dibaca dari gudang saat putaway (operasional), bukan snapshot saat dokumen dibuat. */
+    public function rackScanMode(): string
+    {
+        return $this->warehouse?->putaway_rack_scan ?? $this->putaway_rack_scan ?? 'optional';
+    }
+
+    public function requiresApproval(): bool
+    {
+        return (bool) $this->receiving_approval;
+    }
+
+    public function submitter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by');
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
     }
 
     /** Dokumen dibuat di gudang bermode koli (salinan setelan saat dibuat). */

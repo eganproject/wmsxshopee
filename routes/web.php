@@ -44,6 +44,7 @@ use App\Http\Controllers\Master\WarehouseController;
 use App\Http\Controllers\Master\ZoneController;
 use App\Http\Controllers\Mobile\AppController as MobileAppController;
 use App\Http\Controllers\Mobile\CartonController as MobileCartonController;
+use App\Http\Controllers\Mobile\PutawayController as MobilePutawayController;
 use App\Http\Controllers\Mobile\CatalogController as MobileCatalogController;
 use App\Http\Controllers\Mobile\HandoverController as MobileHandoverController;
 use App\Http\Controllers\Mobile\HomeController as MobileHomeController;
@@ -248,6 +249,9 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('receipts/{receipt}/edit', [GoodsReceiptController::class, 'edit'])->middleware('can:receipts.create')->name('receipts.edit');
         Route::put('receipts/{receipt}', [GoodsReceiptController::class, 'update'])->middleware('can:receipts.create')->name('receipts.update');
         Route::post('receipts/{receipt}/receive', [GoodsReceiptController::class, 'receive'])->middleware('can:receipts.receive')->name('receipts.receive');
+        Route::post('receipts/{receipt}/approve', [GoodsReceiptController::class, 'approve'])->middleware('can:receipts.approve')->name('receipts.approve');
+        Route::post('receipts/{receipt}/reject', [GoodsReceiptController::class, 'reject'])->middleware('can:receipts.approve')->name('receipts.reject');
+        Route::post('receipts/{receipt}/putaway', [GoodsReceiptController::class, 'putaway'])->middleware('can:receipts.putaway')->name('receipts.putaway');
         Route::delete('receipts/{receipt}', [GoodsReceiptController::class, 'destroy'])->middleware('can:receipts.delete')->name('receipts.destroy');
 
         // Koli berlabel: daftar, detail (ambil sebagian / pindah rak), impor koli dari sistem lama.
@@ -539,6 +543,14 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::post('receipts', [MobileReceiptController::class, 'mobileStore'])->middleware('can:receipts.create')->name('receipts.store');
         Route::get('receipts/{receipt}', [MobileReceiptController::class, 'mobileShow'])->middleware('can:receipts.view')->name('receipts.show');
         Route::post('receipts/{receipt}/receive', [MobileReceiptController::class, 'mobileReceive'])->middleware('can:receipts.receive')->name('receipts.receive');
+        Route::post('receipts/{receipt}/approve', [MobileReceiptController::class, 'mobileApprove'])->middleware('can:receipts.approve')->name('receipts.approve');
+        Route::post('receipts/{receipt}/reject', [MobileReceiptController::class, 'mobileReject'])->middleware('can:receipts.approve')->name('receipts.reject');
+
+        // Putaway terpisah: antrean dokumen Menunggu Putaway, scan koli / SKU lalu scan rak.
+        Route::get('putaway', [MobilePutawayController::class, 'index'])->middleware('can:receipts.putaway')->name('putaway');
+        Route::get('putaway/{receipt}', [MobilePutawayController::class, 'show'])->middleware('can:receipts.putaway')->name('putaway.show');
+        Route::get('putaway/{receipt}/find', [MobilePutawayController::class, 'find'])->middleware('can:receipts.putaway')->name('putaway.find');
+        Route::post('putaway/{receipt}', [MobilePutawayController::class, 'store'])->middleware('can:receipts.putaway')->name('putaway.store');
 
         // Koli: scan QR koli → isi & rak, ambil sebagian, pindah rak dengan scan label rak.
         Route::get('cartons', [MobileCartonController::class, 'index'])->middleware('can:cartons.view')->name('cartons');

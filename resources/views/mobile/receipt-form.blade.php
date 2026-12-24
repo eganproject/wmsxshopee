@@ -110,7 +110,10 @@
         {{-- Setelah diterima: panduan simpan ke rak --}}
         <template x-if="result">
             <div class="stack">
-                <div class="banner ok"><x-m-icon name="check" size="s" /><div><b x-text="result.number"></b><span x-text="result.message"></span></div></div>
+                <div class="banner" :class="result.submitted ? 'warn' : 'ok'"><x-m-icon name="clock" size="s" x-show="result.submitted" /><x-m-icon name="check" size="s" x-show="!result.submitted" /><div><b x-text="result.number"></b><span x-text="result.message"></span></div></div>
+                <template x-if="result.received && result.staged">
+                    <div class="banner plain"><x-m-icon name="move" size="s" /><div>Barang menunggu di <b>Area Terima</b>. Naikkan ke rak lewat menu <a href="{{ route('mobile.putaway') }}" style="text-decoration:underline">Putaway</a>.</div></div>
+                </template>
                 <template x-if="result.putaway?.length">
                     <div>
                         <div class="h2">Simpan ke rak <span class="muted" style="font-size:12px">scan label rak untuk konfirmasi</span></div>

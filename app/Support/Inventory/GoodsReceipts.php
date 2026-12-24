@@ -170,8 +170,81 @@ class GoodsReceipts
     }
 
     /**
+     * Tombol Terima: gudang yang memakai persetujuan hanya mengajukan (Menunggu
+     * Persetujuan, stok belum masuk); gudang lain langsung memposting stok.
+     * Mengembalikan true bila stok sudah masuk.
+     *
+     * @throws ValidationException
+     */
+    public static function submit(GoodsReceipt $receipt, int $userId, ?StockService $stock = null): bool
+    {
+        if (! $receipt->requiresApproval()) {
+            self::post($receipt, $userId, $stock);
+
+            return true;
+        }
+
+        DB::transaction(function () use ($receipt, $userId) {
+            $locked = GoodsReceipt::whereKey($receipt->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->isDraft()) {
+                throw ValidationException::withMessages(['receipt' => "{$receipt->number} sudah diajukan atau diterima sebelumnya."]);
+            }
+            self::assertPostable($locked);
+            $locked->update(['status' => 'pending_approval', 'submitted_by' => $userId, 'submitted_at' => now(), 'approval_note' => null]);
+        });
+        $receipt->refresh();
+
+        return false;
+    }
+
+    /** Kepala gudang menyetujui: stok masuk seperti Terima biasa. */
+    public static function approve(GoodsReceipt $receipt, int $userId, ?string $note = null, ?StockService $stock = null): void
+    {
+        if (! $receipt->isPendingApproval()) {
+            throw ValidationException::withMessages(['receipt' => "{$receipt->number} tidak sedang menunggu persetujuan."]);
+        }
+        $receipt->forceFill(['approved_by' => $userId, 'approved_at' => now(), 'approval_note' => $note])->save();
+        self::post($receipt, $userId, $stock);
+    }
+
+    /** Ditolak: kembali jadi Draft supaya petugas memperbaiki, catatan penolakan tersimpan. */
+    public static function reject(GoodsReceipt $receipt, int $userId, string $note): void
+    {
+        DB::transaction(function () use ($receipt, $userId, $note) {
+            $locked = GoodsReceipt::whereKey($receipt->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->isPendingApproval()) {
+                throw ValidationException::withMessages(['receipt' => "{$receipt->number} tidak sedang menunggu persetujuan."]);
+            }
+            $locked->update(['status' => 'draft', 'approved_by' => $userId, 'approved_at' => now(), 'approval_note' => $note]);
+        });
+        $receipt->refresh();
+    }
+
+    /**
+     * Syarat dokumen bisa diposting: ada barang, lokasi bin aktif dan di gudang ini.
+     *
+     * @throws ValidationException
+     */
+    protected static function assertPostable(GoodsReceipt $receipt): void
+    {
+        $receipt->load(['items.location']);
+        $lines = $receipt->items->where('qty_received', '>', 0);
+        $damaged = $receipt->items->where('qty_damaged', '>', 0);
+
+        if ($lines->isEmpty() && $damaged->isEmpty()) {
+            throw ValidationException::withMessages(['items' => 'Belum ada barang dengan jumlah diterima atau rusak lebih dari 0.']);
+        }
+
+        $inactive = $lines->first(fn ($item) => $item->location && (! $item->location->is_active || $item->location->warehouse_id !== $receipt->warehouse_id));
+        if ($inactive) {
+            throw ValidationException::withMessages(['items' => "Lokasi {$inactive->location->code} sudah nonaktif atau bukan di gudang ini. Ubah lokasinya dulu."]);
+        }
+    }
+
+    /**
      * Ubah status jadi Diterima dan catat Barang Masuk untuk qty kondisi baik;
-     * barang rusak masuk Stok Rusak gudang.
+     * barang rusak masuk Stok Rusak gudang. Gudang putaway terpisah: stok masuk
+     * Area Terima dan status jadi Menunggu Putaway.
      *
      * @throws ValidationException
      */
@@ -182,22 +255,19 @@ class GoodsReceipts
         DB::transaction(function () use ($receipt, $userId, $stock) {
             $receipt = GoodsReceipt::whereKey($receipt->id)->lockForUpdate()->firstOrFail();
 
-            if (! $receipt->isDraft()) {
+            if ($receipt->isPosted()) {
                 throw ValidationException::withMessages(['receipt' => "{$receipt->number} sudah diterima sebelumnya."]);
             }
+            if ($receipt->requiresApproval() && ! $receipt->isPendingApproval()) {
+                throw ValidationException::withMessages(['receipt' => "{$receipt->number} harus diajukan dan disetujui dulu sebelum stok masuk."]);
+            }
 
-            $receipt->load(['supplier', 'items.location']);
+            self::assertPostable($receipt);
+            $receipt->load(['supplier', 'warehouse']);
             $lines = $receipt->items->where('qty_received', '>', 0);
             $damaged = $receipt->items->where('qty_damaged', '>', 0);
-
-            if ($lines->isEmpty() && $damaged->isEmpty()) {
-                throw ValidationException::withMessages(['items' => 'Belum ada barang dengan jumlah diterima atau rusak lebih dari 0.']);
-            }
-
-            $inactive = $lines->first(fn ($item) => $item->location && (! $item->location->is_active || $item->location->warehouse_id !== $receipt->warehouse_id));
-            if ($inactive) {
-                throw ValidationException::withMessages(['items' => "Lokasi {$inactive->location->code} sudah nonaktif atau bukan di gudang ini. Ubah lokasinya dulu."]);
-            }
+            // Putaway terpisah: semua barang baik masuk Area Terima dulu; bin di baris jadi saran tujuan putaway.
+            $area = $receipt->stagesPutaway() ? $receipt->warehouse->receivingArea() : null;
 
             $movement = null;
 
@@ -211,7 +281,7 @@ class GoodsReceipts
                     'created_by' => $userId,
                 ], $lines->map(fn ($item) => [
                     'product_variant_id' => $item->product_variant_id,
-                    'to_location_id' => $item->warehouse_location_id,
+                    'to_location_id' => $area?->id ?? $item->warehouse_location_id,
                     'qty' => $item->qty_received,
                     'notes' => $item->notes,
                 ])->values()->all());
@@ -226,7 +296,7 @@ class GoodsReceipts
                 ])->values()->all(), $userId);
 
             $receipt->update([
-                'status' => 'received',
+                'status' => $area && $lines->isNotEmpty() ? 'putaway' : 'received',
                 'stock_movement_id' => $movement?->id,
                 'received_by' => $userId,
                 'received_at' => now(),
@@ -239,6 +309,11 @@ class GoodsReceipts
         $receipt->refresh()->load('movement');
     }
 
+    public static function submittedMessage(GoodsReceipt $receipt): string
+    {
+        return "Penerimaan {$receipt->number} diajukan, menunggu persetujuan kepala gudang. Stok belum bertambah.";
+    }
+
     public static function receivedMessage(GoodsReceipt $receipt): string
     {
         $damaged = (int) $receipt->items()->sum('qty_damaged');
@@ -246,7 +321,7 @@ class GoodsReceipts
         $cartons = $receipt->labelsCartons() ? $receipt->cartons()->count() : 0;
 
         return "Penerimaan {$receipt->number} diterima."
-            .($receipt->movement ? " Stok masuk lewat {$receipt->movement->number}." : '')
+            .($receipt->movement ? " Stok masuk lewat {$receipt->movement->number}".($receipt->awaitsPutaway() ? ' ke Area Terima, menunggu putaway.' : '.') : '')
             .($damaged ? " {$damaged} barang rusak masuk Stok Rusak." : '')
             .($cartons ? " {$cartons} koli tercatat".($receipt->carton_label === 'print' ? ', label siap dicetak.' : '.') : '');
     }

@@ -16,6 +16,7 @@ class GoodsReceiptItem extends Model
         'carton_qtys',
         'carton_codes',
         'loose_qty',
+        'qty_putaway',
         'qty_ordered',
         'qty_received',
         'qty_damaged',
@@ -31,6 +32,7 @@ class GoodsReceiptItem extends Model
             'carton_qtys' => 'array',
             'carton_codes' => 'array',
             'loose_qty' => 'integer',
+            'qty_putaway' => 'integer',
         ];
     }
 

@@ -9,11 +9,12 @@ import { AppLink } from "@/components/ui/app-link";
 import { ActivityHistory } from "@/components/order-detail/activity-history";
 import { DocAction, DocStatusBadge, InfoCell } from "../doc-shared";
 import { CartonBadge } from "../cartons/carton-badge";
+import { ReceiptApproval, ReceiptPutaway } from "./receipt-putaway";
 
 const th = "h-8 px-4 py-0 font-normal";
 
 export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
-  const { receipt: r, items, can, cartons } = data;
+  const { receipt: r, items, can, cartons, putaway, racks } = data;
 
   return (
     <>
@@ -51,23 +52,41 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
               <PencilSquareIcon className="size-5" /> Edit
             </AppLink>
           )}
-          {can.receive && (
-            <DocAction
-              url={`/api/inventory/receipts/${r.id}/receive`}
-              className="btn-primary"
-              confirm={{
-                title: "Konfirmasi diterima?",
-                message: `Stok ${r.totals.received} barang kondisi baik akan masuk ke lokasi bin. Setelah ini dokumen tidak bisa diubah.`,
-                confirmText: "Terima",
-                variant: "primary",
-              }}
-              label={
-                <>
-                  <CheckIcon className="size-5" /> Terima
-                </>
-              }
-            />
-          )}
+          {can.receive &&
+            (r.requires_approval ? (
+              <DocAction
+                url={`/api/inventory/receipts/${r.id}/receive`}
+                className="btn-primary"
+                confirm={{
+                  title: "Ajukan penerimaan?",
+                  message: `Dokumen menjadi Menunggu Persetujuan. Stok ${r.totals.received} barang baru masuk setelah disetujui. Setelah ini dokumen tidak bisa diubah.`,
+                  confirmText: "Ajukan",
+                  variant: "primary",
+                }}
+                label={
+                  <>
+                    <CheckIcon className="size-5" /> Ajukan Terima
+                  </>
+                }
+              />
+            ) : (
+              <DocAction
+                url={`/api/inventory/receipts/${r.id}/receive`}
+                className="btn-primary"
+                confirm={{
+                  title: "Konfirmasi diterima?",
+                  message: `Stok ${r.totals.received} barang kondisi baik akan masuk ${r.stages_putaway ? "ke Area Terima lalu menunggu putaway" : "ke lokasi bin"}. Setelah ini dokumen tidak bisa diubah.`,
+                  confirmText: "Terima",
+                  variant: "primary",
+                }}
+                label={
+                  <>
+                    <CheckIcon className="size-5" /> Terima
+                  </>
+                }
+              />
+            ))}
+          {can.approve && <ReceiptApproval receipt={r} />}
         </div>
       </div>
 
@@ -153,6 +172,18 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
             <span className="text-slate-400">Belum diterima</span>
           )}
         </InfoCell>
+        {r.approval && (
+          <InfoCell label="Persetujuan" muted>
+            {r.approval.approver ? (
+              <>
+                {r.approval.rejected ? "Ditolak" : "Disetujui"} {r.approval.approver} · {r.approval.approved_at}
+              </>
+            ) : (
+              <>Diajukan {r.approval.submitter ?? "—"} · {r.approval.submitted_at}</>
+            )}
+            {r.approval.note && <p className={clsx("text-xs", r.approval.rejected ? "text-rose-600" : "text-slate-500")}>{r.approval.note}</p>}
+          </InfoCell>
+        )}
         {r.notes && (
           <InfoCell label="Catatan" className="sm:col-span-2 lg:col-span-4" muted>
             <span className="whitespace-pre-line">{r.notes}</span>
@@ -312,10 +343,16 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
         </div>
       )}
 
+      {putaway && <ReceiptPutaway receipt={r} putaway={putaway} racks={racks} canPutaway={can.putaway} />}
+
       <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
         {r.is_draft ? (
           <>
-            <InformationCircleIcon className="size-4" /> Stok belum bertambah. Klik Terima setelah barang dicek dan ditaruh di lokasi bin.
+            <InformationCircleIcon className="size-4" /> Stok belum bertambah. {r.requires_approval ? "Klik Ajukan Terima; stok masuk setelah disetujui." : r.stages_putaway ? "Klik Terima setelah barang dicek; stok masuk ke Area Terima lalu dinaikkan ke rak lewat Putaway." : "Klik Terima setelah barang dicek dan ditaruh di lokasi bin."}
+          </>
+        ) : r.status.key === "pending_approval" ? (
+          <>
+            <InformationCircleIcon className="size-4" /> Menunggu persetujuan. Stok belum bertambah sampai pemegang hak Setujui Penerimaan menyetujui.
           </>
         ) : (
           <>
