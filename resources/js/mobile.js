@@ -2098,6 +2098,12 @@ Alpine.data('signApp', (config) => ({
 
 Alpine.data('receiptApp', (config) => ({
     data: null,
+    // Setelan alur gudang aktif: terima per koli (isi tiap koli boleh beda) dan bin wajib.
+    cartons: !!config.cartons,
+    // Label koli: 'scan' = tiap koli punya QR dari supplier/sistem lama yang harus discan;
+    // 'print' = Optima memberi kode & label setelah diterima; 'none' = koli hanya alat hitung.
+    cartonLabel: config.cartonLabel || 'none',
+    binRequired: !!config.binRequired,
     supplier: '',
     reference: '',
     notes: '',
@@ -2133,8 +2139,10 @@ Alpine.data('receiptApp', (config) => ({
         if (this.result) return this.confirmPutaway(code);
         const hit = await resolveCode(code).catch(() => null);
         if (!hit) {
+            // Mode scan QR koli: kode yang bukan barang/rak dianggap label koli untuk baris aktif.
+            if (this.cartons && this.cartonLabel === 'scan' && this.active !== null) return this.addCartonCode(code);
             bridge.feedback('error');
-            return toast(`Kode "${code}" tidak dikenal.`, 'bad');
+            return toast(this.cartons && this.cartonLabel === 'scan' ? `Kode "${code}" tidak dikenal. Scan barangnya dulu, lalu QR tiap kolinya.` : `Kode "${code}" tidak dikenal.`, 'bad', 4000);
         }
         if (hit.type === 'location') {
             if (this.active === null) {
@@ -2146,31 +2154,89 @@ Alpine.data('receiptApp', (config) => ({
             return toast(`${this.lines[this.active].sku} → ${hit.item.code}`, 'ok', 1800);
         }
         if (hit.type === 'bundle') {
-            hit.item.items.forEach((i) => this.add(this.data.variants.get(i.variant_id), i.qty));
+            // Paket discan: isinya masuk sebagai pcs (lepas bila gudang bermode koli).
+            hit.item.items.forEach((i) => this.add(this.data.variants.get(i.variant_id), i.qty, true));
         } else {
             this.add(hit.item, 1);
         }
         bridge.feedback('scan');
     },
 
-    add(variant, qty) {
+    /** Tambah barang: mode satuan menambah pcs, mode koli menambah 1 koli (atau pcs lepas bila loose). */
+    add(variant, qty, loose = false) {
         if (!variant) return;
         const index = this.lines.findIndex((l) => l.variant_id === variant.id);
         if (index >= 0) {
-            this.lines[index].received += qty;
+            const line = this.lines[index];
+            if (!this.cartons) line.received += qty;
+            else if (loose) line.loose += qty;
+            else this.setCartons(line, line.cartons.length + qty);
             this.active = index;
             return;
         }
+        const per = Number(variant.per) || 0;
         this.lines.unshift({
             variant_id: variant.id,
             sku: variant.sku,
             name: variantLabel(variant),
-            received: qty,
+            received: this.cartons ? 0 : qty,
             damaged: 0,
+            // Mode koli: isi per koli dari produk jadi nilai awal tiap koli, bisa diubah per koli.
+            per,
+            cartons: this.cartons && !loose ? Array.from({ length: qty }, () => per) : [],
+            // Mode scan: kode QR tiap koli, sejajar dengan cartons[j].
+            codes: this.cartons && !loose ? Array.from({ length: qty }, () => '') : [],
+            loose: this.cartons && loose ? qty : 0,
+            open: false,
             // Lokasi tetap SKU jadi saran awal; boleh dikosongkan (stok masuk tanpa bin).
             location_id: variant.bins?.[0] ?? '',
         });
         this.active = 0;
+    },
+
+    /** Ubah jumlah koli: koli lama tetap isinya, koli baru memakai isi per koli. */
+    setCartons(line, count) {
+        const n = Math.max(0, Math.min(500, parseInt(count) || 0));
+        const fill = Number(line.per) || line.cartons[line.cartons.length - 1] || 0;
+        line.cartons = n <= line.cartons.length ? line.cartons.slice(0, n) : [...line.cartons, ...Array.from({ length: n - line.cartons.length }, () => fill)];
+        line.codes = n <= line.codes.length ? line.codes.slice(0, n) : [...line.codes, ...Array.from({ length: n - line.codes.length }, () => '')];
+    },
+
+    /** Mode scan QR koli: isi kode pada koli pertama yang belum berkode, atau tambah koli baru. */
+    addCartonCode(code) {
+        const line = this.lines[this.active];
+        if (this.lines.some((l) => l.codes.includes(code))) {
+            bridge.feedback('warn');
+            return toast(`QR ${code} sudah discan.`, 'warn');
+        }
+        let j = line.codes.findIndex((c) => !c);
+        if (j < 0) {
+            this.setCartons(line, line.cartons.length + 1);
+            j = line.cartons.length - 1;
+        }
+        line.codes[j] = code;
+        bridge.feedback('ok');
+        toast(`Koli ${j + 1} ${line.sku}: ${code}`, 'ok', 1800);
+    },
+
+    get missingCodes() {
+        return this.cartonLabel !== 'scan' ? 0 : this.lines.reduce((s, l) => s + l.codes.filter((c) => !c).length, 0);
+    },
+
+    /** Isi per koli diubah: samakan semua koli yang belum diubah satu per satu (semua koli bernilai sama). */
+    fillCartons(line) {
+        const per = Math.max(0, Number(line.per) || 0);
+        const uniform = line.cartons.every((q) => q === line.cartons[0]);
+        if (uniform) line.cartons = line.cartons.map(() => per);
+    },
+
+    lineTotal(line) {
+        if (!this.cartons) return Number(line.received || 0);
+        return line.cartons.reduce((s, q) => s + Number(q || 0), 0) + Number(line.loose || 0);
+    },
+
+    get totalCartons() {
+        return this.lines.reduce((s, l) => s + (l.cartons?.length || 0), 0);
     },
 
     remove(index) {
@@ -2183,7 +2249,7 @@ Alpine.data('receiptApp', (config) => ({
     },
 
     get totalReceived() {
-        return this.lines.reduce((s, l) => s + Number(l.received || 0), 0);
+        return this.lines.reduce((s, l) => s + this.lineTotal(l), 0);
     },
 
     async pickPhoto(event) {
@@ -2197,6 +2263,14 @@ Alpine.data('receiptApp', (config) => ({
     async submit(action) {
         if (!this.supplier) return toast('Pilih supplier dulu.', 'warn');
         if (!this.lines.length) return toast('Scan barang yang diterima dulu.', 'warn');
+        if (this.binRequired && this.lines.some((l) => !l.location_id)) {
+            bridge.feedback('warn');
+            return toast('Gudang ini mewajibkan rak: scan kode rak untuk tiap barang.', 'warn', 4000);
+        }
+        if (this.cartons && this.missingCodes > 0) {
+            bridge.feedback('warn');
+            return toast(`${this.missingCodes} koli belum discan QR-nya. Pilih barangnya lalu scan QR tiap koli.`, 'warn', 4500);
+        }
         this.busy = true;
         const body = new FormData();
         body.append('supplier_id', this.supplier);
@@ -2207,9 +2281,15 @@ Alpine.data('receiptApp', (config) => ({
         if (this.photo) body.append('attachment', this.photo, 'surat-jalan.jpg');
         this.lines.forEach((l, i) => {
             body.append(`items[${i}][product_variant_id]`, l.variant_id);
-            body.append(`items[${i}][qty_received]`, l.received || 0);
+            body.append(`items[${i}][qty_received]`, this.lineTotal(l));
             body.append(`items[${i}][qty_damaged]`, l.damaged || 0);
             body.append(`items[${i}][warehouse_location_id]`, l.location_id || '');
+            if (this.cartons) {
+                // Rincian koli: server menghitung ulang total pcs dari isi tiap koli + pcs lepas.
+                l.cartons.forEach((q, j) => body.append(`items[${i}][carton_qtys][${j}]`, Number(q) || 0));
+                if (this.cartonLabel === 'scan') l.codes.forEach((c, j) => body.append(`items[${i}][carton_codes][${j}]`, c));
+                body.append(`items[${i}][loose_qty]`, Number(l.loose) || 0);
+            }
         });
         try {
             const result = await outbox.send({ url: '/m/receipts', body, label: `Penerimaan ${this.lines.length} barang`, kind: 'receipt' });
@@ -2221,10 +2301,27 @@ Alpine.data('receiptApp', (config) => ({
             toast(result.data.message, 'ok', 4000);
             this.result = result.data;
             scanOptions = { hint: 'Scan label rak untuk konfirmasi' };
-            if (!result.data.putaway?.length) setTimeout(() => (window.location.href = config.indexUrl), 1500);
+            if (!result.data.putaway?.length && !result.data.cartons?.length) setTimeout(() => (window.location.href = config.indexUrl), 1800);
         } catch (e) {
             bridge.feedback('error');
             toast(e.message, 'bad', 6000);
+        } finally {
+            this.busy = false;
+        }
+    },
+
+    /** Cetak label koli hasil penerimaan ke printer Bluetooth (satu label per koli). */
+    async printCartons() {
+        const list = this.result?.cartons || [];
+        if (!list.length) return;
+        if (!printer.settings().address) return toast('Pilih printer Bluetooth dulu di menu Cetak Label.', 'warn', 4000);
+        this.busy = true;
+        try {
+            for (const c of list) await printer.printCanvas(printer.cartonLabel(c));
+            toast(`${list.length} label koli dikirim ke printer.`, 'ok');
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad', 5000);
         } finally {
             this.busy = false;
         }
@@ -2259,6 +2356,168 @@ Alpine.data('putawayApp', (rows) => ({
     },
     get remaining() {
         return this.rows.filter((r) => !this.confirmed[r.sku + r.location]).length;
+    },
+}));
+
+/* ---------- Putaway terpisah: scan koli / SKU lalu scan rak ---------- */
+Alpine.data('putawayStageApp', (config) => ({
+    data: config.data,
+    racks: config.racks || [],
+    code: '',
+    target: null,
+    qty: 1,
+    rackId: '',
+    busy: false,
+
+    init() {
+        useScan((code) => this.scan(code), { hint: 'Scan koli / barang, lalu rak' });
+    },
+
+    suggested() {
+        if (!this.target) return null;
+        return this.target.type === 'carton' ? this.target.carton.suggested : this.target.item.suggested?.code;
+    },
+
+    pick(target) {
+        this.target = target;
+        this.qty = target.type === 'item' ? target.item.loose_remaining : 1;
+        this.rackId = '';
+        scanOptions = { hint: 'Scan label rak tujuan' };
+    },
+
+    /** Belum ada target: cari koli / SKU. Sudah ada target: kode dianggap rak tujuan. */
+    async scan(raw) {
+        const code = String(raw || this.code).trim();
+        this.code = '';
+        if (!code) return;
+        if (this.target) return this.put({ to_code: code });
+        try {
+            const hit = await getJson(`${config.find}?code=${encodeURIComponent(code)}`);
+            if (hit.type === 'location') {
+                bridge.feedback('warn');
+                return toast(`${hit.location.code} adalah rak. Scan koli atau barangnya dulu.`, 'warn', 3500);
+            }
+            bridge.feedback('scan');
+            this.pick(hit);
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad', 4500);
+        }
+    },
+
+    async put(dest) {
+        if (!this.target || this.busy) return;
+        this.busy = true;
+        const body = { ...dest, scanned: !!dest.to_code };
+        if (this.target.type === 'carton') body.carton_id = this.target.carton.id;
+        else {
+            body.item_id = this.target.item.id;
+            body.qty = Math.max(1, parseInt(this.qty) || 1);
+        }
+        try {
+            const { message, completed, ...data } = await postJson(config.store, body);
+            this.data = data;
+            this.target = null;
+            this.rackId = '';
+            bridge.feedback('ok');
+            toast(message, 'ok', 3000);
+            scanOptions = { hint: 'Scan koli / barang, lalu rak' };
+            if (completed) setTimeout(() => (window.location.href = '/m/putaway'), 1500);
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad', 5000);
+        } finally {
+            this.busy = false;
+        }
+    },
+}));
+
+/* ---------- Koli berlabel QR ---------- */
+Alpine.data('cartonsApp', (config) => ({
+    code: '',
+    detail: null,
+    mode: null,
+    takeQty: '',
+    notes: '',
+    loading: false,
+    busy: false,
+
+    init() {
+        useScan((code) => this.scan(code), { hint: 'Scan QR koli' });
+        // Dibuka dari halaman scan umum (/m/scan) dengan kode koli: langsung tampilkan.
+        if (config.open) this.scan(config.open);
+    },
+
+    /** Scan: kode koli → buka detail; kode rak saat mode pindah → pindahkan koli ke rak itu. */
+    async scan(raw) {
+        const code = String(raw || this.code).trim();
+        this.code = '';
+        if (!code) return;
+        if (this.detail && this.mode === 'move') return this.move(code);
+        this.loading = true;
+        try {
+            const hit = await getJson(`${config.find}?code=${encodeURIComponent(code)}`);
+            if (hit.type === 'location') {
+                bridge.feedback('warn');
+                return toast(`${hit.location.code} adalah rak. Scan QR koli dulu, lalu pilih Pindah rak.`, 'warn', 4000);
+            }
+            this.detail = hit;
+            this.mode = null;
+            bridge.feedback(hit.other_warehouse ? 'warn' : 'ok');
+            scanOptions = { hint: 'Scan QR koli lain, atau rak saat memindah' };
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad', 4500);
+        } finally {
+            this.loading = false;
+        }
+    },
+
+    async take() {
+        const qty = parseInt(this.takeQty) || 0;
+        if (qty < 1) return toast('Isi jumlah pcs yang diambil.', 'warn');
+        if (qty > this.detail.carton.qty_current) return toast(`Isi koli hanya ${this.detail.carton.qty_current} pcs.`, 'warn');
+        this.busy = true;
+        try {
+            const data = await postJson(`${config.base}/${this.detail.carton.id}/take`, { qty, notes: this.notes });
+            this.apply(data);
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad', 5000);
+        } finally {
+            this.busy = false;
+        }
+    },
+
+    async move(code) {
+        if (this.busy) return;
+        this.busy = true;
+        try {
+            const data = await postJson(`${config.base}/${this.detail.carton.id}/move`, { to_code: code, notes: this.notes });
+            this.apply(data);
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad', 5000);
+        } finally {
+            this.busy = false;
+        }
+    },
+
+    apply(data) {
+        const { message, ...detail } = data;
+        this.detail = { ...this.detail, ...detail };
+        this.mode = null;
+        this.notes = '';
+        this.takeQty = '';
+        bridge.feedback('ok');
+        toast(message, 'ok', 3500);
+    },
+
+    close() {
+        this.detail = null;
+        this.mode = null;
+        scanOptions = { hint: 'Scan QR koli' };
+        if (config.open) history.replaceState(null, '', location.pathname);
     },
 }));
 
@@ -2858,11 +3117,13 @@ Alpine.data('printResi', (url) => ({
 /* Tombol aksi sederhana (POST JSON lalu muat ulang), cth. konfirmasi terima barang. */
 Alpine.data('postAction', (url, confirmText = '') => ({
     busy: false,
+    /** Isi tambahan (mis. catatan persetujuan) yang ikut dikirim. */
+    body: {},
     async go() {
         if (confirmText && !confirm(confirmText)) return;
         this.busy = true;
         try {
-            const data = await request(url, { method: 'POST', body: {} });
+            const data = await request(url, { method: 'POST', body: this.body || {} });
             toast(data.message || 'Tersimpan.', 'ok');
             setTimeout(() => window.location.reload(), 900);
         } catch (e) {

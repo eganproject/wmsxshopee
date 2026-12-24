@@ -18,7 +18,7 @@
                             <div class="t mono" style="font-size:13px">{{ $r->number }}</div>
                             <div class="m truncate">{{ $r->supplier?->name ?? '-' }} · {{ (int) $r->items_sum_qty_received }} pcs · {{ $r->created_at->translatedFormat('d M H.i') }}</div>
                         </div>
-                        <span @class(['chip', 'ok' => ! $r->isDraft(), 'warn' => $r->isDraft()])>{{ $r->statusLabel() }}</span>
+                        <span @class(['chip', 'ok' => $r->isPosted(), 'warn' => ! $r->isPosted()])>{{ $r->statusLabel() }}</span>
                     </{{ $canOpen ? 'a' : 'div' }}>
                 @endforeach
             </div>

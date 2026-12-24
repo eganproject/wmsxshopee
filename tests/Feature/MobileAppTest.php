@@ -280,6 +280,74 @@ class MobileAppTest extends TestCase
         $this->postJson("/m/handover/{$handover->id}/sign", ['receiver_name' => 'X', 'signature' => 'data:image/png;base64,bukan-gambar'])->assertUnprocessable();
     }
 
+    public function test_carton_warehouse_receipt_from_android_sums_cartons_and_loose_pcs(): void
+    {
+        $supplier = Supplier::create(['code' => 'SUP2', 'name' => 'PT Koli', 'is_active' => true]);
+        $this->warehouse->update(['receiving_unit' => 'carton', 'receiving_bin_required' => true]);
+
+        // Form HP tahu mode gudang (jumlah koli + isi per koli + pcs lepas, rak wajib).
+        $this->get('/m/receipts/create')->assertOk()->assertSee('Isi tiap koli')->assertSee('Rak (wajib)');
+
+        $payload = [
+            'supplier_id' => $supplier->id,
+            'warehouse_id' => $this->warehouse->id,
+            'action' => 'receive',
+            'items' => [
+                ['product_variant_id' => $this->kaosL->id, 'qty_received' => 0, 'qty_damaged' => 0, 'warehouse_location_id' => $this->bin->id, 'carton_qtys' => [12, 12, 10], 'loose_qty' => 3],
+            ],
+        ];
+        // Rak wajib: baris tanpa rak ditolak.
+        $this->postJson('/m/receipts', [...$payload, 'items' => [[...$payload['items'][0], 'warehouse_location_id' => '']]])
+            ->assertStatus(422)->assertJsonValidationErrors(['items.0.warehouse_location_id']);
+
+        $this->postJson('/m/receipts', $payload)->assertOk()->assertJsonPath('received', true);
+        $receipt = GoodsReceipt::firstOrFail();
+        $item = $receipt->items->first();
+        $this->assertSame('carton', $receipt->receiving_unit);
+        $this->assertSame([12, 12, 10], $item->carton_qtys);
+        $this->assertSame(3, $item->loose_qty);
+        $this->assertSame(37, $item->qty_received);
+        $this->assertSame(37, (int) Stock::where('product_variant_id', $this->kaosL->id)->where('warehouse_location_id', $this->bin->id)->value('qty'));
+        $this->get("/m/receipts/{$receipt->id}")->assertOk()->assertSee('3 koli (12, 12, 10) + 3 pcs lepas');
+    }
+
+    public function test_labelled_cartons_from_android_can_be_scanned_taken_and_moved(): void
+    {
+        $supplier = Supplier::create(['code' => 'SUP2', 'name' => 'PT Koli', 'is_active' => true]);
+        $this->warehouse->update(['receiving_unit' => 'carton', 'carton_label' => 'scan', 'carton_storage' => 'whole']);
+        $rack = $this->warehouse->zones()->first()->racks()->first();
+        $binB = $rack->locations()->create(['warehouse_id' => $this->warehouse->id, 'code' => 'A01-01-02', 'type' => 'bin', 'is_active' => true]);
+
+        // Beranda punya menu Koli; form terima tahu mode scan QR koli.
+        $this->get('/m')->assertOk()->assertSee('Koli');
+        $this->get('/m/receipts/create')->assertOk()->assertSee('cartonLabel\u0022:\u0022scan', false);
+
+        $payload = [
+            'supplier_id' => $supplier->id, 'warehouse_id' => $this->warehouse->id, 'action' => 'receive',
+            'items' => [['product_variant_id' => $this->kaosL->id, 'qty_received' => 0, 'qty_damaged' => 0, 'warehouse_location_id' => $this->bin->id, 'carton_qtys' => [12, 10], 'carton_codes' => ['WMS-A', '']]],
+        ];
+        $this->postJson('/m/receipts', $payload)->assertStatus(422)->assertJsonValidationErrors(['items.0.carton_codes.1']);
+        $payload['items'][0]['carton_codes'] = ['WMS-A', 'WMS-B'];
+        $response = $this->postJson('/m/receipts', $payload)->assertOk()->assertJsonPath('received', true)->assertJsonCount(2, 'cartons')->assertJsonPath('cartons.0.code', 'WMS-A');
+        $this->assertNull($response->json('labels_url')); // label dari supplier sudah menempel, tidak perlu cetak
+        $receipt = GoodsReceipt::firstOrFail();
+        $this->get("/m/receipts/{$receipt->id}")->assertOk()->assertSee('WMS-B');
+
+        // Scan umum: QR koli (tautan /k/KODE) mengarah ke menu Koli dengan kodenya.
+        $this->get('/m/scan?code='.urlencode(url('/k/wms-a')))->assertRedirect(route('mobile.cartons', ['code' => 'WMS-A']));
+        $this->get('/m/cartons?code=WMS-A')->assertOk()->assertSee('Scan QR koli');
+        $find = $this->getJson('/m/cartons/find?code=WMS-A')->assertOk()->assertJsonPath('type', 'carton')->assertJsonPath('carton.qty_current', 12)->assertJsonPath('other_warehouse', false);
+        $this->getJson('/m/cartons/find?code=A01-01-02')->assertOk()->assertJsonPath('type', 'location');
+        $this->getJson('/m/cartons/find?code=NGAWUR')->assertNotFound();
+
+        $id = $find->json('carton.id');
+        $this->postJson("/m/cartons/{$id}/take", ['qty' => 2])->assertOk()->assertJsonPath('carton.qty_current', 10)->assertJsonPath('carton.status.key', 'opened');
+        $this->postJson("/m/cartons/{$id}/move", ['to_code' => 'a01-01-02'])->assertOk()->assertJsonPath('carton.location.code', 'A01-01-02');
+        $this->postJson("/m/cartons/{$id}/move", ['to_code' => 'Z99'])->assertStatus(422);
+        $this->assertSame(10, (int) Stock::where('product_variant_id', $this->kaosL->id)->where('warehouse_location_id', $binB->id)->value('qty'));
+        $this->assertSame(12, (int) Stock::where('product_variant_id', $this->kaosL->id)->where('warehouse_location_id', $this->bin->id)->value('qty'));
+    }
+
     public function test_receipt_can_be_received_without_a_bin(): void
     {
         $supplier = Supplier::create(['code' => 'SUP1', 'name' => 'PT Kain', 'is_active' => true]);

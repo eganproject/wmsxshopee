@@ -752,6 +752,8 @@ export type WarehouseRow = {
   code: string;
   name: string;
   supply: string | null;
+  /** Ringkasan alur penerimaan bila bukan bawaan, cth. "Koli · bin wajib". */
+  receiving: string | null;
   location: string | null;
   pic_name: string | null;
   phone: string | null;
@@ -778,10 +780,27 @@ export type WarehouseForm = {
     postal_code: string | null;
     supply_warehouse_id: number | null;
     supply_stock_percent: number;
+    receiving_unit: "pcs" | "carton";
+    receiving_bin_required: boolean;
+    /** Label koli (hanya gudang koli): none = koli alat hitung, print = Optima cetak QR, scan = scan QR yang sudah ada. */
+    carton_label: CartonLabelMode;
+    /** Simpan sebagai: pcs (koli dibuka saat diterima) atau whole (koli utuh di rak). */
+    carton_storage: "pcs" | "whole";
+    /** Naik rak: direct (bin di dokumen) atau staged (Area Terima lalu scan rak di Android). */
+    receiving_putaway: PutawayMode;
+    receiving_approval: boolean;
+    putaway_rack_scan: RackScanMode;
     notes: string | null;
     is_active: boolean;
   };
-  options: { supply: WarehouseOption[] };
+  options: {
+    supply: WarehouseOption[];
+    receiving_units: { value: "pcs" | "carton"; label: string; hint: string }[];
+    carton_labels: { value: CartonLabelMode; label: string; hint: string }[];
+    carton_storages: { value: "pcs" | "whole"; label: string; hint: string }[];
+    putaway_modes: { value: PutawayMode; label: string; hint: string }[];
+    rack_scans: { value: RackScanMode; label: string; hint: string }[];
+  };
   urls: { back: string };
 };
 
@@ -1004,7 +1023,20 @@ export type ReceiptList = {
   urls: { create: string; export: string };
   can: { create: boolean };
 };
-export type ReceiptItemInput = { product_variant_id: string; warehouse_location_id: string; qty_ordered: string; qty_received: string; qty_damaged: string; notes: string };
+export type ReceiptItemInput = {
+  product_variant_id: string;
+  warehouse_location_id: string;
+  qty_ordered: string;
+  qty_received: string;
+  qty_damaged: string;
+  notes: string;
+  /** Baris koli (gudang bermode koli): isi tiap koli boleh berbeda + pcs lepas; qty_received = totalnya. */
+  unit?: "pcs" | "carton";
+  carton_qtys?: string[];
+  loose_qty?: string;
+  /** Kode QR tiap koli (gudang bermode scan QR koli), sejajar dengan carton_qtys. */
+  carton_codes?: string[] | null;
+};
 export type ReceiptForm = {
   locked: boolean;
   message?: string;
@@ -1023,7 +1055,7 @@ export type ReceiptForm = {
   };
   options: {
     suppliers: { id: number; label: string }[];
-    warehouses: { id: number; label: string }[];
+    warehouses: { id: number; label: string; receiving_unit: "pcs" | "carton"; carton_label: CartonLabelMode; bin_required: boolean }[];
     locations: LocationOption[];
     variants: VariantOption[];
     defaults: [number, number, [number, number | null][]][];
@@ -1052,7 +1084,17 @@ export type ReceiptDetail = {
     notes: string | null;
     totals: { ordered: number; received: number; damaged: number };
     has_ordered: boolean;
+    has_cartons: boolean;
+    cartons_total: number;
+    carton_label: CartonLabelMode;
+    requires_approval: boolean;
+    stages_putaway: boolean;
+    rack_scan: RackScanMode;
+    approval: { submitter: string | null; submitted_at: string | null; approver: string | null; approved_at: string | null; note: string | null; rejected: boolean } | null;
   };
+  /** Putaway terpisah: sisa koli & pcs di Area Terima (null bila gudang naik rak langsung atau belum diterima). */
+  putaway: PutawayPending | null;
+  racks: { id: number; code: string }[];
   items: {
     no: number;
     sku: string;
@@ -1062,13 +1104,80 @@ export type ReceiptDetail = {
     qty_ordered: number | null;
     qty_received: number;
     qty_damaged: number;
+    cartons: string | null;
+    carton_codes: string[] | null;
     variance: number | null;
     location: string | null;
     notes: string | null;
   }[];
-  can: { edit: boolean; delete: boolean; receive: boolean };
-  urls: { list: string; edit: string };
+  /** Koli berlabel yang tercatat saat diterima (kosong bila gudang tidak melabeli koli). */
+  cartons: CartonRow[];
+  can: { edit: boolean; delete: boolean; receive: boolean; approve: boolean; putaway: boolean };
+  urls: { list: string; edit: string; labels: string | null; cartons: string | null };
   history: ActivityHistoryData;
+};
+export type PutawayMode = "direct" | "staged";
+export type RackScanMode = "required" | "list" | "optional";
+export type PutawayPending = {
+  receipt: { id: number; number: string; status: string; status_label: string; rack_scan: RackScanMode; warehouse: { id: number; code: string }; area: string | null; url: string | null };
+  cartons: { id: number; code: string; sku: string; name: string; qty: number; suggested: string | null }[];
+  items: { id: number; variant_id: number; sku: string; barcode: string | null; name: string; qty_received: number; qty_putaway: number; loose_total: number; loose_remaining: number; suggested: { id: number; code: string } | null; cartons_pending: number }[];
+  remaining: number;
+  done: number;
+  total: number;
+};
+
+/* ---------- Koli berlabel ---------- */
+export type CartonLabelMode = "none" | "print" | "scan";
+export type CartonStatus = { key: "pending" | "stored" | "opened" | "empty" | "broken_down" | "shipped"; label: string; color: string; hint: string };
+export type CartonRow = {
+  id: number;
+  code: string;
+  sku: string;
+  name: string;
+  variant_id: number;
+  warehouse: { id: number; code: string; name: string };
+  location: { id: number; code: string } | null;
+  qty_initial: number;
+  qty_current: number;
+  status: CartonStatus;
+  source: string;
+  reference: string | null;
+  receipt: { id: number; number: string; url: string | null } | null;
+  received_at: string | null;
+  transfer: { id: number; number: string; url: string | null } | null;
+  is_active: boolean;
+  url: string;
+  qr_url: string;
+};
+export type CartonEventRow = {
+  id: number;
+  at: string | null;
+  type: { key: string; label: string; color: string };
+  qty_delta: number;
+  qty_after: number;
+  from: string | null;
+  to: string | null;
+  reference: string | null;
+  notes: string | null;
+  user: string | null;
+};
+export type CartonDetail = {
+  carton: CartonRow & { notes: string | null; creator: string | null; created_at: string | null };
+  events: CartonEventRow[];
+  locations: { id: number; code: string }[];
+  can: { take: boolean; move: boolean; print: boolean };
+  urls: { list: string; labels: string | null; stock_card: string | null; bin: string | null };
+};
+export type CartonList = {
+  query: Query;
+  filtered: boolean;
+  options: { warehouses: { id: number; code: string; name: string }[]; statuses: Option[] };
+  summary: { stored: number; opened: number; pcs: number; no_bin: number };
+  rows: CartonRow[];
+  pagination: Pagination;
+  urls: { import: string | null; labels: string | null; receipts: string | null };
+  can: { manage: boolean };
 };
 
 export type TransferSuggestionRow = {
@@ -1095,7 +1204,7 @@ export type TransferList = {
   urls: { create: string };
   can: { create: boolean };
 };
-export type TransferItemInput = { product_variant_id: string; from_location_id: string; to_location_id: string; qty: string | number; notes: string };
+export type TransferItemInput = { product_variant_id: string; from_location_id: string; to_location_id: string; qty: string | number; notes: string; carton_code?: string; carton_sku?: string };
 export type TransferForm = {
   record: { from_warehouse_id: number | null; to_warehouse_id: number | null; transfer_date: string; items: TransferItemInput[] };
   held_order: { number: string; url: string } | null;
@@ -1140,6 +1249,8 @@ export type TransferDetail = {
     to_location_id: number | null;
     qty: number;
     qty_label: string | null;
+    /** Koli utuh yang dikirim di baris ini (gudang koli). */
+    carton: { id: number; code: string; status: string; url: string | null } | null;
     received_qty: number | null;
     lost_url: string | null;
   }[];

@@ -41,6 +41,7 @@ class Navigation
                     ['label' => 'Mutasi Stok', 'route' => 'inventory.movements.index', 'active' => 'inventory.movements.*', 'icon' => 'heroicon-o-arrows-right-left', 'can' => 'inventory.view', 'sidebar' => false],
                     ['label' => 'SKU per Gudang', 'route' => 'inventory.sku-settings.index', 'active' => 'inventory.sku-settings.*', 'icon' => 'heroicon-o-adjustments-horizontal', 'can' => 'inventory.view', 'sidebar' => false, 'keywords' => 'stok minimum maksimum lokasi tetap bin'],
                     ['label' => 'Penerimaan Barang', 'route' => 'inventory.receipts.index', 'active' => 'inventory.receipts.*', 'icon' => 'heroicon-o-inbox-arrow-down', 'can' => 'receipts.view'],
+                    ['label' => 'Koli', 'route' => 'inventory.cartons.index', 'active' => ['inventory.cartons.*', 'cartons.qr', 'labels.cartons'], 'icon' => 'heroicon-o-qr-code', 'can' => 'cartons.view', 'keywords' => 'koli karton dus qr label'],
                     ['label' => 'Transfer Gudang', 'route' => 'inventory.transfers.index', 'active' => 'inventory.transfers.*', 'icon' => 'heroicon-o-truck', 'can' => 'inventory.view'],
                     ['label' => 'Penyesuaian Stok', 'route' => 'inventory.adjustments.index', 'active' => 'inventory.adjustments.*', 'icon' => 'heroicon-o-adjustments-horizontal', 'can' => 'adjustments.view'],
                     ['label' => 'Stok Rusak', 'route' => 'inventory.damaged.index', 'active' => 'inventory.damaged.*', 'icon' => 'heroicon-o-exclamation-triangle', 'can' => 'damaged.view'],

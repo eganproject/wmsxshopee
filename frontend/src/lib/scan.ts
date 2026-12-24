@@ -4,9 +4,9 @@ import { useEffect, useRef, type RefObject } from "react";
 
 /*
  * Padanan resources/js/scan-code.js + scan.js untuk halaman Next.js.
- * QR label bin berisi tautan halaman bin ({APP_URL}/b/{kode}); hasil scan dinormalkan jadi kode bin-nya.
+ * QR label bin berisi tautan halaman bin ({APP_URL}/b/{kode}) dan QR label koli tautan halaman koli ({APP_URL}/k/{kode}); hasil scan dinormalkan jadi kode bin-nya.
  */
-const BIN_LINK = /^https?:\/\/[^/\s]+\/b\/([^/?#\s]+)\/?(?:[?#].*)?$/i;
+const BIN_LINK = /^https?:\/\/[^/\s]+\/(?:b|k)\/([^/?#\s]+)\/?(?:[?#].*)?$/i;
 
 export function normalizeScanCode(raw: string | null | undefined): string {
   const value = String(raw ?? "").trim();

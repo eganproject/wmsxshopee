@@ -40,6 +40,7 @@ class WarehouseLocation extends Model
             'max_qty' => 'integer',
             'max_weight_kg' => 'decimal:2',
             'is_active' => 'boolean',
+            'is_receiving' => 'boolean',
         ];
     }
 

@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Carton;
 use App\Models\LostItem;
 use App\Models\WarehouseTransfer;
+use App\Models\WarehouseTransferItem;
 use App\Support\DocumentNumber;
+use App\Support\Inventory\Cartons;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -32,6 +35,7 @@ class WarehouseTransferService
                 'created_by' => $userId,
             ]);
             $transfer->items()->createMany($items);
+            $this->shipCartons($transfer, $userId);
 
             $movement = $this->stock->record([
                 'type' => 'transfer_out',
@@ -60,7 +64,7 @@ class WarehouseTransferService
     {
         DB::transaction(function () use ($transfer, $rows, $userId) {
             $transfer = $this->lock($transfer);
-            $transfer->load('items.variant');
+            $transfer->load(['items.variant', 'items.carton']);
             $lines = [];
 
             foreach ($transfer->items as $item) {
@@ -93,12 +97,15 @@ class WarehouseTransferService
                     ]);
                 }
 
+                // Koli utuh tiba: mengikuti alur gudang tujuan (Area Terima / koli utuh di rak / dipecah jadi pcs).
+                $arrival = $item->carton_id ? $this->arriveCarton($transfer, $item, $received, $userId) : null;
+
                 if ($received > 0) {
                     $lines[] = [
                         'product_variant_id' => $item->product_variant_id,
-                        'to_location_id' => $item->to_location_id,
+                        'to_location_id' => $arrival ?? $item->to_location_id,
                         'qty' => $received,
-                        'notes' => $received < $item->qty ? 'Kurang '.($item->qty - $received).' dari yang dikirim' : null,
+                        'notes' => trim(($item->carton_id ? "Koli {$item->carton->code} " : '').($received < $item->qty ? 'kurang '.($item->qty - $received).' dari yang dikirim' : '')) ?: null,
                     ];
                 }
             }
@@ -126,7 +133,8 @@ class WarehouseTransferService
     {
         DB::transaction(function () use ($transfer, $reason, $userId) {
             $transfer = $this->lock($transfer);
-            $transfer->load('items');
+            $transfer->load('items.carton');
+            $this->unshipCartons($transfer, $userId);
 
             $movement = $this->stock->record([
                 'type' => 'transfer_in',
@@ -148,6 +156,71 @@ class WarehouseTransferService
                 'cancel_reason' => $reason,
             ]);
         });
+    }
+
+    /** Tandai koli di baris transfer sebagai Dikirim; isinya harus utuh dan koli masih aktif di gudang asal. */
+    private function shipCartons(WarehouseTransfer $transfer, ?int $userId): void
+    {
+        foreach ($transfer->items()->whereNotNull('carton_id')->get() as $item) {
+            $carton = Carton::withoutGlobalScope('warehouse_access')->whereKey($item->carton_id)->lockForUpdate()->firstOrFail();
+
+            if (! $carton->isActive() || $carton->warehouse_id !== $transfer->from_warehouse_id) {
+                throw ValidationException::withMessages(['items' => "Koli {$carton->code} sudah {$carton->statusLabel()}, tidak bisa dikirim."]);
+            }
+            if ($carton->qty_current !== $item->qty || $carton->warehouse_location_id !== $item->from_location_id) {
+                throw ValidationException::withMessages(['items' => "Isi atau rak koli {$carton->code} berubah sejak discan; scan ulang."]);
+            }
+
+            $carton->update(['status' => 'shipped', 'warehouse_transfer_id' => $transfer->id]);
+            Cartons::event($carton, 'shipped', 0, $carton->warehouse_location_id, null, $transfer->number, 'Transfer ke gudang '.$transfer->toWarehouse()->withoutGlobalScope('warehouse_access')->value('code'), $userId);
+        }
+    }
+
+    /**
+     * Koli tiba di gudang tujuan: pindah gudang, lalu status mengikuti setelan gudang tujuan.
+     * Mengembalikan lokasi tempat stoknya dicatat (Area Terima bila putaway terpisah).
+     */
+    private function arriveCarton(WarehouseTransfer $transfer, WarehouseTransferItem $item, int $received, ?int $userId): ?int
+    {
+        $carton = Carton::withoutGlobalScope('warehouse_access')->whereKey($item->carton_id)->lockForUpdate()->firstOrFail();
+        $to = $transfer->toWarehouse()->withoutGlobalScope('warehouse_access')->first();
+        $from = $carton->warehouse_location_id;
+
+        if ($received <= 0) {
+            // Tidak sampai sama sekali: isinya tercatat hilang, koli ditutup di gudang tujuan.
+            $carton->update(['warehouse_id' => $to->id, 'warehouse_location_id' => null, 'qty_current' => 0, 'status' => 'empty', 'warehouse_transfer_id' => null]);
+            Cartons::event($carton, 'arrived', -$item->qty, $from, null, $transfer->number, 'Tidak sampai, tercatat hilang', $userId);
+
+            return null;
+        }
+
+        [$location, $status] = match (true) {
+            $to->stagesPutaway() => [$to->receivingArea()->id, 'pending'],
+            $to->storesWholeCartons() => [$item->to_location_id, 'stored'],
+            default => [$item->to_location_id, 'broken_down'],
+        };
+
+        $carton->update(['warehouse_id' => $to->id, 'warehouse_location_id' => $location, 'qty_current' => $received, 'status' => $status, 'warehouse_transfer_id' => null]);
+        Cartons::event($carton, 'arrived', $received - $item->qty, $from, $location, $transfer->number, match ($status) {
+            'pending' => 'Tiba di Area Terima, menunggu putaway',
+            'stored' => 'Tiba, koli utuh di rak',
+            default => 'Tiba, dipecah jadi stok pcs',
+        }.($received < $item->qty ? ' · kurang '.($item->qty - $received) : ''), $userId);
+
+        return $location;
+    }
+
+    /** Batal transfer: koli kembali Di rak asalnya. */
+    private function unshipCartons(WarehouseTransfer $transfer, ?int $userId): void
+    {
+        foreach ($transfer->items->whereNotNull('carton_id') as $item) {
+            $carton = Carton::withoutGlobalScope('warehouse_access')->whereKey($item->carton_id)->lockForUpdate()->first();
+            if (! $carton || $carton->status !== 'shipped') {
+                continue;
+            }
+            $carton->update(['status' => 'stored', 'warehouse_location_id' => $item->from_location_id, 'warehouse_transfer_id' => null]);
+            Cartons::event($carton, 'arrived', 0, null, $item->from_location_id, $transfer->number, 'Batal transfer, koli kembali', $userId);
+        }
     }
 
     private function lock(WarehouseTransfer $transfer): WarehouseTransfer

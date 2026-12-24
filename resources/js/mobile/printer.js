@@ -144,6 +144,50 @@ export function locationLabel({ code, warehouse }) {
     return canvas;
 }
 
+/**
+ * Label koli hasil penerimaan: kode koli besar + barcode Code128 (scanner Optima
+ * membacanya sama seperti QR), SKU, isi, no. penerimaan dan waktu.
+ */
+export function cartonLabel({ code, sku, name, qty, number, at, warehouse }) {
+    const [w, h] = labelSize();
+    const [canvas, ctx] = canvasFor(w, h);
+    const pad = 2.5 * DOT;
+    const width = canvas.width - pad * 2;
+    let y = pad;
+
+    ctx.font = `${2.4 * DOT}px sans-serif`;
+    ctx.fillText(`Koli${warehouse ? ` · ${warehouse}` : ''}`, pad, y);
+    ctx.textAlign = 'right';
+    ctx.fillText([number, at].filter(Boolean).join(' · '), canvas.width - pad, y);
+    ctx.textAlign = 'left';
+    y += 3.2 * DOT;
+
+    let size = 5.5 * DOT;
+    ctx.font = `bold ${size}px monospace`;
+    while (ctx.measureText(code).width > width && size > 3 * DOT) {
+        size -= DOT / 2;
+        ctx.font = `bold ${size}px monospace`;
+    }
+    ctx.fillText(code, pad, y);
+    y += size + DOT * 0.8;
+
+    ctx.font = `bold ${2.8 * DOT}px monospace`;
+    ctx.fillText(sku, pad, y);
+    ctx.font = `bold ${2.8 * DOT}px sans-serif`;
+    ctx.textAlign = 'right';
+    ctx.fillText(`Isi ${qty} pcs`, canvas.width - pad, y);
+    ctx.textAlign = 'left';
+    y += 3.3 * DOT;
+    if (name) {
+        ctx.font = `${2.4 * DOT}px sans-serif`;
+        ctx.fillText(wrap(ctx, name, width, 1)[0] || '', pad, y);
+        y += 3 * DOT;
+    }
+
+    drawCode128(ctx, code, pad, y, width, Math.max(5 * DOT, canvas.height - y - pad));
+    return canvas;
+}
+
 /** Struk manifest serah terima untuk kertas roll. */
 export function manifestReceipt(manifest, signature) {
     const s = settings();

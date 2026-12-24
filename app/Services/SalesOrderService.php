@@ -491,11 +491,13 @@ class SalesOrderService
             ->keyBy(fn ($row) => $row->variant_id.':'.($row->location_id ?? 'none'));
 
         $stocks = Stock::withoutGlobalScope('warehouse_access')
-            ->with('location:id,code,is_active')
+            ->with('location:id,code,is_active,is_receiving')
             ->where('warehouse_id', $warehouseId)
             ->whereIn('product_variant_id', $variantIds)
             ->where('qty', '>', 0)
-            ->get();
+            ->get()
+            // Area Terima (putaway terpisah): barang belum di rak, tidak diambil picking.
+            ->reject(fn (Stock $stock) => $stock->location?->is_receiving);
         $paths = PickPath::for($stocks->pluck('warehouse_location_id'));
 
         return $stocks

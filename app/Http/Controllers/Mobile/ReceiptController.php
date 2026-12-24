@@ -53,10 +53,11 @@ class ReceiptController extends GoodsReceiptController
         $receipt = GoodsReceipts::create($request, $validated->payload());
 
         $received = false;
+        $submitted = false;
         if ($request->input('action') === 'receive') {
             try {
-                GoodsReceipts::post($receipt, $request->user()->id, $stock);
-                $received = true;
+                $received = GoodsReceipts::submit($receipt, $request->user()->id, $stock);
+                $submitted = ! $received;
             } catch (ValidationException $e) {
                 return response()->json([
                     'message' => "Draft {$receipt->number} tersimpan, tapi belum bisa diterima: ".collect($e->errors())->flatten()->first(),
@@ -67,25 +68,77 @@ class ReceiptController extends GoodsReceiptController
         }
 
         return response()->json([
-            'message' => $received ? GoodsReceipts::receivedMessage($receipt) : "Draft penerimaan {$receipt->number} tersimpan.",
+            'message' => $received ? GoodsReceipts::receivedMessage($receipt) : ($submitted ? GoodsReceipts::submittedMessage($receipt) : "Draft penerimaan {$receipt->number} tersimpan."),
             'number' => $receipt->number,
             'received' => $received,
-            'putaway' => $this->putaway($receipt),
+            'submitted' => $submitted,
+            // Putaway terpisah: barang menunggu di Area Terima, panduan rak tidak berlaku di layar ini.
+            'staged' => $receipt->stagesPutaway(),
+            'putaway' => $receipt->stagesPutaway() ? [] : $this->putawayHints($receipt),
+            // Koli berlabel yang baru dibuat: untuk cetak label dari HP (Bluetooth) atau tautan cetak web.
+            'cartons' => $received ? $this->cartons($receipt) : [],
+            'labels_url' => $received && $receipt->carton_label === 'print' && $receipt->cartons()->exists() && $request->user()->can('cartons.manage') ? route('labels.cartons', ['receipt' => $receipt->id]) : null,
         ]);
     }
 
     public function mobileShow(GoodsReceipt $receipt): View
     {
-        $receipt->load(['supplier', 'items.variant.product', 'items.location']);
+        $receipt->load(['supplier', 'items.variant.product', 'items.location', 'submitter', 'approver']);
 
-        return view('mobile.receipt-show', ['receipt' => $receipt, 'putaway' => $this->putaway($receipt)]);
+        return view('mobile.receipt-show', [
+            'receipt' => $receipt,
+            // Putaway terpisah punya menu sendiri; panduan rak di sini hanya untuk gudang naik rak langsung.
+            'putaway' => $receipt->stagesPutaway() ? [] : $this->putawayHints($receipt),
+            'cartons' => $this->cartons($receipt),
+        ]);
     }
 
     public function mobileReceive(Request $request, GoodsReceipt $receipt, StockService $stock): JsonResponse
     {
-        GoodsReceipts::post($receipt, $request->user()->id, $stock);
+        $posted = GoodsReceipts::submit($receipt, $request->user()->id, $stock);
 
-        return response()->json(['message' => GoodsReceipts::receivedMessage($receipt), 'number' => $receipt->number, 'received' => true]);
+        return response()->json(['message' => $posted ? GoodsReceipts::receivedMessage($receipt) : GoodsReceipts::submittedMessage($receipt), 'number' => $receipt->number, 'received' => $posted, 'submitted' => ! $posted]);
+    }
+
+    public function mobileApprove(Request $request, GoodsReceipt $receipt, StockService $stock): JsonResponse
+    {
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:500']], [], ['note' => 'catatan']);
+        GoodsReceipts::approve($receipt, $request->user()->id, $data['note'] ?? null, $stock);
+
+        return response()->json(['message' => 'Disetujui. '.GoodsReceipts::receivedMessage($receipt), 'number' => $receipt->number, 'received' => true]);
+    }
+
+    public function mobileReject(Request $request, GoodsReceipt $receipt): JsonResponse
+    {
+        $data = $request->validate(['note' => ['required', 'string', 'max:500']], ['note.required' => 'Tulis alasan penolakan.'], ['note' => 'alasan']);
+        GoodsReceipts::reject($receipt, $request->user()->id, $data['note']);
+
+        return response()->json(['message' => "{$receipt->number} ditolak dan kembali jadi Draft.", 'number' => $receipt->number, 'received' => false]);
+    }
+
+    /**
+     * Koli berlabel dokumen ini untuk label Bluetooth: kode, SKU, nama, isi, asal.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function cartons(GoodsReceipt $receipt): array
+    {
+        if (! $receipt->labelsCartons()) {
+            return [];
+        }
+
+        return $receipt->cartons()->with(['variant.product', 'location'])->get()->map(fn ($c) => [
+            'id' => $c->id,
+            'code' => $c->code,
+            'sku' => $c->variant->sku,
+            'name' => $c->variant->fullName(),
+            'qty' => $c->qty_initial,
+            'location' => $c->location?->code,
+            'status' => $c->statusLabel(),
+            'number' => $receipt->number,
+            'at' => ($c->received_at ?? $c->created_at)?->format('d/m/Y H:i'),
+            'qr_url' => $c->qrUrl(),
+        ])->values()->all();
     }
 
     /**
@@ -93,7 +146,7 @@ class ReceiptController extends GoodsReceiptController
      *
      * @return list<array<string, mixed>>
      */
-    private function putaway(GoodsReceipt $receipt): array
+    private function putawayHints(GoodsReceipt $receipt): array
     {
         $receipt->loadMissing(['items.variant.product', 'items.location']);
 

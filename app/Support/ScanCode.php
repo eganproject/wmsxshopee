@@ -14,21 +14,39 @@ class ScanCode
     /** Segmen path tautan bin; pendek supaya QR tetap renggang. */
     public const BIN_PATH = 'b';
 
+    /** Segmen path tautan koli (label koli berisi tautan halaman koli). */
+    public const CARTON_PATH = 'k';
+
     /** Tautan halaman bin yang dicetak di QR. */
     public static function binUrl(string $code): string
     {
         return route('areas.bin', ['code' => $code]);
     }
 
-    /** Kode bin dari hasil scan: tautan bin dikembalikan jadi kodenya, selain itu apa adanya (sudah di-trim). */
+    /** Tautan halaman koli yang dicetak di QR label koli. */
+    public static function cartonUrl(string $code): string
+    {
+        return route('cartons.qr', ['code' => $code]);
+    }
+
+    /**
+     * Kode dari hasil scan: tautan bin / koli dikembalikan jadi kodenya, selain itu apa adanya (sudah di-trim).
+     * Kode QR lama dari sistem lain hanya berisi teks kodenya, jadi lolos apa adanya.
+     */
     public static function normalize(?string $raw): string
     {
         $raw = trim((string) $raw);
 
-        if (preg_match('#^https?://[^/\s]+/'.self::BIN_PATH.'/([^/?\#\s]+)/?(?:[?\#].*)?$#i', $raw, $m)) {
+        if (preg_match('#^https?://[^/\s]+/(?:'.self::BIN_PATH.'|'.self::CARTON_PATH.')/([^/?\#\s]+)/?(?:[?\#].*)?$#i', $raw, $m)) {
             return trim(rawurldecode($m[1]));
         }
 
         return $raw;
+    }
+
+    /** Hasil scan adalah tautan koli (bukan bin), supaya scanner bisa langsung ke koli. */
+    public static function isCartonLink(?string $raw): bool
+    {
+        return (bool) preg_match('#^https?://[^/\s]+/'.self::CARTON_PATH.'/[^/?\#\s]+#i', trim((string) $raw));
     }
 }

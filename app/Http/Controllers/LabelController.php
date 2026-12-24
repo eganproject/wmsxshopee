@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Bundle;
+use App\Models\Carton;
+use App\Models\GoodsReceipt;
 use App\Models\ProductVariant;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
@@ -158,6 +160,52 @@ class LabelController extends Controller
         $labels = $this->expand($items, $quantities, fn (array $item) => [...$item, 'value' => $item['code'], 'qr_value' => $link ? ScanCode::binUrl($item['code']) : $item['code']]);
 
         return $this->sheet('locations', $labels, $options, $request);
+    }
+
+    /**
+     * Label koli: QR berisi tautan halaman koli (/k/KODE) + kode, SKU, nama, isi,
+     * nomor penerimaan, tanggal & jam. ?receipt=id mencetak semua koli satu
+     * penerimaan, ?cartons[]=id koli pilihan. Bawaan thermal 100 × 50 mm, QR saja.
+     */
+    public function printCartons(Request $request): View
+    {
+        $options = $request->validate([
+            'size' => ['nullable', Rule::in(array_keys(config('labels.sizes')))],
+            'symbol' => ['nullable', Rule::in(['barcode', 'qr', 'both'])],
+            'offset' => ['nullable', 'integer', 'min:0', 'max:200'],
+            'preview' => ['boolean'],
+            'receipt' => ['nullable', 'integer'],
+            'cartons' => ['nullable', 'array', 'max:500'],
+            'cartons.*' => ['integer'],
+            'copies' => ['nullable', 'integer', 'min:1', 'max:5'],
+        ]);
+        $options['size'] ??= 'thermal-100x50';
+        $options['symbol'] ??= 'qr';
+
+        $cartons = Carton::query()
+            ->with(['variant.product', 'warehouse:id,code', 'location:id,code', 'receipt:id,number,receipt_date', 'creator:id,name'])
+            ->when(filled($options['receipt'] ?? null), fn ($q) => $q->where('goods_receipt_id', GoodsReceipt::query()->findOrFail($options['receipt'])->id))
+            ->when(! empty($options['cartons']), fn ($q) => $q->whereIn('id', $options['cartons']))
+            ->when(! filled($options['receipt'] ?? null) && empty($options['cartons']), fn ($q) => $q->whereRaw('1 = 0'))
+            ->orderBy('id')
+            ->get();
+
+        $copies = (int) ($options['copies'] ?? 1);
+        $labels = $cartons->flatMap(fn (Carton $carton) => array_fill(0, $copies, [
+            'key' => "k-{$carton->id}",
+            'kind' => 'carton',
+            'code' => $carton->code,
+            'value' => $carton->code,
+            'qr_value' => $carton->qrUrl(),
+            'sku' => $carton->variant->sku,
+            'title' => $carton->variant->fullName(),
+            'qty' => $carton->qty_initial,
+            'warehouse' => $carton->warehouse->code,
+            'path' => $carton->warehouse->code.($carton->location ? ' · '.$carton->location->code : ''),
+            'detail' => collect([$carton->reference, ($carton->received_at ?? $carton->created_at)?->format('d/m/Y H:i'), $carton->creator?->name])->filter()->join(' · '),
+        ]))->values();
+
+        return $this->sheet('cartons', $labels, $options, $request);
     }
 
     /** Halaman susun label A6 zona & rak. ?all=zones|racks mengambil semua hasil filter halaman daftar. */

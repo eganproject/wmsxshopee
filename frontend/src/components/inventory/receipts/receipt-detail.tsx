@@ -1,18 +1,20 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowLeftIcon, CheckIcon, InformationCircleIcon, LockClosedIcon, PaperClipIcon, PencilSquareIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { ArrowLeftIcon, CheckIcon, InformationCircleIcon, LockClosedIcon, PaperClipIcon, PencilSquareIcon, QrCodeIcon, TrashIcon } from "@heroicons/react/24/outline";
 import type { ReceiptDetail } from "@/lib/types";
 import { num } from "@/lib/format";
 import { Hint } from "@/components/ui/hint";
 import { AppLink } from "@/components/ui/app-link";
 import { ActivityHistory } from "@/components/order-detail/activity-history";
 import { DocAction, DocStatusBadge, InfoCell } from "../doc-shared";
+import { CartonBadge } from "../cartons/carton-badge";
+import { ReceiptApproval, ReceiptPutaway } from "./receipt-putaway";
 
 const th = "h-8 px-4 py-0 font-normal";
 
 export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
-  const { receipt: r, items, can } = data;
+  const { receipt: r, items, can, cartons, putaway, racks } = data;
 
   return (
     <>
@@ -27,6 +29,11 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
           <AppLink href={data.urls.list} className="btn-secondary">
             <ArrowLeftIcon className="size-5" /> Kembali
           </AppLink>
+          {data.urls.labels && (
+            <a href={data.urls.labels} target="_blank" rel="noreferrer" className="btn-secondary" title="Cetak label QR semua koli penerimaan ini">
+              <QrCodeIcon className="size-5" /> Cetak Label Koli
+            </a>
+          )}
           {can.delete && (
             <DocAction
               url={`/api/inventory/receipts/${r.id}`}
@@ -45,23 +52,41 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
               <PencilSquareIcon className="size-5" /> Edit
             </AppLink>
           )}
-          {can.receive && (
-            <DocAction
-              url={`/api/inventory/receipts/${r.id}/receive`}
-              className="btn-primary"
-              confirm={{
-                title: "Konfirmasi diterima?",
-                message: `Stok ${r.totals.received} barang kondisi baik akan masuk ke lokasi bin. Setelah ini dokumen tidak bisa diubah.`,
-                confirmText: "Terima",
-                variant: "primary",
-              }}
-              label={
-                <>
-                  <CheckIcon className="size-5" /> Terima
-                </>
-              }
-            />
-          )}
+          {can.receive &&
+            (r.requires_approval ? (
+              <DocAction
+                url={`/api/inventory/receipts/${r.id}/receive`}
+                className="btn-primary"
+                confirm={{
+                  title: "Ajukan penerimaan?",
+                  message: `Dokumen menjadi Menunggu Persetujuan. Stok ${r.totals.received} barang baru masuk setelah disetujui. Setelah ini dokumen tidak bisa diubah.`,
+                  confirmText: "Ajukan",
+                  variant: "primary",
+                }}
+                label={
+                  <>
+                    <CheckIcon className="size-5" /> Ajukan Terima
+                  </>
+                }
+              />
+            ) : (
+              <DocAction
+                url={`/api/inventory/receipts/${r.id}/receive`}
+                className="btn-primary"
+                confirm={{
+                  title: "Konfirmasi diterima?",
+                  message: `Stok ${r.totals.received} barang kondisi baik akan masuk ${r.stages_putaway ? "ke Area Terima lalu menunggu putaway" : "ke lokasi bin"}. Setelah ini dokumen tidak bisa diubah.`,
+                  confirmText: "Terima",
+                  variant: "primary",
+                }}
+                label={
+                  <>
+                    <CheckIcon className="size-5" /> Terima
+                  </>
+                }
+              />
+            ))}
+          {can.approve && <ReceiptApproval receipt={r} />}
         </div>
       </div>
 
@@ -147,6 +172,18 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
             <span className="text-slate-400">Belum diterima</span>
           )}
         </InfoCell>
+        {r.approval && (
+          <InfoCell label="Persetujuan" muted>
+            {r.approval.approver ? (
+              <>
+                {r.approval.rejected ? "Ditolak" : "Disetujui"} {r.approval.approver} · {r.approval.approved_at}
+              </>
+            ) : (
+              <>Diajukan {r.approval.submitter ?? "—"} · {r.approval.submitted_at}</>
+            )}
+            {r.approval.note && <p className={clsx("text-xs", r.approval.rejected ? "text-rose-600" : "text-slate-500")}>{r.approval.note}</p>}
+          </InfoCell>
+        )}
         {r.notes && (
           <InfoCell label="Catatan" className="sm:col-span-2 lg:col-span-4" muted>
             <span className="whitespace-pre-line">{r.notes}</span>
@@ -166,6 +203,13 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
                   <th className={`${th} text-right`}>
                     <span className="whitespace-nowrap">
                       Dipesan <Hint text="Jumlah yang dipesan ke supplier." />
+                    </span>
+                  </th>
+                )}
+                {r.has_cartons && (
+                  <th className={th}>
+                    <span className="whitespace-nowrap">
+                      Koli <Hint text="Rincian koli yang diterima: jumlah koli dan isi tiap koli (boleh berbeda) ditambah pcs lepas. Totalnya = Diterima Baik." />
                     </span>
                   </th>
                 )}
@@ -206,6 +250,12 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
                     {item.name && <p className="text-xs text-slate-500">{item.name}</p>}
                   </td>
                   {r.has_ordered && <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">{item.qty_ordered === null ? "—" : num(item.qty_ordered)}</td>}
+                  {r.has_cartons && (
+                    <td className="cell-wrap px-4 py-2.5 text-slate-600" data-testid="cartons">
+                      {item.cartons ?? "—"}
+                      {item.carton_codes && item.carton_codes.length > 0 && <p className="mt-0.5 font-mono text-xs text-slate-400">{item.carton_codes.join(", ")}</p>}
+                    </td>
+                  )}
                   <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-slate-900">
                     {num(item.qty_received)} <span className="text-xs font-normal text-slate-500">{item.unit}</span>
                   </td>
@@ -231,6 +281,7 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
                   Total
                 </td>
                 {r.has_ordered && <td className="px-4 py-2 text-right font-medium tabular-nums text-slate-700">{num(r.totals.ordered)}</td>}
+                {r.has_cartons && <td className="px-4 py-2 font-medium tabular-nums text-slate-700">{num(r.cartons_total)} koli</td>}
                 <td className="px-4 py-2 text-right font-semibold tabular-nums text-slate-900">{num(r.totals.received)}</td>
                 <td className="px-4 py-2 text-right font-medium tabular-nums text-slate-700">{num(r.totals.damaged)}</td>
                 <td colSpan={r.has_ordered ? 3 : 2} />
@@ -240,10 +291,68 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
         </div>
       </div>
 
+      {cartons.length > 0 && (
+        <div className="card mt-6" data-testid="receipt-cartons">
+          <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                <QrCodeIcon className="size-5 text-slate-400" /> Koli berlabel
+              </h2>
+              <p className="mt-0.5 text-sm text-slate-500">
+                {r.carton_label === "scan" ? "Kode QR koli yang discan saat diterima." : "Kode koli diberi Optima saat diterima; tempel label QR ke tiap koli."} Scan QR membuka halaman isi &amp; riwayat koli.
+              </p>
+            </div>
+            {data.urls.cartons && (
+              <AppLink href={data.urls.cartons} className="btn-secondary">
+                Buka di halaman Koli
+              </AppLink>
+            )}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead className="bg-slate-50 text-left text-[13px] text-slate-500">
+                <tr>
+                  <th className={th}>Kode Koli</th>
+                  <th className={th}>SKU</th>
+                  <th className={`${th} text-right`}>Isi</th>
+                  <th className={th}>Rak</th>
+                  <th className={th}>Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {cartons.map((c) => (
+                  <tr key={c.id}>
+                    <td className="px-4 py-2 font-mono font-medium text-slate-900">
+                      <AppLink href={c.url} className="hover:text-brand-600">
+                        {c.code}
+                      </AppLink>
+                    </td>
+                    <td className="px-4 py-2 font-mono text-slate-700">{c.sku}</td>
+                    <td className="px-4 py-2 text-right tabular-nums text-slate-700">
+                      {num(c.qty_current)} <span className="text-xs text-slate-400">/ {num(c.qty_initial)}</span>
+                    </td>
+                    <td className={clsx("px-4 py-2", c.location ? "font-mono text-slate-700" : "text-slate-400")}>{c.location?.code ?? "Tanpa bin"}</td>
+                    <td className="px-4 py-2">
+                      <CartonBadge {...c.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {putaway && <ReceiptPutaway receipt={r} putaway={putaway} racks={racks} canPutaway={can.putaway} />}
+
       <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
         {r.is_draft ? (
           <>
-            <InformationCircleIcon className="size-4" /> Stok belum bertambah. Klik Terima setelah barang dicek dan ditaruh di lokasi bin.
+            <InformationCircleIcon className="size-4" /> Stok belum bertambah. {r.requires_approval ? "Klik Ajukan Terima; stok masuk setelah disetujui." : r.stages_putaway ? "Klik Terima setelah barang dicek; stok masuk ke Area Terima lalu dinaikkan ke rak lewat Putaway." : "Klik Terima setelah barang dicek dan ditaruh di lokasi bin."}
+          </>
+        ) : r.status.key === "pending_approval" ? (
+          <>
+            <InformationCircleIcon className="size-4" /> Menunggu persetujuan. Stok belum bertambah sampai pemegang hak Setujui Penerimaan menyetujui.
           </>
         ) : (
           <>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Mobile;
 
 use App\Http\Controllers\Controller;
+use App\Models\Carton;
 use App\Models\GoodsReceipt;
 use App\Models\SalesOrder;
 use App\Models\SalesReturn;
@@ -35,8 +36,11 @@ class HomeController extends Controller
             'shipped_today' => $count(SalesOrder::where('shipped_at', '>=', today())),
             'couriers_waiting' => $id ? SalesOrder::where('warehouse_id', $id)->where('status', 'packed')->where('delivery_type', 'courier')->distinct()->count('courier_id') : 0,
             'receipts_draft' => $count(GoodsReceipt::where('status', 'draft')),
+            'receipts_pending' => $count(GoodsReceipt::where('status', 'pending_approval')),
+            'putaway_queue' => $count(GoodsReceipt::where('status', 'putaway')),
             'returns_draft' => $count(SalesReturn::where('status', 'draft')),
             'counts_draft' => $count(StockCount::where('status', 'draft')),
+            'cartons_active' => $count(Carton::query()->active()),
         ];
 
         // Target = semua paket yang dikemas hari ini + yang masih menunggu QC.
@@ -49,7 +53,7 @@ class HomeController extends Controller
             'stats' => $stats,
             'target' => $target,
             'progress' => $target > 0 ? (int) round($stats['packed_today'] / $target * 100) : 0,
-            'features' => $this->features($request),
+            'features' => $this->features($request, $stats),
         ]);
     }
 
@@ -98,15 +102,21 @@ class HomeController extends Controller
      *
      * @return list<array<string, mixed>>
      */
-    private function features(Request $request): array
+    /** @param  array<string, int>  $stats */
+    private function features(Request $request, array $stats = []): array
     {
         $user = $request->user();
+        $warehouse = $this->mobileWarehouse($request);
 
         return array_values(array_filter([
             $user->can('sales.fulfill') ? ['route' => 'mobile.pick', 'label' => 'Ambil Barang', 'icon' => 'bag', 'tone' => 'amber', 'stat' => 'confirmed', 'hint' => ':n siap diambil'] : null,
             $user->can('sales.fulfill') ? ['route' => 'mobile.qc', 'label' => 'QC Kemas', 'icon' => 'pkgcheck', 'tone' => 'vio', 'stat' => 'picking', 'hint' => ':n antre'] : null,
             $user->can('sales.fulfill') ? ['route' => 'mobile.handover', 'label' => 'Serah Terima', 'icon' => 'truck', 'tone' => 'info', 'stat' => 'packed', 'hint' => ':n paket siap'] : null,
             $user->can('receipts.create') ? ['route' => 'mobile.receipts', 'label' => 'Penerimaan', 'icon' => 'inbox', 'tone' => 'ok', 'stat' => 'receipts_draft', 'hint' => ':n draft'] : null,
+            // Putaway terpisah: hanya gudang yang memakainya (atau masih punya antrean lama).
+            $user->can('receipts.putaway') && ($warehouse?->stagesPutaway() || ($stats['putaway_queue'] ?? 0) > 0) ? ['route' => 'mobile.putaway', 'label' => 'Putaway', 'icon' => 'move', 'tone' => 'amber', 'stat' => 'putaway_queue', 'hint' => ':n menunggu'] : null,
+            // Hanya tampil bila gudang aktif memakai koli berlabel (ada koli tercatat atau setelannya aktif).
+            $user->can('cartons.view') && $warehouse?->labelsCartons() ? ['route' => 'mobile.cartons', 'label' => 'Koli', 'icon' => 'package', 'tone' => 'info', 'stat' => 'cartons_active', 'hint' => ':n koli berisi'] : null,
             $user->can('opname.create') ? ['route' => 'mobile.opname', 'label' => 'Stock Opname', 'icon' => 'clip', 'tone' => 'warn', 'stat' => 'counts_draft', 'hint' => ':n lembar aktif'] : null,
             $user->can('adjustments.create') ? ['route' => 'mobile.stock-check', 'label' => 'Cek Stok Rak', 'icon' => 'layers', 'tone' => 'amber', 'stat' => null, 'hint' => 'Hitung ulang 1 rak'] : null,
             $user->can('returns.create') ? ['route' => 'mobile.returns', 'label' => 'Retur', 'icon' => 'undo', 'tone' => 'bad', 'stat' => 'returns_draft', 'hint' => ':n draft'] : null,

@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { AppLink } from "@/components/ui/app-link";
-import { BuildingOffice2Icon, LinkIcon, PlusIcon, QrCodeIcon } from "@heroicons/react/24/outline";
+import { ArchiveBoxIcon, BuildingOffice2Icon, LinkIcon, PlusIcon, QrCodeIcon } from "@heroicons/react/24/outline";
 import type { WarehouseForm, WarehouseList } from "@/lib/types";
 import { withQuery } from "@/lib/query";
 import { Hint } from "@/components/ui/hint";
@@ -62,6 +63,11 @@ export function WarehousesView({ data }: { data: WarehouseList }) {
                   {w.supply && (
                     <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700" title="Stok gudang cadangan ikut dijual ke marketplace">
                       <LinkIcon className="size-3.5" /> Cadangan: {w.supply}
+                    </span>
+                  )}
+                  {w.receiving && (
+                    <span className="mt-1 ml-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700" title="Alur penerimaan gudang ini (diatur di form Gudang)">
+                      <ArchiveBoxIcon className="size-3.5" /> Terima: {w.receiving}
                     </span>
                   )}
                 </td>
@@ -129,6 +135,10 @@ export function WarehouseButtons({ data }: { data: WarehouseList }) {
 export function WarehouseFormView({ data }: { data: WarehouseForm }) {
   const { record: w } = data;
   const edit = w.id !== null;
+  // Setelan koli hanya berlaku bila gudang menerima per koli; pilihan simpan hanya bila koli berlabel.
+  const [unit, setUnit] = useState(w.receiving_unit);
+  const [label, setLabel] = useState(w.carton_label);
+  const [putaway, setPutaway] = useState(w.receiving_putaway);
 
   return (
     <ResourceForm
@@ -193,6 +203,101 @@ export function WarehouseFormView({ data }: { data: WarehouseForm }) {
             hint="Buffer aman. Contoh 90 = hanya 90% stok gudang cadangan yang ikut dijual."
             inputProps={{ min: 0, max: 100 }}
           />
+        </FormSection>
+        <FormSection
+          title="Alur Penerimaan"
+          description="Cara gudang ini menerima barang dari supplier. Setiap gudang bisa berbeda; gudang lain tidak terpengaruh. Nilai bawaan sama dengan alur yang sudah berjalan sekarang."
+        >
+          <Select
+            name="receiving_unit"
+            label="Satuan Penerimaan"
+            tip="Koli: tiap baris penerimaan diisi jumlah koli dan isi tiap koli (boleh berbeda-beda) ditambah pcs lepas; total pcs dihitung otomatis. Satuan: form penerimaan seperti biasa. Berlaku di web dan aplikasi Android."
+            hint={data.options.receiving_units.map((u) => `${u.label}: ${u.hint}`).join(" ")}
+            selectProps={{ value: unit, onChange: (e) => setUnit(e.target.value as "pcs" | "carton") }}
+          >
+            {data.options.receiving_units.map((u) => (
+              <option key={u.value} value={u.value}>
+                {u.label}
+              </option>
+            ))}
+          </Select>
+          <Select
+            name="receiving_putaway"
+            label="Naik Rak (Putaway)"
+            tip="Tahap terpisah: saat Terima stok masuk Area Terima (tidak dipakai picking), lalu petugas Android scan koli / SKU dan scan rak di menu Putaway. Dokumen berstatus Menunggu Putaway sampai semua barang naik rak."
+            hint={data.options.putaway_modes.map((u) => `${u.label}: ${u.hint}`).join(" ")}
+            selectProps={{ value: putaway, onChange: (e) => setPutaway(e.target.value as WarehouseForm["record"]["receiving_putaway"]) }}
+          >
+            {data.options.putaway_modes.map((u) => (
+              <option key={u.value} value={u.value}>
+                {u.label}
+              </option>
+            ))}
+          </Select>
+          {putaway === "staged" ? (
+            <Select
+              name="putaway_rack_scan"
+              label="Scan Rak saat Putaway"
+              tip="Wajib scan: rak hanya boleh discan dari labelnya. Daftar: boleh pilih rak dari daftar. Boleh dilewati: rak dikosongkan, stok jadi Tanpa bin."
+              defaultValue={w.putaway_rack_scan}
+              hint={data.options.rack_scans.map((u) => `${u.label}: ${u.hint}`).join(" ")}
+            >
+              {data.options.rack_scans.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <Select
+              name="receiving_bin_required"
+              label="Lokasi Bin"
+              tip="Wajib: penerimaan tidak bisa disimpan bila ada baris tanpa lokasi bin, dan petugas Android harus scan rak untuk tiap barang."
+              defaultValue={w.receiving_bin_required ? "1" : "0"}
+            >
+              <option value="0">Boleh kosong (Tanpa bin)</option>
+              <option value="1">Wajib diisi</option>
+            </Select>
+          )}
+          <Select
+            name="receiving_approval"
+            label="Persetujuan"
+            tip="Perlu: tombol Terima hanya mengajukan (Menunggu Persetujuan); stok masuk setelah pemegang hak Setujui Penerimaan menyetujui. Ditolak = kembali Draft dengan catatan."
+            defaultValue={w.receiving_approval ? "1" : "0"}
+          >
+            <option value="0">Tidak perlu</option>
+            <option value="1">Perlu, stok masuk setelah disetujui</option>
+          </Select>
+          {unit === "carton" && (
+            <Select
+              name="carton_label"
+              label="Label Koli"
+              tip="Tanpa label: koli hanya alat hitung. Cetak QR Optima: tiap koli diberi kode (GRyymm-nnn-Kxx) dan label QR yang membuka halaman isi koli. Scan QR yang ada: petugas scan QR koli dari supplier/sistem lama di tiap koli."
+              hint={data.options.carton_labels.map((u) => `${u.label}: ${u.hint}`).join(" ")}
+              selectProps={{ value: label, onChange: (e) => setLabel(e.target.value as WarehouseForm["record"]["carton_label"]) }}
+            >
+              {data.options.carton_labels.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </Select>
+          )}
+          {unit === "carton" && label !== "none" && (
+            <Select
+              name="carton_storage"
+              label="Simpan Sebagai"
+              tip="Koli utuh di rak: koli tetap tercatat berisi (bisa diambil sebagian / dipindah rak lewat scan). Pcs di bin: koli dibuka saat diterima, isinya langsung jadi pcs di bin."
+              defaultValue={w.carton_storage}
+              hint={data.options.carton_storages.map((u) => `${u.label}: ${u.hint}`).join(" ")}
+            >
+              {data.options.carton_storages.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </Select>
+          )}
         </FormSection>
         <ActiveToggle checked={w.is_active} title="Status Gudang" description="Gudang nonaktif tidak bisa dipakai untuk transaksi baru." />
         <div className="card p-5">

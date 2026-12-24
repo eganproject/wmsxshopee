@@ -42,6 +42,7 @@ class CatalogController extends Controller
                 'name' => $variant->product->name,
                 'variant' => $variant->name,
                 'unit' => $variant->product->unit?->code,
+                'per' => $variant->pcs_per_carton,
                 'bins' => $fixed[$variant->id] ?? [],
             ])
             ->values();

@@ -183,7 +183,21 @@ export function TransferDetailView({ data }: { data: TransferDetail }) {
                 const short = item.received_qty !== null && item.received_qty < item.qty;
                 return (
                   <tr key={item.id} data-testid="item-row">
-                    <td className="px-4 py-2.5 font-mono font-medium text-slate-900">{item.sku}</td>
+                    <td className="px-4 py-2.5 font-mono font-medium text-slate-900">
+                      {item.sku}
+                      {item.carton && (
+                        <p className="mt-0.5 text-xs font-normal text-violet-700">
+                          {item.carton.url ? (
+                            <AppLink href={item.carton.url} className="hover:underline">
+                              Koli {item.carton.code}
+                            </AppLink>
+                          ) : (
+                            <>Koli {item.carton.code}</>
+                          )}{" "}
+                          · {item.carton.status}
+                        </p>
+                      )}
+                    </td>
                     <td className="cell-wrap px-4 py-2.5">
                       <p className="font-medium text-slate-900">{item.product}</p>
                       {item.name && <p className="text-xs text-slate-500">{item.name}</p>}

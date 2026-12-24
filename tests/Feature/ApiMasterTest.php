@@ -86,6 +86,18 @@ class ApiMasterTest extends TestCase
         $this->postJson('/api/master/warehouses', ['code' => 'jkt01', 'name' => 'Gudang Jakarta', 'city' => 'Jakarta', 'is_active' => '1'])->assertOk();
         $warehouse = Warehouse::where('code', 'JKT01')->firstOrFail();
         $this->assertSame(100, $warehouse->supply_stock_percent);
+        // Alur penerimaan bawaan: satuan pcs, bin tidak wajib.
+        $this->assertSame('pcs', $warehouse->receiving_unit);
+        $this->assertFalse($warehouse->receiving_bin_required);
+        $this->assertNull($this->getJson('/api/master/warehouses')->json('rows.0.receiving'));
+        $form = $this->getJson("/api/master/warehouses/{$warehouse->id}/form")->assertOk();
+        $this->assertSame(['pcs', 'carton'], array_column($form->json('options.receiving_units'), 'value'));
+        $this->putJson("/api/master/warehouses/{$warehouse->id}", ['code' => 'jkt01', 'name' => 'Gudang Jakarta', 'is_active' => '1', 'receiving_unit' => 'carton', 'receiving_bin_required' => '1'])->assertOk();
+        $warehouse->refresh();
+        $this->assertTrue($warehouse->receivesCartons());
+        $this->assertTrue($warehouse->receiving_bin_required);
+        $this->assertSame('Koli · bin wajib', $this->getJson('/api/master/warehouses')->json('rows.0.receiving'));
+        $this->putJson("/api/master/warehouses/{$warehouse->id}", ['code' => 'jkt01', 'name' => 'Gudang Jakarta', 'receiving_unit' => 'pallet'])->assertStatus(422)->assertJsonValidationErrors(['receiving_unit']);
 
         $this->postJson('/api/master/zones', ['warehouse_id' => $warehouse->id, 'code' => 'a', 'name' => 'Zona A', 'type' => 'storage', 'is_active' => '1'])
             ->assertOk()->assertJsonPath('redirect', route('master.zones.index', ['warehouse' => $warehouse->id]));

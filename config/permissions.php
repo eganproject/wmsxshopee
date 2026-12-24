@@ -75,7 +75,18 @@ return [
                 'view' => 'Lihat penerimaan barang',
                 'create' => 'Buat & ubah draft penerimaan',
                 'receive' => 'Konfirmasi diterima (stok masuk)',
+                'approve' => 'Setujui / tolak penerimaan di gudang yang memakai persetujuan',
+                'putaway' => 'Putaway: pindahkan barang dari Area Terima ke rak',
                 'delete' => 'Hapus draft penerimaan',
+            ],
+        ],
+
+        'cartons' => [
+            'label' => 'Koli',
+            'icon' => 'heroicon-o-archive-box',
+            'actions' => [
+                'view' => 'Lihat daftar koli & halaman QR koli (isi, lokasi, riwayat)',
+                'manage' => 'Ambil sebagian isi koli, pindah rak, cetak ulang label & impor koli lama',
             ],
         ],
 
