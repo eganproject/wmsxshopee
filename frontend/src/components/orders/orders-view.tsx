@@ -161,7 +161,7 @@ export function OrdersView({ data }: { data: OrderList }) {
 
       <div className="card">
         <FilterChips data={data} />
-        <SearchForm data={data} />
+        <SearchForm key={JSON.stringify(data.query)} data={data} />
 
         {data.buyer_notes && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2 text-sm" data-testid="buyer-notes-bar">

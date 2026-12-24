@@ -9,6 +9,7 @@ import type { MasterResult } from "@/lib/types";
 import { clientApi } from "@/lib/client-api";
 import { useToast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { SelectInput } from "@/components/ui/select-input";
 
 /** Form filter daftar: kolom cari + select (auto-submit) + Filter / Reset. Pindah halaman lewat router, bukan reload. */
 export function ListFilters({
@@ -73,27 +74,27 @@ export function ListFilters({
 /** Select status Aktif / Nonaktif untuk ListFilters. */
 export function StatusSelect({ value, options, className = "md:w-40" }: { value: string; options: { value: string; label: string }[]; className?: string }) {
   return (
-    <select name="status" defaultValue={value} className={`form-input ${className}`} aria-label="Status">
+    <SelectInput name="status" defaultValue={value} className={`form-input ${className}`} aria-label="Status">
       <option value="">Semua status</option>
       {options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
         </option>
       ))}
-    </select>
+    </SelectInput>
   );
 }
 
 export function WarehouseSelect({ value, options, className = "md:w-56" }: { value: string; options: { id: number; code: string; name: string }[]; className?: string }) {
   return (
-    <select name="warehouse" defaultValue={value} className={`form-input ${className}`} aria-label="Gudang">
+    <SelectInput name="warehouse" defaultValue={value} className={`form-input ${className}`} aria-label="Gudang">
       <option value="">Semua gudang</option>
       {options.map((w) => (
         <option key={w.id} value={w.id}>
           {w.code} · {w.name}
         </option>
       ))}
-    </select>
+    </SelectInput>
   );
 }
 

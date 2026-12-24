@@ -12,6 +12,8 @@ import { Hint } from "@/components/ui/hint";
 import { Pagination } from "@/components/ui/pagination";
 import { RemoteSelect, type RemoteOption } from "@/components/ui/remote-select";
 import { TypeBadge } from "./type-badge";
+import { SelectInput } from "@/components/ui/select-input";
+import { DateInput } from "@/components/ui/date-input";
 
 const PATH = "/inventori/kartu-stok";
 
@@ -84,7 +86,7 @@ export function StockCardView({ data }: { data: StockCard }) {
           <label htmlFor="warehouse" className="form-label">
             Gudang
           </label>
-          <select
+          <SelectInput
             id="warehouse"
             name="warehouse"
             defaultValue={query.warehouse ?? ""}
@@ -101,7 +103,7 @@ export function StockCardView({ data }: { data: StockCard }) {
                 {w.code} · {w.name}
               </option>
             ))}
-          </select>
+          </SelectInput>
         </div>
         <div className="md:col-span-2">
           <label htmlFor="location" className="form-label">
@@ -109,7 +111,7 @@ export function StockCardView({ data }: { data: StockCard }) {
               Lokasi <Hint text="Pilih bin untuk melihat pergerakan di satu lokasi saja. Kosongkan untuk semua lokasi di gudang." />
             </span>
           </label>
-          <select id="location" name="location" defaultValue={query.location ?? ""} className="form-input" onChange={(e) => submit(e.currentTarget.form!)}>
+          <SelectInput id="location" name="location" defaultValue={query.location ?? ""} className="form-input" onChange={(e) => submit(e.currentTarget.form!)}>
             <option value="">Semua lokasi</option>
             <option value="none">Tanpa bin</option>
             {data.options.locations.map((l) => (
@@ -117,19 +119,19 @@ export function StockCardView({ data }: { data: StockCard }) {
                 {l.code}
               </option>
             ))}
-          </select>
+          </SelectInput>
         </div>
         <div>
           <label htmlFor="from" className="form-label">
             Dari
           </label>
-          <input id="from" type="date" name="from" defaultValue={data.from} className="form-input" />
+          <DateInput id="from" type="date" name="from" defaultValue={data.from} className="form-input" />
         </div>
         <div>
           <label htmlFor="to" className="form-label">
             Sampai
           </label>
-          <input id="to" type="date" name="to" defaultValue={data.to} className="form-input" />
+          <DateInput id="to" type="date" name="to" defaultValue={data.to} className="form-input" />
         </div>
         <div className="flex justify-end gap-2 md:col-span-6">
           <Link href={PATH} className="btn-secondary">

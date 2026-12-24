@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowsRightLeftIcon, PauseCircleIcon } from "@heroicons/react/24/outline";
 import type { QcLine } from "@/lib/types";
+import { SelectInput } from "@/components/ui/select-input";
 
 function Modal({ open, onClose, labelledBy, children, wide = false }: { open: boolean; onClose: () => void; labelledBy: string; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
@@ -104,13 +105,13 @@ export function SubstituteModal({ open, lines, busy, onClose, onSubmit }: { open
             <label htmlFor="sub-from" className="form-label">
               Barang yang diganti <span className="text-rose-500">*</span>
             </label>
-            <select id="sub-from" name="from_variant_id" value={from} onChange={(e) => setFrom(Number(e.target.value))} className="form-input">
+            <SelectInput id="sub-from" name="from_variant_id" value={from} onChange={(e) => setFrom(Number(e.target.value))} className="form-input">
               {lines.map((l) => (
                 <option key={l.variant_id} value={l.variant_id}>
                   {l.sku} · {l.name} ({l.qty})
                 </option>
               ))}
-            </select>
+            </SelectInput>
           </div>
           <div>
             <label htmlFor="sub-qty" className="form-label">

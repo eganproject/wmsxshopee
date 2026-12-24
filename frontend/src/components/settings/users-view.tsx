@@ -16,6 +16,7 @@ import { ConfirmDialog, type ConfirmOptions } from "@/components/ui/confirm-dial
 import { useToast } from "@/components/ui/toast";
 import { DeleteButton, EditLink, ListFilters, ListFooter, StatusSelect } from "@/components/master/list-tools";
 import { SettingsPageHead } from "./settings-shared";
+import { SelectInput } from "@/components/ui/select-input";
 
 export const USERS_PATH = "/pengaturan/pengguna";
 const th = "h-8 px-4 py-0 font-normal";
@@ -43,14 +44,14 @@ export function UsersView({ data }: { data: UsersPage }) {
       </SettingsPageHead>
       <div className="card">
         <ListFilters path={USERS_PATH} search={query.search ?? ""} placeholder="Cari nama, username, atau email..." filtered={data.filtered}>
-          <select name="role" defaultValue={query.role ?? ""} className="form-input md:w-48" aria-label="Role">
+          <SelectInput name="role" defaultValue={query.role ?? ""} className="form-input md:w-48" aria-label="Role">
             <option value="">Semua role</option>
             {data.roles.map((r) => (
               <option key={r.value} value={r.value}>
                 {r.label}
               </option>
             ))}
-          </select>
+          </SelectInput>
           <StatusSelect
             value={query.status ?? ""}
             options={[

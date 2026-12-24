@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { FunnelIcon, MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { QcLogPage } from "@/lib/types";
+import { SelectInput } from "@/components/ui/select-input";
+import { DateInput } from "@/components/ui/date-input";
 
 type Props = {
   data: QcLogPage;
@@ -48,16 +50,16 @@ export function LogFilters({ data, path, placeholder, keep = [], children }: Pro
         <input type="search" name="search" defaultValue={query.search ?? ""} placeholder={placeholder} className="form-input pl-8" />
       </div>
       {children && <ExtraControls onChange={autoSubmit}>{children}</ExtraControls>}
-      <select name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-48" onChange={autoSubmit} aria-label="Gudang">
+      <SelectInput name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-48" onChange={autoSubmit} aria-label="Gudang">
         <option value="">Semua gudang</option>
         {data.warehouses.map((w) => (
           <option key={w.id} value={w.id}>
             {w.code} · {w.name}
           </option>
         ))}
-      </select>
-      <input type="date" name="from" defaultValue={data.from} className="form-input lg:w-40" title="Dari tanggal" aria-label="Dari tanggal" />
-      <input type="date" name="to" defaultValue={data.to} className="form-input lg:w-40" title="Sampai tanggal" aria-label="Sampai tanggal" />
+      </SelectInput>
+      <DateInput type="date" name="from" defaultValue={data.from} className="form-input lg:w-40" title="Dari tanggal" aria-label="Dari tanggal" />
+      <DateInput type="date" name="to" defaultValue={data.to} className="form-input lg:w-40" title="Sampai tanggal" aria-label="Sampai tanggal" />
       <div className="flex gap-2">
         <button type="submit" className="btn-secondary">
           <FunnelIcon className="size-5" /> Filter

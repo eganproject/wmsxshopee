@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PaperAirplaneIcon, QrCodeIcon, TruckIcon } from "@heroicons/react/24/outline";
 import type { OrderDetail } from "@/lib/types";
+import { SelectInput } from "@/components/ui/select-input";
 
 export type ShipPayload = { courier_id: string; courier_service: string; tracking_number: string };
 
@@ -41,14 +42,14 @@ export function ShipForm({ form, errors, busy, onSubmit }: Props) {
           <label htmlFor="ship-courier" className="form-label">
             Kurir <span className="text-rose-500">*</span>
           </label>
-          <select id="ship-courier" className="form-input" value={courierId} onChange={(e) => setCourierId(e.target.value)} required>
+          <SelectInput id="ship-courier" className="form-input" value={courierId} onChange={(e) => setCourierId(e.target.value)} required>
             <option value="">Pilih kurir</option>
             {form.couriers.map((courier) => (
               <option key={courier.id} value={courier.id}>
                 {courier.name}
               </option>
             ))}
-          </select>
+          </SelectInput>
           {error("courier_id") && <p className="mt-1 text-xs text-rose-600">{error("courier_id")}</p>}
         </div>
         <div>

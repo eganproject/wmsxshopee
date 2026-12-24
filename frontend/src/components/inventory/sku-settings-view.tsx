@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LocalSelect } from "@/components/ui/local-select";
 import { useToast } from "@/components/ui/toast";
 import { ListFooter } from "@/components/master/list-tools";
+import { SelectInput } from "@/components/ui/select-input";
 
 export const SKU_SETTINGS_PATH = "/inventori/sku-gudang";
 type Setting = { bins: SkuSettingBin[]; min_qty: string; max_qty: string };
@@ -64,24 +65,24 @@ export function SkuSettingsView({ data }: { data: SkuSettingsPage }) {
   return (
     <div className="card">
       <form method="get" action={SKU_SETTINGS_PATH} className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-center">
-        <select name="warehouse" defaultValue={warehouse ? String(warehouse.id) : ""} className="form-input lg:w-56" aria-label="Gudang" onChange={submitOnChange}>
+        <SelectInput name="warehouse" defaultValue={warehouse ? String(warehouse.id) : ""} className="form-input lg:w-56" aria-label="Gudang" onChange={submitOnChange}>
           {data.options.warehouses.map((w) => (
             <option key={w.id} value={w.id}>
               {w.label}
             </option>
           ))}
-        </select>
+        </SelectInput>
         <div className="relative flex-1">
           <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-slate-400" />
           <input type="search" name="search" defaultValue={query.search ?? ""} placeholder="Cari SKU, barcode atau nama produk..." className="form-input pl-11" />
         </div>
-        <select name="filter" defaultValue={query.filter ?? ""} className="form-input lg:w-52" aria-label="Saring" onChange={submitOnChange}>
+        <SelectInput name="filter" defaultValue={query.filter ?? ""} className="form-input lg:w-52" aria-label="Saring" onChange={submitOnChange}>
           {data.options.filters.map((f) => (
             <option key={f.value} value={f.value}>
               {f.label}
             </option>
           ))}
-        </select>
+        </SelectInput>
         <button type="submit" className="btn-secondary">
           <FunnelIcon className="size-5" /> Filter
         </button>

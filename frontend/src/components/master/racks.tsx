@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge, STATUS_HINT } from "./master-page";
 import { DeleteButton, EditLink, LabelLink, ListFilters, ListFooter, WarehouseSelect } from "./list-tools";
 import { ActiveToggle, FormSection, Input, ResourceForm, Select, Textarea } from "@/components/forms/resource-form";
+import { SelectInput } from "@/components/ui/select-input";
 
 const PATH = "/master/gudang/rak";
 const th = "h-8 px-4 py-0 font-normal";
@@ -23,14 +24,14 @@ export function RacksView({ data }: { data: RackList }) {
     <div className="card">
       <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari kode atau nama rak..." filtered={data.filtered}>
         <WarehouseSelect value={query.warehouse ?? ""} options={data.options.warehouses} />
-        <select name="zone" defaultValue={query.zone ?? ""} className="form-input md:w-56" aria-label="Zona">
+        <SelectInput name="zone" defaultValue={query.zone ?? ""} className="form-input md:w-56" aria-label="Zona">
           <option value="">Semua zona</option>
           {data.options.zones.map((z) => (
             <option key={z.id} value={z.id}>
               {z.label}
             </option>
           ))}
-        </select>
+        </SelectInput>
       </ListFilters>
       <div className="overflow-x-auto">
         <table className="min-w-full text-sm">

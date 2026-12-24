@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { AppLink } from "@/components/ui/app-link";
 import { ListFilters, ListFooter } from "@/components/master/list-tools";
 import { DAMAGED_PATH } from "./damaged-shared";
+import { SelectInput } from "@/components/ui/select-input";
 
 const th = "h-8 px-4 py-0 font-normal";
 
@@ -50,14 +51,14 @@ export function BalancesView({ data }: { data: DamagedBalanceList }) {
 
       <div className="card">
         <ListFilters path={DAMAGED_PATH} search={query.search ?? ""} placeholder="Cari SKU atau nama produk..." filtered={data.filtered}>
-          <select name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-44" aria-label="Gudang">
+          <SelectInput name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-44" aria-label="Gudang">
             <option value="">Semua gudang</option>
             {data.options.warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.code} · {w.name}
               </option>
             ))}
-          </select>
+          </SelectInput>
           <label className="flex items-center gap-2 text-sm whitespace-nowrap text-slate-600">
             <input type="checkbox" name="zero" value="1" defaultChecked={query.zero === "1"} className="form-checkbox" /> Tampilkan saldo nol
           </label>

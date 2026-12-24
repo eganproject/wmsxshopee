@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge, STATUS_HINT } from "./master-page";
 import { DeleteButton, EditLink, LabelLink, ListFilters, ListFooter, SelectAllHeader, SelectCell, SelectionBar, StatusSelect, useSelection } from "./list-tools";
 import { ActiveToggle, FormSection, GroupErrors, Input, ResourceForm, Select, Textarea, useFieldError, useFormErrors } from "@/components/forms/resource-form";
+import { SelectInput } from "@/components/ui/select-input";
 
 const PATH = "/master/produk";
 
@@ -23,14 +24,14 @@ export function ProductsView({ data }: { data: ProductList }) {
   return (
     <div className="card">
       <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari SKU, nama produk, atau barcode..." filtered={data.filtered}>
-        <select name="category" defaultValue={query.category ?? ""} className="form-input md:w-48" aria-label="Kategori">
+        <SelectInput name="category" defaultValue={query.category ?? ""} className="form-input md:w-48" aria-label="Kategori">
           <option value="">Semua kategori</option>
           {data.options.categories.map((c) => (
             <option key={c} value={c}>
               {c}
             </option>
           ))}
-        </select>
+        </SelectInput>
         <StatusSelect value={query.status ?? ""} options={data.options.statuses} />
       </ListFilters>
       <SelectionBar selected={sel.selected} labelsUrl={data.urls.labels} param="products" onClear={sel.clear} />

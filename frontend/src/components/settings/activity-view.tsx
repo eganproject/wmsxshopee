@@ -15,6 +15,8 @@ import { Icon } from "@/components/icon";
 import { Changes } from "@/components/activity/changes";
 import { ListFooter } from "@/components/master/list-tools";
 import { SettingsPageHead } from "./settings-shared";
+import { SelectInput } from "@/components/ui/select-input";
+import { DateInput } from "@/components/ui/date-input";
 
 export const ACTIVITY_PATH = "/pengaturan/aktivitas";
 
@@ -81,32 +83,32 @@ export function ActivityView({ data }: { data: ActivityLogsPage }) {
             )}
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <select name="user" defaultValue={query.user ?? ""} className="form-input" aria-label="User" onChange={(e) => go({ user: e.target.value || null })}>
+            <SelectInput name="user" defaultValue={query.user ?? ""} className="form-input" aria-label="User" onChange={(e) => go({ user: e.target.value || null })}>
               <option value="">Semua user</option>
               {data.users.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
                 </option>
               ))}
-            </select>
-            <select name="module" defaultValue={query.module ?? ""} className="form-input" aria-label="Modul" onChange={(e) => go({ module: e.target.value || null })}>
+            </SelectInput>
+            <SelectInput name="module" defaultValue={query.module ?? ""} className="form-input" aria-label="Modul" onChange={(e) => go({ module: e.target.value || null })}>
               <option value="">Semua modul</option>
               {data.modules.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
                 </option>
               ))}
-            </select>
-            <select name="event" defaultValue={query.event ?? ""} className="form-input" aria-label="Aktivitas" onChange={(e) => go({ event: e.target.value || null })}>
+            </SelectInput>
+            <SelectInput name="event" defaultValue={query.event ?? ""} className="form-input" aria-label="Aktivitas" onChange={(e) => go({ event: e.target.value || null })}>
               <option value="">Semua aktivitas</option>
               {data.events.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
                 </option>
               ))}
-            </select>
-            <input type="date" name="from" defaultValue={query.from ?? ""} className="form-input" title="Dari tanggal" aria-label="Dari tanggal" />
-            <input type="date" name="to" defaultValue={query.to ?? ""} className="form-input" title="Sampai tanggal" aria-label="Sampai tanggal" />
+            </SelectInput>
+            <DateInput type="date" name="from" defaultValue={query.from ?? ""} className="form-input" title="Dari tanggal" aria-label="Dari tanggal" />
+            <DateInput type="date" name="to" defaultValue={query.to ?? ""} className="form-input" title="Sampai tanggal" aria-label="Sampai tanggal" />
           </div>
         </form>
 

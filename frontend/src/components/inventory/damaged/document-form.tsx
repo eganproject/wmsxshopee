@@ -10,6 +10,7 @@ import { Hint } from "@/components/ui/hint";
 import { LocalSelect } from "@/components/ui/local-select";
 import { ResourceForm, Input, Select, Textarea } from "@/components/forms/resource-form";
 import { findVariant, ItemsError, reportScanMiss, RowError, ScanBox } from "../doc-shared";
+import { SelectInput } from "@/components/ui/select-input";
 
 type Row = DamagedItemInput & { key: number };
 
@@ -87,7 +88,7 @@ export function DamagedDocumentFormView({ data }: { data: DamagedDocumentForm })
         {assembly && <input type="hidden" name={field("role")} value={item.role} />}
         {assembly && item.role === "input" && (
           <td className="py-1.5 pr-2">
-            <select
+            <SelectInput
               className="form-input w-32"
               name={field("source")}
               value={item.source}
@@ -96,7 +97,7 @@ export function DamagedDocumentFormView({ data }: { data: DamagedDocumentForm })
             >
               <option value="damaged">Stok rusak</option>
               <option value="good">Stok baik</option>
-            </select>
+            </SelectInput>
           </td>
         )}
         <td className="py-1.5 pr-2">
@@ -121,7 +122,7 @@ export function DamagedDocumentFormView({ data }: { data: DamagedDocumentForm })
           <td className="px-2 py-1.5">
             {showFrom(item) && (
               <>
-                <select
+                <SelectInput
                   className={clsx("form-input min-w-40", e("from_location_id") && "form-input-error")}
                   name={field("from_location_id")}
                   value={item.from_location_id}
@@ -134,7 +135,7 @@ export function DamagedDocumentFormView({ data }: { data: DamagedDocumentForm })
                       {l.active === false ? `${l.code} (nonaktif)` : l.code}
                     </option>
                   ))}
-                </select>
+                </SelectInput>
                 <RowError message={e("from_location_id")} />
               </>
             )}
@@ -142,7 +143,7 @@ export function DamagedDocumentFormView({ data }: { data: DamagedDocumentForm })
         )}
         {cols.to && (
           <td className="px-2 py-1.5">
-            <select
+            <SelectInput
               className={clsx("form-input min-w-40", e("to_location_id") && "form-input-error")}
               name={field("to_location_id")}
               value={item.to_location_id}
@@ -157,7 +158,7 @@ export function DamagedDocumentFormView({ data }: { data: DamagedDocumentForm })
                     {l.code}
                   </option>
                 ))}
-            </select>
+            </SelectInput>
             <RowError message={e("to_location_id")} />
           </td>
         )}

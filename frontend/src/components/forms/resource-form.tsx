@@ -9,6 +9,8 @@ import type { MasterResult } from "@/lib/types";
 import { clientApi, ClientApiError } from "@/lib/client-api";
 import { useToast } from "@/components/ui/toast";
 import { Hint } from "@/components/ui/hint";
+import { SelectInput, type SelectInputProps } from "@/components/ui/select-input";
+import { DateInput, type DateKind } from "@/components/ui/date-input";
 
 type Errors = Record<string, string[]>;
 
@@ -176,21 +178,36 @@ type InputProps = Omit<FieldProps, "children"> & {
   inputProps?: React.InputHTMLAttributes<HTMLInputElement>;
 };
 
+const DATE_KINDS: DateKind[] = ["date", "datetime-local", "time", "month"];
+
 export function Input({ type = "text", defaultValue, placeholder, uppercase, inputProps, ...field }: InputProps) {
   return (
     <Field {...field}>
-      {({ id, invalid }) => (
-        <input
-          id={id}
-          name={field.name}
-          type={type}
-          {...(inputProps && "value" in inputProps ? {} : { defaultValue: defaultValue ?? "" })}
-          placeholder={placeholder}
-          required={field.required}
-          className={clsx("form-input", uppercase && "uppercase", invalid && "form-input-error")}
-          {...inputProps}
-        />
-      )}
+      {({ id, invalid }) =>
+        DATE_KINDS.includes(type as DateKind) ? (
+          <DateInput
+            id={id}
+            name={field.name}
+            type={type as DateKind}
+            {...(inputProps && "value" in inputProps ? {} : { defaultValue: defaultValue === null || defaultValue === undefined ? "" : String(defaultValue) })}
+            placeholder={placeholder}
+            required={field.required}
+            className={clsx("form-input", invalid && "form-input-error")}
+            {...(inputProps as Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "defaultValue" | "onChange">)}
+          />
+        ) : (
+          <input
+            id={id}
+            name={field.name}
+            type={type}
+            {...(inputProps && "value" in inputProps ? {} : { defaultValue: defaultValue ?? "" })}
+            placeholder={placeholder}
+            required={field.required}
+            className={clsx("form-input", uppercase && "uppercase", invalid && "form-input-error")}
+            {...inputProps}
+          />
+        )
+      }
     </Field>
   );
 }
@@ -210,13 +227,20 @@ export function Select({
   children,
   selectProps,
   ...field
-}: Omit<FieldProps, "children"> & { defaultValue?: string | number | null; children: ReactNode; selectProps?: React.SelectHTMLAttributes<HTMLSelectElement> }) {
+}: Omit<FieldProps, "children"> & { defaultValue?: string | number | null; children: ReactNode; selectProps?: Omit<SelectInputProps, "children"> }) {
   return (
     <Field {...field}>
       {({ id, invalid }) => (
-        <select id={id} name={field.name} defaultValue={defaultValue ?? ""} required={field.required} className={clsx("form-input", invalid && "form-input-error")} {...selectProps}>
+        <SelectInput
+          id={id}
+          name={field.name}
+          {...(selectProps && "value" in selectProps ? {} : { defaultValue: defaultValue ?? "" })}
+          required={field.required}
+          className={clsx("form-input", invalid && "form-input-error")}
+          {...selectProps}
+        >
           {children}
-        </select>
+        </SelectInput>
       )}
     </Field>
   );

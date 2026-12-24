@@ -17,6 +17,7 @@ import { ConfirmDialog, type ConfirmOptions } from "@/components/ui/confirm-dial
 import { useToast } from "@/components/ui/toast";
 import { ListFooter } from "@/components/master/list-tools";
 import { PlatformBadge } from "./marketplace-page";
+import { SelectInput } from "@/components/ui/select-input";
 
 export const SYNC_LOGS_PATH = "/marketplace/riwayat-sinkron";
 
@@ -230,7 +231,7 @@ export function SyncLogsView({ data }: { data: SyncLogsPage }) {
                 <input type="search" name="search" defaultValue={query.search ?? ""} placeholder="Cari nomor pesanan..." className="form-input pl-8" />
               </div>
             )}
-            <select
+            <SelectInput
               name="shop"
               defaultValue={query.shop ?? ""}
               className="form-input md:w-64"
@@ -243,9 +244,9 @@ export function SyncLogsView({ data }: { data: SyncLogsPage }) {
                   {o.label}
                 </option>
               ))}
-            </select>
+            </SelectInput>
             {tab === "logs" && (
-              <select
+              <SelectInput
                 name="part"
                 defaultValue={query.part ?? ""}
                 className="form-input md:w-48"
@@ -258,9 +259,9 @@ export function SyncLogsView({ data }: { data: SyncLogsPage }) {
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </SelectInput>
             )}
-            <select
+            <SelectInput
               name="status"
               defaultValue={query.status ?? ""}
               className="form-input md:w-44"
@@ -273,7 +274,7 @@ export function SyncLogsView({ data }: { data: SyncLogsPage }) {
                   {o.label}
                 </option>
               ))}
-            </select>
+            </SelectInput>
             <div className="flex gap-2">
               <button type="submit" className="btn-secondary">
                 <FunnelIcon className="size-5" /> Filter

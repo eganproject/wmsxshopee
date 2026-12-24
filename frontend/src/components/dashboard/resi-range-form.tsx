@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition, type FormEvent } from "react";
+import { DateInput } from "@/components/ui/date-input";
 
 function iso(date: Date): string {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -37,11 +38,11 @@ export function ResiRangeForm({ from, to, warehouseId }: { from: string; to: str
     <form onSubmit={submit} className="flex flex-wrap items-center gap-2 text-sm" aria-busy={pending}>
       <label className="flex items-center gap-1.5 text-slate-500">
         Dari
-        <input type="date" name="resi_from" defaultValue={from} max={today} className="form-input w-auto py-1" aria-label="Tanggal awal rekap resi" />
+        <DateInput type="date" name="resi_from" defaultValue={from} max={today} className="form-input w-auto py-1" aria-label="Tanggal awal rekap resi" />
       </label>
       <label className="flex items-center gap-1.5 text-slate-500">
         s/d
-        <input type="date" name="resi_to" defaultValue={to} max={today} className="form-input w-auto py-1" aria-label="Tanggal akhir rekap resi" />
+        <DateInput type="date" name="resi_to" defaultValue={to} max={today} className="form-input w-auto py-1" aria-label="Tanggal akhir rekap resi" />
       </label>
       <button type="submit" className="btn-secondary py-1" disabled={pending}>
         Terapkan

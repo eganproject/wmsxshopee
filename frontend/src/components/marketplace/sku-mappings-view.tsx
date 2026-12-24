@@ -38,6 +38,7 @@ import { TargetSearch } from "@/components/ui/target-search";
 import { useToast } from "@/components/ui/toast";
 import { ListFooter } from "@/components/master/list-tools";
 import { MarketplacePageHead } from "./marketplace-page";
+import { SelectInput } from "@/components/ui/select-input";
 
 export const mappingsPath = (platform: string, shop: number) => `/marketplace/pemetaan/${platform}/${shop}`;
 
@@ -199,7 +200,7 @@ export function SkuMappingsView({ data }: { data: SkuMappingsPage }) {
               className="form-input pl-8"
             />
           </div>
-          <select
+          <SelectInput
             name="status"
             defaultValue={query.status ?? ""}
             className="form-input md:w-64"
@@ -212,7 +213,7 @@ export function SkuMappingsView({ data }: { data: SkuMappingsPage }) {
                 {s.label}
               </option>
             ))}
-          </select>
+          </SelectInput>
           <div className="flex gap-2">
             <button type="submit" className="btn-secondary">
               <FunnelIcon className="size-5" /> Filter

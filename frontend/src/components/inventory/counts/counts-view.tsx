@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { AppLink } from "@/components/ui/app-link";
 import { ListFilters, ListFooter } from "@/components/master/list-tools";
 import { DocStatusBadge } from "../doc-shared";
+import { SelectInput } from "@/components/ui/select-input";
 
 export const COUNTS_PATH = "/inventori/opname";
 const th = "h-8 px-4 py-0 font-normal";
@@ -21,22 +22,22 @@ export function CountsView({ data }: { data: CountList }) {
   return (
     <div className="card">
       <ListFilters path={COUNTS_PATH} search={query.search ?? ""} placeholder="Cari no. opname..." filtered={data.filtered}>
-        <select name="status" defaultValue={query.status ?? ""} className="form-input lg:w-44" aria-label="Status">
+        <SelectInput name="status" defaultValue={query.status ?? ""} className="form-input lg:w-44" aria-label="Status">
           <option value="">Semua status</option>
           {data.options.statuses.map((s) => (
             <option key={s.value} value={s.value}>
               {s.label}
             </option>
           ))}
-        </select>
-        <select name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-40" aria-label="Gudang">
+        </SelectInput>
+        <SelectInput name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-40" aria-label="Gudang">
           <option value="">Semua gudang</option>
           {data.options.warehouses.map((w) => (
             <option key={w.id} value={w.id}>
               {w.code}
             </option>
           ))}
-        </select>
+        </SelectInput>
       </ListFilters>
       <div className="overflow-x-auto">
         <table className="min-w-full text-sm">

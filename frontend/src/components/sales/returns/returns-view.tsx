@@ -12,6 +12,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { AppLink } from "@/components/ui/app-link";
 import { ListFilters, ListFooter } from "@/components/master/list-tools";
 import { DocStatusBadge } from "@/components/inventory/doc-shared";
+import { SelectInput } from "@/components/ui/select-input";
+import { DateInput } from "@/components/ui/date-input";
 
 export const RETURNS_PATH = "/retur";
 const th = "h-8 px-4 py-0 font-normal";
@@ -24,32 +26,32 @@ export function ReturnsView({ data }: { data: ReturnList }) {
   return (
     <div className="card">
       <ListFilters path={RETURNS_PATH} search={query.search ?? ""} placeholder="Cari no. retur, resi, SO, pengirim..." filtered={data.filtered}>
-        <select name="status" defaultValue={query.status ?? ""} className="form-input lg:w-32" aria-label="Status">
+        <SelectInput name="status" defaultValue={query.status ?? ""} className="form-input lg:w-32" aria-label="Status">
           <option value="">Semua status</option>
           {data.options.statuses.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
-        </select>
-        <select name="source" defaultValue={query.source ?? ""} className="form-input lg:w-40" aria-label="Sumber">
+        </SelectInput>
+        <SelectInput name="source" defaultValue={query.source ?? ""} className="form-input lg:w-40" aria-label="Sumber">
           <option value="">Semua sumber</option>
           {data.options.sources.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
-        </select>
-        <select name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-36" aria-label="Gudang">
+        </SelectInput>
+        <SelectInput name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-36" aria-label="Gudang">
           <option value="">Semua gudang</option>
           {data.options.warehouses.map((w) => (
             <option key={w.id} value={w.id}>
               {w.code}
             </option>
           ))}
-        </select>
-        <input type="date" name="from" defaultValue={query.from ?? ""} className="form-input lg:w-36" title="Dari tanggal" aria-label="Dari tanggal" />
-        <input type="date" name="to" defaultValue={query.to ?? ""} className="form-input lg:w-36" title="Sampai tanggal" aria-label="Sampai tanggal" />
+        </SelectInput>
+        <DateInput type="date" name="from" defaultValue={query.from ?? ""} className="form-input lg:w-36" title="Dari tanggal" aria-label="Dari tanggal" />
+        <DateInput type="date" name="to" defaultValue={query.to ?? ""} className="form-input lg:w-36" title="Sampai tanggal" aria-label="Sampai tanggal" />
         <label className="flex items-center gap-1.5 text-sm whitespace-nowrap text-slate-600">
           <input type="checkbox" name="damaged" value="1" className="rounded border-slate-300" defaultChecked={query.damaged === "1"} onChange={submitOnChange} /> Ada rusak
         </label>

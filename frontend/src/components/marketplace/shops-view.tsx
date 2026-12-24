@@ -28,6 +28,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 import { PLATFORM_NAME, PlatformBadge, PlatformIcon } from "./marketplace-page";
+import { SelectInput } from "@/components/ui/select-input";
 
 export const SHOPS_PATH = "/marketplace/toko";
 
@@ -105,7 +106,7 @@ export function ShopsView({ data }: { data: MarketplaceShopsPage }) {
               <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
               <input type="search" name="search" defaultValue={query.search ?? ""} placeholder="Cari nama / ID toko..." className="form-input pl-8" />
             </div>
-            <select
+            <SelectInput
               name="status"
               defaultValue={query.status ?? ""}
               className="form-input sm:w-48"
@@ -119,7 +120,7 @@ export function ShopsView({ data }: { data: MarketplaceShopsPage }) {
                   {s.value === "attention" && data.attention ? ` (${num(data.attention)})` : ""}
                 </option>
               ))}
-            </select>
+            </SelectInput>
             {data.filtered && (
               <Link href={SHOPS_PATH + withQuery(query, { search: null, status: null })} className="btn-icon" title="Reset filter">
                 <XMarkIcon className="size-5" />
@@ -224,14 +225,14 @@ function ConnectCard({ data }: { data: MarketplaceShopsPage }) {
               <span className="form-label">
                 Gudang pengirim <Hint text="Gudang yang memproses pesanan toko ini. Stok gudang ini (ditambah jatah gudang cadangan) yang dikirim ke toko." />
               </span>
-              <select name="warehouse_id" className="form-input" required defaultValue={data.warehouses.length === 1 ? String(data.warehouses[0].id) : ""}>
+              <SelectInput name="warehouse_id" className="form-input" required defaultValue={data.warehouses.length === 1 ? String(data.warehouses[0].id) : ""}>
                 <option value="">Pilih gudang</option>
                 {data.warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.label}
                   </option>
                 ))}
-              </select>
+              </SelectInput>
             </label>
             <button type="submit" className="btn-primary">
               <LinkIcon className="size-5" /> Hubungkan Toko
@@ -331,7 +332,7 @@ function ShopRow({ row, data, busy, update, act, setPending }: RowProps) {
       <td className="px-4 py-2.5">
         {row.can.connect ? (
           <>
-            <select
+            <SelectInput
               className="form-input w-56"
               aria-label="Gudang pengirim"
               value={row.warehouse_id ?? ""}
@@ -345,7 +346,7 @@ function ShopRow({ row, data, busy, update, act, setPending }: RowProps) {
                   {w.label}
                 </option>
               ))}
-            </select>
+            </SelectInput>
             {row.warehouse_id && (
               <label
                 className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600"
