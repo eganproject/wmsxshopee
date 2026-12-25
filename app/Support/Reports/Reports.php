@@ -18,6 +18,10 @@ class Reports
         'reorder' => ReorderReport::class,
         'runout' => RunoutReport::class,
         'lost-items' => LostItemsReport::class,
+        'request-fulfillment' => RequestFulfillmentReport::class,
+        'receiving-queue' => ReceivingQueueReport::class,
+        'cartons' => CartonsReport::class,
+        'rework' => ReworkReport::class,
     ];
 
     public static function make(string $key, Request $request): Report

@@ -99,7 +99,7 @@ class SidebarNavigationTest extends TestCase
         foreach (ReportsMenu::items() as $item) {
             $response->assertSee($item['label'])->assertSee('href="'.route($item['route']).'"', false);
         }
-        $this->assertCount(8, ReportsMenu::items());
+        $this->assertCount(12, ReportsMenu::items());
 
         $this->actingAs($admin)->get(route('reports.min-stock'))->assertOk()
             ->assertSee('href="'.route('reports.index').'"', false)
