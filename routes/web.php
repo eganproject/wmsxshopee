@@ -350,6 +350,11 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('runout', [ReportController::class, 'runout'])->name('runout');
         Route::get('balance', [ReportController::class, 'balance'])->name('balance');
         Route::get('moving', [ReportController::class, 'moving'])->name('moving');
+        // Operasional gudang (fitur per gudang: Permintaan Barang, Area Terima / putaway, koli, rework).
+        Route::get('request-fulfillment', [ReportController::class, 'requestFulfillment'])->name('request-fulfillment');
+        Route::get('receiving-queue', [ReportController::class, 'receivingQueue'])->name('receiving-queue');
+        Route::get('cartons', [ReportController::class, 'cartons'])->name('cartons');
+        Route::get('rework', [ReportController::class, 'rework'])->name('rework');
     });
 
     // Pesanan penjualan manual: draft -> dikonfirmasi (stok dicadangkan) -> diambil ->

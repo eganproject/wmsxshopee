@@ -40,6 +40,15 @@ class ReportsMenu
                     ['label' => 'Barang Hilang', 'description' => 'Selisih minus dari opname dan penyesuaian stok yang dicatat sebagai barang hilang.', 'route' => 'reports.lost-items', 'slug' => 'barang-hilang', 'icon' => 'heroicon-o-question-mark-circle', 'keywords' => 'selisih opname'],
                 ],
             ],
+            [
+                'heading' => 'Operasional Gudang',
+                'items' => [
+                    ['label' => 'Pemenuhan Permintaan Barang', 'description' => 'Permintaan Barang antar gudang per SKU: diminta, dikirim, diterima, sisa, keterlambatan dan lama pemenuhan.', 'route' => 'reports.request-fulfillment', 'slug' => 'pemenuhan-permintaan', 'icon' => 'heroicon-o-clipboard-document-list', 'keywords' => 'pb permintaan transfer terlambat sisa'],
+                    ['label' => 'Antrean Penerimaan', 'description' => 'Penerimaan yang menunggu persetujuan atau putaway dari Area Terima, lama menunggu, dan rata-rata lama putaway.', 'route' => 'reports.receiving-queue', 'slug' => 'antrean-penerimaan', 'icon' => 'heroicon-o-inbox-stack', 'keywords' => 'putaway area terima persetujuan gr'],
+                    ['label' => 'Koli per SKU', 'description' => 'Koli utuh, dibuka dan menunggu putaway per SKU & gudang, pcs dalam koli dibanding stok fisik.', 'route' => 'reports.cartons', 'slug' => 'koli-per-sku', 'icon' => 'heroicon-o-archive-box', 'keywords' => 'koli karton dus utuh dibuka'],
+                    ['label' => 'Hasil Rework', 'description' => 'Dokumen Rework / Rakit yang disetujui: bahan rusak diolah, hasil bagus, sisa disimpan, dibuang dan rasio hasil.', 'route' => 'reports.rework', 'slug' => 'hasil-rework', 'icon' => 'heroicon-o-puzzle-piece', 'keywords' => 'rework rakit rusak sisa bahan'],
+                ],
+            ],
         ];
     }
 

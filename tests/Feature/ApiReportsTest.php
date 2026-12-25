@@ -57,6 +57,7 @@ class ApiReportsTest extends TestCase
             'reports.index' => '/laporan', 'reports.stock-locations' => '/laporan/stok-per-lokasi', 'reports.balance' => '/laporan/saldo-per-tanggal',
             'reports.movements' => '/laporan/pergerakan-barang', 'reports.moving' => '/laporan/fast-slow-moving', 'reports.min-stock' => '/laporan/stok-minimum',
             'reports.reorder' => '/laporan/saran-pembelian', 'reports.runout' => '/laporan/prakiraan-stok-habis', 'reports.lost-items' => '/laporan/barang-hilang',
+            'reports.request-fulfillment' => '/laporan/pemenuhan-permintaan', 'reports.receiving-queue' => '/laporan/antrean-penerimaan', 'reports.cartons' => '/laporan/koli-per-sku', 'reports.rework' => '/laporan/hasil-rework',
             'inventory.stocks.index' => '/inventori/stok', 'inventory.stock-card.index' => '/inventori/kartu-stok', 'inventory.sku-settings.index' => '/inventori/sku-gudang',
         ]]);
     }
@@ -66,7 +67,7 @@ class ApiReportsTest extends TestCase
         $this->enableNext();
 
         $menu = $this->getJson('/api/reports')->assertOk()->json();
-        $this->assertCount(3, $menu['groups']);
+        $this->assertCount(4, $menu['groups']);
         $this->assertSame('/app/laporan/stok-per-lokasi', $menu['groups'][0]['items'][0]['href']);
 
         foreach (ReportsMenu::items() as $item) {
@@ -74,7 +75,7 @@ class ApiReportsTest extends TestCase
             $this->assertSame($item['label'], $res['report']['title'], $item['slug']);
             $this->assertNotEmpty($res['columns'], $item['slug']);
             $this->assertNotEmpty($res['cards'], $item['slug']);
-            $this->assertCount(8, $res['tabs']);
+            $this->assertCount(12, $res['tabs']);
             $this->assertStringContainsString('export=xlsx', $res['urls']['export']);
             $this->assertSame('/app/laporan', $res['urls']['index']);
             // Setiap baris punya sel untuk tiap kolom.

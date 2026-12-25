@@ -4,6 +4,7 @@ namespace App\Support\Reports;
 
 use App\Models\Warehouse;
 use App\Support\Frontend;
+use App\Support\ReportsMenu;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator as PaginatorContract;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -40,6 +41,23 @@ abstract class Report
 
     /** Nama-nama query string yang dipakai filter (untuk tombol Reset). */
     abstract protected function filterNames(): array;
+
+    /**
+     * View Blade laporan ini. Laporan lama punya view sendiri (reports.{key}); laporan
+     * baru cukup memakai view deklaratif yang merender hasil api() apa adanya.
+     */
+    public function viewName(): string
+    {
+        return 'reports.'.static::key();
+    }
+
+    /** Data view deklaratif: hasil api() + judul & ikon dari menu laporan. */
+    protected function declarativeViewData(): array
+    {
+        $menu = collect(ReportsMenu::items())->firstWhere('route', 'reports.'.static::key());
+
+        return ['data' => $this->api(), 'title' => $menu['label'] ?? static::key(), 'icon' => $menu['icon'] ?? 'heroicon-o-chart-bar'];
+    }
 
     public function wantsExport(): bool
     {
@@ -83,6 +101,39 @@ abstract class Report
         }
 
         return [$from, $to];
+    }
+
+    /**
+     * Rentang tanggal opsional: null bila filter dikosongkan (tanpa batas).
+     *
+     * @return array{0: ?Carbon, 1: ?Carbon}
+     */
+    protected function optionalRange(): array
+    {
+        $from = $this->request->filled('from') ? $this->request->date('from')?->startOfDay() : null;
+        $to = $this->request->filled('to') ? $this->request->date('to')?->startOfDay() : null;
+        if ($from && $to && $to->lt($from)) {
+            [$from, $to] = [$to, $from];
+        }
+
+        return [$from, $to];
+    }
+
+    /** Lama dalam bahasa singkat: "3 jam", "2 hari", "1 hari 4 jam". */
+    protected static function duration(Carbon $from, ?Carbon $to = null): string
+    {
+        $minutes = (int) $from->diffInMinutes($to ?? now(), true);
+        if ($minutes < 60) {
+            return max($minutes, 1).' mnt';
+        }
+        $hours = intdiv($minutes, 60);
+        if ($hours < 24) {
+            return $hours.' jam';
+        }
+        $days = intdiv($hours, 24);
+        $rest = $hours % 24;
+
+        return $days.' hari'.($days < 7 && $rest ? " {$rest} jam" : '');
     }
 
     protected function can(string $ability): bool

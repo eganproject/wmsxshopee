@@ -6,7 +6,7 @@ use App\Support\ReportsMenu;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
-/** Halaman Laporan: kartu semua laporan dalam satu tempat (menggantikan 8 menu sidebar). */
+/** Halaman Laporan: kartu semua laporan dalam satu tempat (menggantikan menu laporan satu per satu di sidebar). */
 class ReportsIndexController extends Controller
 {
     public function __invoke(Request $request): View

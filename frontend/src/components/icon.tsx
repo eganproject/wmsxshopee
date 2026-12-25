@@ -57,6 +57,8 @@ import {
   DocumentIcon,
   LinkIcon,
   ShieldExclamationIcon,
+  InboxStackIcon,
+  PuzzlePieceIcon,
 } from "@heroicons/react/24/outline";
 
 type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
@@ -120,6 +122,8 @@ const icons: Record<string, IconComponent> = {
   document: DocumentIcon,
   link: LinkIcon,
   "shield-exclamation": ShieldExclamationIcon,
+  "inbox-stack": InboxStackIcon,
+  "puzzle-piece": PuzzlePieceIcon,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {
