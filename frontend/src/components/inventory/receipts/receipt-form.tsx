@@ -15,6 +15,7 @@ import {
 import type { ReceiptForm, ReceiptItemInput, VariantOption } from "@/lib/types";
 import { fixedBinsFor, spreadToFixedBins } from "@/lib/fixed-bins";
 import { AppLink } from "@/components/ui/app-link";
+import { AutoTextarea } from "@/components/ui/auto-textarea";
 import { Hint } from "@/components/ui/hint";
 import { LocalSelect } from "@/components/ui/local-select";
 import { useToast } from "@/components/ui/toast";
@@ -125,6 +126,8 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
     const keyRef = useRef(r.items.length || 1);
     const takeKey = () => keyRef.current++;
     const [scanError, setScanError] = useState("");
+    /** Baris yang baru diubah ke mode koli: kotak Koli-nya langsung difokus. */
+    const [focusKey, setFocusKey] = useState<number | null>(null);
     const [splitNote, setSplitNote] = useState("");
     const [bulk, setBulk] = useState<"pick" | "paste" | null>(null);
 
@@ -378,7 +381,8 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
     };
 
     /** Ubah baris pcs ↔ koli. Ke koli: jumlah pcs dipecah jadi koli utuh (isi per koli) + pcs lepas. Ke pcs: total koli jadi jumlah diterima. */
-    const toggleKoli = (key: number) =>
+    const toggleKoli = (key: number) => {
+        setFocusKey(key);
         update(key, {}, (rows, i) =>
             rows.map((row, j) => {
                 if (j !== i) return row;
@@ -410,6 +414,7 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                 };
             }),
         );
+    };
 
     /** Jumlah diterima baik per baris: total koli + pcs lepas di baris koli, kolom Diterima Baik di baris pcs. */
     const receivedOf = (row: Row) =>
@@ -626,11 +631,13 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                         <p className="mt-0.5 text-sm text-slate-500">
                                             Scan SKU / barcode: barang baru
                                             menambah baris, barang yang sama
-                                            menambah jumlah. Barang yang datang
-                                            dalam koli: klik <b>koli</b> di
-                                            barisnya lalu isi jumlah koli × isi
-                                            (isi tiap koli boleh berbeda) dan
-                                            pcs lepas.
+                                            menambah jumlah. Isi jumlah pcs di
+                                            kolom Diterima Baik. Kalau barang
+                                            datang dalam koli, klik tombol{" "}
+                                            <b>Koli</b> di barisnya lalu isi
+                                            jumlah koli, isi per koli, dan pcs
+                                            lepas (yang tidak dalam koli);
+                                            totalnya dihitung otomatis.
                                             {scanCartons &&
                                                 " Gudang ini memberi kode koli dari label yang sudah ada: scan QR tiap koli setelah scan barangnya."}
                                         </p>
@@ -699,7 +706,7 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                                     Diterima Baik{" "}
                                                     <span className="whitespace-nowrap">
                                                         *{" "}
-                                                        <Hint text="Jumlah barang kondisi baik, dalam pcs. Hanya angka ini yang masuk stok jual. Klik koli untuk mengisinya sebagai jumlah koli × isi + pcs lepas; totalnya dihitung otomatis." />
+                                                        <Hint text="Jumlah barang kondisi baik, dalam pcs. Hanya angka ini yang masuk stok jual. Klik tombol Koli bila barang datang dalam koli: isi jumlah koli, isi per koli, dan pcs lepas; totalnya dihitung otomatis." />
                                                     </span>
                                                 </th>
                                                 <th className="px-2 py-2 text-right font-normal">
@@ -820,180 +827,205 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                                         </td>
                                                         <td className="px-2 py-1.5">
                                                             {item.koli ? (
-                                                                <div data-testid="row-koli">
-                                                                    <div className="flex items-start gap-1.5">
-                                                                        <input
-                                                                            type="number"
-                                                                            min={
-                                                                                0
-                                                                            }
-                                                                            step={
-                                                                                1
-                                                                            }
-                                                                            className={clsx(
-                                                                                "form-input w-16 text-right",
-                                                                                err(
-                                                                                    `items.${index}.carton_qtys`,
-                                                                                ) &&
-                                                                                    "form-input-error",
-                                                                            )}
-                                                                            value={
-                                                                                item
-                                                                                    .carton_qtys
-                                                                                    .length
-                                                                            }
-                                                                            aria-label="Jumlah koli"
-                                                                            title="Jumlah koli"
-                                                                            onChange={(
-                                                                                e,
-                                                                            ) =>
-                                                                                update(
-                                                                                    item.key,
-                                                                                    {},
-                                                                                    (
-                                                                                        rows,
-                                                                                        i,
-                                                                                    ) =>
-                                                                                        rows.map(
-                                                                                            (
-                                                                                                row,
-                                                                                                j,
-                                                                                            ) => {
-                                                                                                if (
-                                                                                                    j !==
-                                                                                                    i
-                                                                                                )
-                                                                                                    return row;
-                                                                                                const qtys =
-                                                                                                    resizeCartons(
-                                                                                                        row,
-                                                                                                        int(
-                                                                                                            e
-                                                                                                                .target
-                                                                                                                .value,
-                                                                                                        ),
-                                                                                                    );
-                                                                                                return {
-                                                                                                    ...row,
-                                                                                                    carton_qtys:
-                                                                                                        qtys,
-                                                                                                    carton_codes:
-                                                                                                        alignCodes(
-                                                                                                            row.carton_codes,
-                                                                                                            qtys.length,
-                                                                                                        ),
-                                                                                                };
-                                                                                            },
-                                                                                        ),
-                                                                                )
-                                                                            }
-                                                                        />
-                                                                        <span className="pt-1.5 text-slate-400">
+                                                                <div
+                                                                    data-testid="row-koli"
+                                                                    className="inline-block rounded-lg border border-dashed border-slate-300 bg-slate-50/70 p-2 dark:border-slate-600 dark:bg-slate-800/40"
+                                                                >
+                                                                    <div className="flex items-end gap-1.5">
+                                                                        <label className="block">
+                                                                            <span className="mb-0.5 block text-[11px] leading-none text-slate-500">
+                                                                                Koli
+                                                                            </span>
+                                                                            <input
+                                                                                type="number"
+                                                                                min={
+                                                                                    0
+                                                                                }
+                                                                                step={
+                                                                                    1
+                                                                                }
+                                                                                className={clsx(
+                                                                                    "form-input w-16 text-right",
+                                                                                    err(
+                                                                                        `items.${index}.carton_qtys`,
+                                                                                    ) &&
+                                                                                        "form-input-error",
+                                                                                )}
+                                                                                value={
+                                                                                    item
+                                                                                        .carton_qtys
+                                                                                        .length
+                                                                                }
+                                                                                autoFocus={
+                                                                                    item.key ===
+                                                                                    focusKey
+                                                                                }
+                                                                                aria-label="Jumlah koli"
+                                                                                title="Jumlah koli yang datang"
+                                                                                onChange={(
+                                                                                    e,
+                                                                                ) =>
+                                                                                    update(
+                                                                                        item.key,
+                                                                                        {},
+                                                                                        (
+                                                                                            rows,
+                                                                                            i,
+                                                                                        ) =>
+                                                                                            rows.map(
+                                                                                                (
+                                                                                                    row,
+                                                                                                    j,
+                                                                                                ) => {
+                                                                                                    if (
+                                                                                                        j !==
+                                                                                                        i
+                                                                                                    )
+                                                                                                        return row;
+                                                                                                    const qtys =
+                                                                                                        resizeCartons(
+                                                                                                            row,
+                                                                                                            int(
+                                                                                                                e
+                                                                                                                    .target
+                                                                                                                    .value,
+                                                                                                            ),
+                                                                                                        );
+                                                                                                    return {
+                                                                                                        ...row,
+                                                                                                        carton_qtys:
+                                                                                                            qtys,
+                                                                                                        carton_codes:
+                                                                                                            alignCodes(
+                                                                                                                row.carton_codes,
+                                                                                                                qtys.length,
+                                                                                                            ),
+                                                                                                    };
+                                                                                                },
+                                                                                            ),
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                        </label>
+                                                                        <span className="pb-2 text-slate-400">
                                                                             ×
                                                                         </span>
-                                                                        <input
-                                                                            type="number"
-                                                                            min={
-                                                                                0
-                                                                            }
-                                                                            step={
-                                                                                1
-                                                                            }
-                                                                            className="form-input w-16 text-right"
-                                                                            value={
-                                                                                item.per
-                                                                            }
-                                                                            placeholder="isi"
-                                                                            aria-label="Isi per koli"
-                                                                            title="Isi standar per koli; koli yang isinya sama ikut berubah"
-                                                                            onChange={(
-                                                                                e,
-                                                                            ) =>
-                                                                                update(
-                                                                                    item.key,
-                                                                                    {},
-                                                                                    (
-                                                                                        rows,
-                                                                                        i,
-                                                                                    ) =>
-                                                                                        rows.map(
-                                                                                            (
-                                                                                                row,
-                                                                                                j,
-                                                                                            ) => {
-                                                                                                if (
-                                                                                                    j !==
-                                                                                                    i
-                                                                                                )
-                                                                                                    return row;
-                                                                                                const uniform =
-                                                                                                    row.carton_qtys.every(
-                                                                                                        (
-                                                                                                            q,
-                                                                                                        ) =>
-                                                                                                            q ===
-                                                                                                            row
-                                                                                                                .carton_qtys[0],
-                                                                                                    );
-                                                                                                return {
-                                                                                                    ...row,
-                                                                                                    per: e
-                                                                                                        .target
-                                                                                                        .value,
-                                                                                                    carton_qtys:
-                                                                                                        uniform
-                                                                                                            ? row.carton_qtys.map(
-                                                                                                                  () =>
-                                                                                                                      e
-                                                                                                                          .target
-                                                                                                                          .value,
-                                                                                                              )
-                                                                                                            : row.carton_qtys,
-                                                                                                };
-                                                                                            },
-                                                                                        ),
-                                                                                )
-                                                                            }
-                                                                        />
-                                                                        <span className="pt-1.5 text-slate-400">
+                                                                        <label className="block">
+                                                                            <span className="mb-0.5 block text-[11px] leading-none text-slate-500">
+                                                                                Isi
+                                                                                /
+                                                                                koli
+                                                                            </span>
+                                                                            <input
+                                                                                type="number"
+                                                                                min={
+                                                                                    0
+                                                                                }
+                                                                                step={
+                                                                                    1
+                                                                                }
+                                                                                className="form-input w-16 text-right"
+                                                                                value={
+                                                                                    item.per
+                                                                                }
+                                                                                placeholder="—"
+                                                                                aria-label="Isi per koli"
+                                                                                title="Jumlah pcs di tiap koli; koli yang isinya sama ikut berubah"
+                                                                                onChange={(
+                                                                                    e,
+                                                                                ) =>
+                                                                                    update(
+                                                                                        item.key,
+                                                                                        {},
+                                                                                        (
+                                                                                            rows,
+                                                                                            i,
+                                                                                        ) =>
+                                                                                            rows.map(
+                                                                                                (
+                                                                                                    row,
+                                                                                                    j,
+                                                                                                ) => {
+                                                                                                    if (
+                                                                                                        j !==
+                                                                                                        i
+                                                                                                    )
+                                                                                                        return row;
+                                                                                                    const uniform =
+                                                                                                        row.carton_qtys.every(
+                                                                                                            (
+                                                                                                                q,
+                                                                                                            ) =>
+                                                                                                                q ===
+                                                                                                                row
+                                                                                                                    .carton_qtys[0],
+                                                                                                        );
+                                                                                                    return {
+                                                                                                        ...row,
+                                                                                                        per: e
+                                                                                                            .target
+                                                                                                            .value,
+                                                                                                        carton_qtys:
+                                                                                                            uniform
+                                                                                                                ? row.carton_qtys.map(
+                                                                                                                      () =>
+                                                                                                                          e
+                                                                                                                              .target
+                                                                                                                              .value,
+                                                                                                                  )
+                                                                                                                : row.carton_qtys,
+                                                                                                    };
+                                                                                                },
+                                                                                            ),
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                        </label>
+                                                                        <span className="pb-2 text-slate-400">
                                                                             +
                                                                         </span>
-                                                                        <input
-                                                                            type="number"
-                                                                            min={
-                                                                                0
-                                                                            }
-                                                                            step={
-                                                                                1
-                                                                            }
-                                                                            className={clsx(
-                                                                                "form-input w-16 text-right",
-                                                                                err(
-                                                                                    `items.${index}.loose_qty`,
-                                                                                ) &&
-                                                                                    "form-input-error",
-                                                                            )}
-                                                                            name={`items[${index}][loose_qty]`}
-                                                                            value={
-                                                                                item.loose_qty
-                                                                            }
-                                                                            placeholder="lepas"
-                                                                            aria-label="Pcs lepas"
-                                                                            title="Pcs lepas (sisa yang tidak genap satu koli)"
-                                                                            onChange={(
-                                                                                e,
-                                                                            ) =>
-                                                                                update(
-                                                                                    item.key,
-                                                                                    {
-                                                                                        loose_qty:
-                                                                                            e
-                                                                                                .target
-                                                                                                .value,
-                                                                                    },
-                                                                                )
-                                                                            }
-                                                                        />
+                                                                        <label className="block">
+                                                                            <span className="mb-0.5 block text-[11px] leading-none text-slate-500">
+                                                                                Pcs
+                                                                                lepas
+                                                                            </span>
+                                                                            <input
+                                                                                type="number"
+                                                                                min={
+                                                                                    0
+                                                                                }
+                                                                                step={
+                                                                                    1
+                                                                                }
+                                                                                className={clsx(
+                                                                                    "form-input w-16 text-right",
+                                                                                    err(
+                                                                                        `items.${index}.loose_qty`,
+                                                                                    ) &&
+                                                                                        "form-input-error",
+                                                                                )}
+                                                                                name={`items[${index}][loose_qty]`}
+                                                                                value={
+                                                                                    item.loose_qty
+                                                                                }
+                                                                                placeholder="0"
+                                                                                aria-label="Pcs lepas"
+                                                                                title="Pcs di luar koli (sisa yang tidak genap satu koli)"
+                                                                                onChange={(
+                                                                                    e,
+                                                                                ) =>
+                                                                                    update(
+                                                                                        item.key,
+                                                                                        {
+                                                                                            loose_qty:
+                                                                                                e
+                                                                                                    .target
+                                                                                                    .value,
+                                                                                        },
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                        </label>
                                                                     </div>
                                                                     {item.carton_qtys.map(
                                                                         (
@@ -1260,7 +1292,9 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                                                                 item,
                                                                             )}
                                                                         </span>{" "}
-                                                                        pcs ·{" "}
+                                                                        pcs
+                                                                        diterima
+                                                                        baik ·{" "}
                                                                         <button
                                                                             type="button"
                                                                             className="text-brand-600 hover:underline"
@@ -1269,11 +1303,10 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                                                                     item.key,
                                                                                 )
                                                                             }
-                                                                            title="Kembali isi jumlah pcs biasa"
+                                                                            title="Kembali isi jumlah pcs biasa (total koli jadi jumlah pcs)"
                                                                         >
-                                                                            isi
-                                                                            pcs
-                                                                            saja
+                                                                            tanpa
+                                                                            koli
                                                                         </button>
                                                                     </p>
                                                                 </div>
@@ -1331,10 +1364,11 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                                                                 item.key,
                                                                             )
                                                                         }
-                                                                        title="Barang datang dalam koli: isi jumlah koli × isi per koli + pcs lepas"
+                                                                        title="Barang datang dalam koli: hitung dari jumlah koli × isi per koli + pcs lepas"
                                                                         data-testid="row-koli-toggle"
                                                                     >
-                                                                        koli
+                                                                        <CubeIcon className="size-4" />{" "}
+                                                                        Koli
                                                                     </button>
                                                                 </div>
                                                             )}
@@ -1450,14 +1484,14 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                                             />
                                                         </td>
                                                         <td className="px-2 py-1.5">
-                                                            <input
-                                                                type="text"
-                                                                className="form-input min-w-40"
+                                                            <AutoTextarea
+                                                                className="w-64 min-w-56"
                                                                 maxLength={255}
                                                                 name={`items[${index}][notes]`}
                                                                 value={
                                                                     item.notes
                                                                 }
+                                                                placeholder="cth. salah kirim"
                                                                 aria-label="Keterangan"
                                                                 onChange={(e) =>
                                                                     update(
