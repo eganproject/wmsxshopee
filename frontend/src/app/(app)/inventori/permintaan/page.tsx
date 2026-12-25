@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api";
 import { toQuery } from "@/lib/query";
 import { InventoryPageHead } from "@/components/inventory/inventory-page";
 import { StockRequestsView } from "@/components/inventory/requests/requests-view";
+import { RequestsViewTabs } from "@/components/inventory/requests/requests-view-tabs";
 
 export const metadata: Metadata = { title: "Permintaan Barang" };
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ export default async function Page({ searchParams }: PageProps<"/inventori/permi
           </Link>
         )}
       </InventoryPageHead>
+      <RequestsViewTabs active="documents" />
       <StockRequestsView key={JSON.stringify(data.query)} data={data} />
     </>
   );

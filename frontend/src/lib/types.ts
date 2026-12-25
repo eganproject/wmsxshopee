@@ -1222,6 +1222,8 @@ export type TransferForm = {
   requests: { id: number; number: string; url: string; remaining: number }[] | null;
   /** ?request= diisi tapi permintaannya tidak bisa digabung / tidak ditemukan. */
   request_invalid: boolean;
+  /** Baris diisi dari tampilan Permintaan per SKU (jumlah pilihan petugas dibagi otomatis ke PB). */
+  request_by_sku?: boolean;
   options: {
     sources: { id: number; label: string }[];
     destinations: { id: number; label: string }[];
@@ -2715,6 +2717,34 @@ export type StockRequestList = {
   rows: StockRequestRow[];
   pagination: Pagination;
   urls: { create: string; send: string };
+  can: { create: boolean };
+};
+/** Tampilan Permintaan Barang per SKU untuk gudang pemasok (/inventori/permintaan/per-sku). */
+export type StockRequestSkuRoute = { from: { id: number; code: string; name: string }; to: { id: number; code: string; name: string }; requests: number; remaining?: number; can_send: boolean };
+export type StockRequestSkuRow = {
+  variant_id: number;
+  sku: string;
+  product: string;
+  name: string | null;
+  unit: string | null;
+  per: number | null;
+  requested: number;
+  sent: number;
+  remaining: number;
+  remaining_label: string | null;
+  /** Stok tersedia (stok fisik dikurangi pesanan yang menahan) di gudang pemasok. */
+  available: number;
+  short: number;
+  /** PB penyumbang, urut alokasi otomatis saat dikirim. */
+  requests: { id: number; number: string; remaining: number; needed_by: string | null; overdue: boolean; url: string }[];
+};
+export type StockRequestSkuList = {
+  query: Query;
+  routes: StockRequestSkuRoute[];
+  route: StockRequestSkuRoute | null;
+  route_invalid: boolean;
+  rows: StockRequestSkuRow[];
+  urls: { list: string; send: string };
   can: { create: boolean };
 };
 export type StockRequestItemInput = { product_variant_id: string; qty_requested: string | number; notes: string };

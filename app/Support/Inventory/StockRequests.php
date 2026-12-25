@@ -3,9 +3,11 @@
 namespace App\Support\Inventory;
 
 use App\Models\StockRequest;
+use App\Models\StockRequestItem;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseTransfer;
+use App\Services\SalesOrderService;
 use App\Support\Frontend;
 use App\Support\WarehouseAccess;
 use Illuminate\Database\Eloquent\Builder;
@@ -131,6 +133,143 @@ class StockRequests
             ->with(['creator', 'receiver', 'items' => fn ($q) => $q->whereIn('stock_request_item_id', $itemIds)])
             ->latest('transfer_date')->latest('id')
             ->get();
+    }
+
+    /**
+     * Rute pemasok → peminta yang masih punya sisa permintaan terbuka (dalam gudang yang bisa
+     * diakses), untuk pilihan rute di tampilan per SKU. Rute yang bisa dikirim user dulu.
+     *
+     * @return Collection<int, array{from: Warehouse, to: Warehouse, requests: int, remaining: int, can_send: bool}>
+     */
+    public static function openRoutes(User $user): Collection
+    {
+        $requests = StockRequest::query()->open()
+            ->with(['fromWarehouse' => fn ($q) => $q->withoutGlobalScope('warehouse_access'), 'toWarehouse' => fn ($q) => $q->withoutGlobalScope('warehouse_access')])
+            ->withSum('items', 'qty_requested')->withSum('items', 'qty_sent')
+            ->get();
+        $ids = WarehouseAccess::ids();
+        $canSend = $user->can('inventory.create');
+
+        return $requests->groupBy(fn (StockRequest $r) => $r->from_warehouse_id.'-'.$r->to_warehouse_id)
+            ->map(fn (Collection $group) => [
+                'from' => $group->first()->fromWarehouse,
+                'to' => $group->first()->toWarehouse,
+                'requests' => $group->count(),
+                'remaining' => (int) $group->sum(fn ($r) => max(0, (int) $r->items_sum_qty_requested - (int) $r->items_sum_qty_sent)),
+                'can_send' => $canSend && ($ids === null || in_array((int) $group->first()->from_warehouse_id, $ids, true)),
+            ])
+            ->filter(fn ($route) => $route['from'] && $route['to'])
+            ->sortBy([fn ($a, $b) => (int) $b['can_send'] <=> (int) $a['can_send'], fn ($a, $b) => strcmp($a['from']->code, $b['from']->code), fn ($a, $b) => strcmp($a['to']->code, $b['to']->code)])
+            ->values();
+    }
+
+    /**
+     * Baris permintaan terbuka satu rute yang masih punya sisa, urut prioritas pengiriman:
+     * dibutuhkan paling dekat dulu (tanpa tanggal butuh paling akhir), lalu PB terlama.
+     *
+     * @return Collection<int, StockRequestItem>
+     */
+    public static function openItems(int $from, int $to): Collection
+    {
+        $requests = StockRequest::query()->open()->where('from_warehouse_id', $from)->where('to_warehouse_id', $to)
+            ->with('items.variant.product.unit')->get()
+            ->sortBy([
+                fn (StockRequest $a, StockRequest $b) => ($a->needed_by === null) <=> ($b->needed_by === null),
+                fn (StockRequest $a, StockRequest $b) => ($a->needed_by?->timestamp ?? 0) <=> ($b->needed_by?->timestamp ?? 0),
+                fn (StockRequest $a, StockRequest $b) => $a->request_date->timestamp <=> $b->request_date->timestamp,
+                fn (StockRequest $a, StockRequest $b) => $a->id <=> $b->id,
+            ])->values();
+
+        return $requests->flatMap(fn (StockRequest $r) => $r->items->filter(fn ($item) => $item->remaining() > 0 && $item->variant)->each->setRelation('request', $r))->values();
+    }
+
+    /**
+     * Sisa permintaan satu rute digabung per SKU, dengan stok tersedia di gudang pemasok
+     * dan daftar PB yang menyumbang. Dipakai tampilan "Per SKU" di menu Permintaan Barang.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public static function skuSummary(int $from, int $to): Collection
+    {
+        $items = self::openItems($from, $to);
+        $availability = app(SalesOrderService::class)->availability($from, $items->pluck('product_variant_id')->unique()->values()->all());
+
+        return $items->groupBy('product_variant_id')->map(function (Collection $group) use ($availability) {
+            $variant = $group->first()->variant;
+            $remaining = (int) $group->sum(fn ($item) => $item->remaining());
+            $available = max(0, (int) ($availability[$variant->id]['available'] ?? 0));
+
+            return [
+                'variant_id' => $variant->id,
+                'sku' => $variant->sku,
+                'product' => $variant->product->name,
+                'name' => $variant->name,
+                'unit' => $variant->product->unit?->code,
+                'per' => $variant->pcs_per_carton,
+                'requested' => (int) $group->sum('qty_requested'),
+                'sent' => (int) $group->sum('qty_sent'),
+                'remaining' => $remaining,
+                'remaining_label' => $variant->cartonLabel($remaining),
+                'available' => $available,
+                'short' => max(0, $remaining - $available),
+                // Urutan PB = urutan alokasi otomatis saat dikirim.
+                'requests' => $group->map(fn (StockRequestItem $item) => [
+                    'id' => $item->request->id,
+                    'number' => $item->request->number,
+                    'remaining' => $item->remaining(),
+                    'needed_by' => $item->request->needed_by?->format('d/m/Y'),
+                    'overdue' => $item->request->needed_by && $item->request->needed_by->isPast() && ! $item->request->needed_by->isToday(),
+                    'url' => Frontend::url('inventory.requests.show', $item->request),
+                ])->values()->all(),
+            ];
+        })->sortBy('sku')->values();
+    }
+
+    /**
+     * Bagi jumlah kirim per SKU ke baris-baris PB satu rute, urut prioritas openItems().
+     * Jumlah melebihi total sisa diabaikan (tidak jadi baris bebas). Mengembalikan null bila
+     * rute tidak valid / tidak boleh dikirim user, atau tidak ada yang teralokasi.
+     *
+     * @param  array<int, int>  $qtyByVariant  [id varian => pcs]
+     * @return array{rows: Collection<int, object>, requests: Collection<int, StockRequest>, from: int, to: int}|null
+     */
+    public static function allocate(int $from, int $to, array $qtyByVariant): ?array
+    {
+        $ids = WarehouseAccess::ids();
+        if ($from <= 0 || $to <= 0 || $from === $to || ($ids !== null && ! in_array($from, $ids, true))) {
+            return null;
+        }
+
+        $left = collect($qtyByVariant)->map(fn ($q) => max(0, (int) $q))->filter();
+        $rows = self::openItems($from, $to)->filter(fn ($item) => $left->has($item->product_variant_id))->map(function (StockRequestItem $item) use (&$left) {
+            $qty = min($item->remaining(), (int) $left->get($item->product_variant_id, 0));
+            if ($qty <= 0) {
+                return null;
+            }
+            $left->put($item->product_variant_id, $left->get($item->product_variant_id) - $qty);
+
+            return (object) ['variant' => $item->variant, 'qty' => $qty, 'urgent' => false, 'note' => null, 'request_item' => $item];
+        })->filter()->values();
+
+        if ($rows->isEmpty()) {
+            return null;
+        }
+
+        return ['rows' => $rows, 'requests' => $rows->map(fn ($row) => $row->request_item->request)->unique('id')->sortBy('number')->values(), 'from' => $from, 'to' => $to];
+    }
+
+    /** Parameter `sku=12:30,15:8` (id varian:pcs) dari tampilan per SKU → [id => pcs]. */
+    public static function parseSkuParam(string $param): array
+    {
+        $out = [];
+        foreach (explode(',', $param) as $pair) {
+            [$id, $qty] = array_pad(explode(':', trim($pair), 2), 2, 0);
+            if ((int) $id > 0 && (int) $qty > 0) {
+                $out[(int) $id] = ($out[(int) $id] ?? 0) + (int) $qty;
+            }
+        }
+
+        return $out;
     }
 
     /** URL form Transfer yang terisi sisa permintaan-permintaan ini (`?request=1,2`). */
