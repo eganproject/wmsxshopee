@@ -28,6 +28,9 @@ export function TransferFormView({ data }: { data: TransferForm }) {
   const takeKey = () => keyRef.current++;
   const [scanError, setScanError] = useState("");
   const [splitNote, setSplitNote] = useState("");
+  // Dibuka dari Permintaan Barang: gudang pemasok tidak perlu memilih rak gudang tujuan; bin akhir dipilih penerima saat Terima.
+  // Nilai lokasi tetap yang sudah terisi dari server tetap dikirim tersembunyi sebagai saran untuk penerima; baris tidak dipecah per bin.
+  const hideToBin = !!data.requests && data.requests.length > 0;
 
   const variantOptions = useMemo(() => options.variants.map((v) => ({ value: String(v.id), text: v.label, search: `${v.sku} ${v.barcode ?? ""}` })), [options.variants]);
   const fromLocations = useMemo(() => options.locations.filter((l) => String(l.warehouse_id) === from), [options.locations, from]);
@@ -37,7 +40,7 @@ export function TransferFormView({ data }: { data: TransferForm }) {
   /** Bin utama di gudang tujuan penuh: kelebihan jumlah dipindah ke bin cadangan (baris baru). */
   const spread = (rows: Row[], index: number): Row[] => {
     const item = rows[index];
-    if (!item?.product_variant_id) return rows;
+    if (hideToBin || !item?.product_variant_id) return rows;
     const bins = fixedBinsFor(options.defaults, to, item.product_variant_id);
     if (bins.length < 2) return rows;
     const { items: next, changed } = spreadToFixedBins(rows, index, {
@@ -266,7 +269,8 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                       <CubeIcon className="size-5 text-slate-400" /> Barang Dikirim
                     </h2>
                     <p className="mt-0.5 text-sm text-slate-500">
-                      Jumlah dalam pcs. Untuk SKU yang punya isi per koli, pakai tombol + koli. Lokasi tujuan otomatis terisi bin utama lokasi tetap SKU; bila bin utama penuh, sisanya ke bin cadangan.
+                      Jumlah dalam pcs. Untuk SKU yang punya isi per koli, pakai tombol + koli.{" "}
+                      {hideToBin ? "Bin tujuan tidak perlu diisi: gudang penerima memilih raknya saat menerima." : "Lokasi tujuan otomatis terisi bin utama lokasi tetap SKU; bila bin utama penuh, sisanya ke bin cadangan."}
                     </p>
                   </div>
                   <ScanBox onScan={onScan} error={scanError} placeholder="Scan SKU / barcode / QR koli lalu Enter" className="sm:w-72" />
@@ -292,12 +296,14 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                             Bin <Hint text="Bin di gudang asal tempat barang diambil. Kosong = stok Tanpa bin." />
                           </span>
                         </th>
-                        <th className="px-2 py-2 font-normal">
-                          Ke{" "}
-                          <span className="whitespace-nowrap">
-                            Bin <Hint text="Bin di gudang tujuan tempat barang akan ditaruh. Bisa diubah lagi saat diterima." />
-                          </span>
-                        </th>
+                        {!hideToBin && (
+                          <th className="px-2 py-2 font-normal">
+                            Ke{" "}
+                            <span className="whitespace-nowrap">
+                              Bin <Hint text="Bin di gudang tujuan tempat barang akan ditaruh. Bisa diubah lagi saat diterima." />
+                            </span>
+                          </th>
+                        )}
                         <th className="px-2 py-2 font-normal">
                           Jumlah (pcs){" "}
                           <span className="whitespace-nowrap">
@@ -331,23 +337,27 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                                   {fromLocations.find((l) => String(l.id) === item.from_location_id)?.code ?? "Tanpa bin"}
                                 </span>
                               </td>
-                              <td className="px-2 py-1.5">
-                                <SelectInput
-                                  className={clsx("form-input min-w-36", err(`items.${index}.to_location_id`) && "form-input-error")}
-                                  name={`items[${index}][to_location_id]`}
-                                  value={item.to_location_id}
-                                  aria-label="Ke bin"
-                                  onChange={(e) => update(item.key, { to_location_id: e.target.value })}
-                                >
-                                  <option value="">Tanpa bin</option>
-                                  {toLocations.map((l) => (
-                                    <option key={l.id} value={l.id}>
-                                      {l.code}
-                                    </option>
-                                  ))}
-                                </SelectInput>
-                                <RowError message={err(`items.${index}.to_location_id`)} />
-                              </td>
+                              {hideToBin ? (
+                                <input type="hidden" name={`items[${index}][to_location_id]`} value={item.to_location_id} />
+                              ) : (
+                                <td className="px-2 py-1.5">
+                                  <SelectInput
+                                    className={clsx("form-input min-w-36", err(`items.${index}.to_location_id`) && "form-input-error")}
+                                    name={`items[${index}][to_location_id]`}
+                                    value={item.to_location_id}
+                                    aria-label="Ke bin"
+                                    onChange={(e) => update(item.key, { to_location_id: e.target.value })}
+                                  >
+                                    <option value="">Tanpa bin</option>
+                                    {toLocations.map((l) => (
+                                      <option key={l.id} value={l.id}>
+                                        {l.code}
+                                      </option>
+                                    ))}
+                                  </SelectInput>
+                                  <RowError message={err(`items.${index}.to_location_id`)} />
+                                </td>
+                              )}
                               <td className="px-2 py-1.5 text-right">
                                 <span className="inline-block py-2 text-sm font-medium tabular-nums text-slate-700">{item.qty}</span>
                                 <p className="text-xs text-slate-400">isi koli</p>
@@ -402,23 +412,27 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                               </SelectInput>
                               <RowError message={err(`items.${index}.from_location_id`)} />
                             </td>
-                            <td className="px-2 py-1.5">
-                              <SelectInput
-                                className={clsx("form-input min-w-36", err(`items.${index}.to_location_id`) && "form-input-error")}
-                                name={`items[${index}][to_location_id]`}
-                                value={item.to_location_id}
-                                aria-label="Ke bin"
-                                onChange={(e) => update(item.key, { to_location_id: e.target.value })}
-                              >
-                                <option value="">Tanpa bin</option>
-                                {toLocations.map((l) => (
-                                  <option key={l.id} value={l.id}>
-                                    {l.code}
-                                  </option>
-                                ))}
-                              </SelectInput>
-                              <RowError message={err(`items.${index}.to_location_id`)} />
-                            </td>
+                            {hideToBin ? (
+                              <input type="hidden" name={`items[${index}][to_location_id]`} value={item.to_location_id} />
+                            ) : (
+                              <td className="px-2 py-1.5">
+                                <SelectInput
+                                  className={clsx("form-input min-w-36", err(`items.${index}.to_location_id`) && "form-input-error")}
+                                  name={`items[${index}][to_location_id]`}
+                                  value={item.to_location_id}
+                                  aria-label="Ke bin"
+                                  onChange={(e) => update(item.key, { to_location_id: e.target.value })}
+                                >
+                                  <option value="">Tanpa bin</option>
+                                  {toLocations.map((l) => (
+                                    <option key={l.id} value={l.id}>
+                                      {l.code}
+                                    </option>
+                                  ))}
+                                </SelectInput>
+                                <RowError message={err(`items.${index}.to_location_id`)} />
+                              </td>
+                            )}
                             <td className="px-2 py-1.5">
                               <div className="flex items-start gap-1">
                                 <input
@@ -478,7 +492,7 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                     </tbody>
                     <tfoot className="border-t border-slate-100 text-[13px] text-slate-500">
                       <tr>
-                        <td colSpan={3} className="py-2 pr-2 text-right">
+                        <td colSpan={hideToBin ? 2 : 3} className="py-2 pr-2 text-right">
                           Total
                         </td>
                         <td className="px-2 py-2 text-right font-medium tabular-nums text-slate-700" data-testid="total-qty">
