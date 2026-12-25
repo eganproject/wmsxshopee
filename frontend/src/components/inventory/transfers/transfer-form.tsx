@@ -189,7 +189,10 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                         </AppLink>
                       </span>
                     ))}
-                    . Baris di bawah terisi sisa yang belum dikirim; kurangi jumlahnya untuk kirim sebagian, sisanya bisa dikirim di transfer berikutnya. Boleh menambah barang lain di luar permintaan.
+                    .{" "}
+                    {data.request_by_sku
+                      ? "Jumlah per SKU yang Anda pilih sudah dibagi otomatis ke baris permintaan di atas (dibutuhkan paling dekat / PB paling lama dulu); masih bisa diubah atau dikurangi. Boleh menambah barang lain di luar permintaan."
+                      : "Baris di bawah terisi sisa yang belum dikirim; kurangi jumlahnya untuk kirim sebagian, sisanya bisa dikirim di transfer berikutnya. Boleh menambah barang lain di luar permintaan."}{" "}
                     Satu transfer ini jadi satu surat jalan untuk semua permintaan tersebut.
                   </p>
                 </div>

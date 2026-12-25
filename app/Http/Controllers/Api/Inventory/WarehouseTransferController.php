@@ -86,7 +86,9 @@ class WarehouseTransferController extends Controller
             'held_order' => $data['heldOrder'] ? ['number' => $data['heldOrder']->number, 'url' => Frontend::url('sales.orders.show', $data['heldOrder'])] : null,
             // Permintaan Barang yang sedang dipenuhi (?request=1,2); null bila form transfer biasa.
             'requests' => $data['requests']?->map(fn ($pb) => ['id' => $pb->id, 'number' => $pb->number, 'url' => Frontend::url('inventory.requests.show', $pb), 'remaining' => (int) $pb->items->sum(fn ($i) => $i->remaining())])->values(),
-            'request_invalid' => $request->filled('request') && $data['requests'] === null,
+            'request_invalid' => $request->hasAny(['request', 'sku']) && $data['requests'] === null,
+            // true bila baris diisi dari tampilan per SKU (jumlah pilihan petugas, bukan seluruh sisa PB).
+            'request_by_sku' => $request->filled('sku') && $data['requests'] !== null,
             'options' => [
                 'sources' => $data['sources']->map($label)->values(),
                 'destinations' => $data['destinations']->map($label)->values(),

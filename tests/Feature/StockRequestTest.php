@@ -202,6 +202,61 @@ class StockRequestTest extends TestCase
         $this->assertSame(['completed', 'completed'], collect($list->json('rows'))->pluck('status.key')->all());
     }
 
+    public function test_sku_view_aggregates_remaining_per_route_and_allocates_shipment_to_requests_by_priority(): void
+    {
+        // PB1 tanpa tanggal butuh (lebih dulu dibuat), PB2 butuh besok → PB2 dialokasikan dulu.
+        $pb1 = $this->createRequest([['product_variant_id' => $this->kaosM->id, 'qty_requested' => 24], ['product_variant_id' => $this->kaosL->id, 'qty_requested' => 600]]);
+        $pb2 = $this->createRequest([['product_variant_id' => $this->kaosM->id, 'qty_requested' => 36]], ['needed_by' => now()->addDay()->toDateString()]);
+        // Rute lain (Surabaya → Jakarta) tidak ikut rute Bogor → Jakarta.
+        $sby = Warehouse::create(['code' => 'SBY01', 'name' => 'Gudang Surabaya', 'is_active' => true]);
+        $this->createRequest([['product_variant_id' => $this->kaosM->id, 'qty_requested' => 5]], ['from_warehouse_id' => $sby->id]);
+
+        // Tanpa parameter: rute pertama yang bisa dikirim dipakai.
+        $view = $this->getJson('/api/inventory/requests/sku')->assertOk();
+        $this->assertCount(2, $view->json('routes'));
+        $this->assertSame('BGR01', $view->json('route.from.code'));
+        $this->assertSame(['KAOS-L', 'KAOS-M'], collect($view->json('rows'))->pluck('sku')->all());
+        $m = collect($view->json('rows'))->firstWhere('sku', 'KAOS-M');
+        $this->assertSame(60, $m['remaining']);
+        $this->assertSame(500, $m['available']);
+        $this->assertSame([$pb2->number, $pb1->number], collect($m['requests'])->pluck('number')->all());
+        $l = collect($view->json('rows'))->firstWhere('sku', 'KAOS-L');
+        $this->assertSame(100, $l['short']);
+
+        $view = $this->getJson("/api/inventory/requests/sku?from={$sby->id}&to={$this->jakarta->id}")->assertOk();
+        $this->assertSame([5], collect($view->json('rows'))->pluck('remaining')->all());
+        $this->assertSame(0, $view->json('rows.0.available'));
+        $this->assertTrue($this->getJson("/api/inventory/requests/sku?from={$this->jakarta->id}&to={$this->bogor->id}")->json('route_invalid'));
+
+        // Kirim 40 M + 10 L: 36 M ke PB2 (butuh besok) lalu 4 M ke PB1; 10 L ke PB1. Kelebihan di atas sisa diabaikan.
+        $form = $this->getJson("/api/inventory/transfers/form?from={$this->bogor->id}&to={$this->jakarta->id}&sku={$this->kaosM->id}:40,{$this->kaosL->id}:10,{$this->kaosM->id}:1000")->assertOk();
+        $this->assertFalse($form->json('request_invalid'));
+        $this->assertSame([$pb1->number, $pb2->number], collect($form->json('requests'))->pluck('number')->all());
+        $rows = collect($form->json('record.items'));
+        $this->assertSame([[$pb2->number, 36], [$pb1->number, 24], [$pb1->number, 10]], $rows->map(fn ($r) => [$r['request_number'], $r['qty']])->all());
+        $this->assertSame((string) $this->binBgr->id, $rows[0]['from_location_id']);
+
+        // Kirim sesuai isian form: sisa tiap PB berkurang otomatis.
+        $this->postJson('/api/inventory/transfers', ['from_warehouse_id' => $this->bogor->id, 'to_warehouse_id' => $this->jakarta->id, 'transfer_date' => now()->toDateString(), 'items' => $rows->map(fn ($r) => [
+            'product_variant_id' => $r['product_variant_id'], 'from_location_id' => $r['from_location_id'], 'to_location_id' => $this->binJkt->id, 'qty' => $r['qty'], 'stock_request_item_id' => $r['stock_request_item_id'],
+        ])->all()])->assertOk()->assertJsonPath('type', 'success');
+        $this->assertSame([0, 590], $pb1->fresh()->items->map->remaining()->all());
+        $this->assertSame(0, $pb2->fresh()->items->first()->remaining());
+        $this->assertSame([590], collect($this->getJson('/api/inventory/requests/sku')->json('rows'))->pluck('remaining')->all());
+
+        // Parameter sku tanpa alokasi (SKU tidak diminta) → form dianggap tidak valid.
+        $this->assertTrue($this->getJson("/api/inventory/transfers/form?from={$this->bogor->id}&to={$this->jakarta->id}&sku={$this->kaosM->id}:5")->json('request_invalid'));
+
+        // Staf gudang peminta saja: bisa melihat rute, tidak bisa mengirim; form transfer per SKU ditolak.
+        $jkt = User::factory()->create(['is_active' => true]);
+        $jkt->givePermissionTo(['requests.view', 'inventory.view', 'inventory.create']);
+        $jkt->syncWarehouseAccess(false, [$this->jakarta->id]);
+        $this->actingAs($jkt);
+        $view = $this->getJson('/api/inventory/requests/sku')->assertOk();
+        $this->assertFalse($view->json('route.can_send'));
+        $this->assertTrue($this->getJson("/api/inventory/transfers/form?from={$this->bogor->id}&to={$this->jakarta->id}&sku={$this->kaosL->id}:5")->json('request_invalid'));
+    }
+
     public function test_cancelled_transfer_restores_remaining_and_request_can_be_edited_closed_and_reopened(): void
     {
         $pb = $this->createRequest([['product_variant_id' => $this->kaosM->id, 'qty_requested' => 24]]);

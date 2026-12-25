@@ -264,6 +264,7 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         // Permintaan Barang antar gudang: permission sama dengan rute web.
         Route::get('requests', [ApiStockRequestController::class, 'index'])->middleware('can:requests.view')->name('requests.index');
         Route::get('requests/form', [ApiStockRequestController::class, 'form'])->middleware('can:requests.create')->name('requests.create');
+        Route::get('requests/sku', [ApiStockRequestController::class, 'sku'])->middleware('can:requests.view')->name('requests.sku');
         Route::post('requests', [ApiStockRequestController::class, 'store'])->middleware('can:requests.create')->name('requests.store');
         Route::get('requests/{stockRequest}', [ApiStockRequestController::class, 'show'])->middleware('can:requests.view')->name('requests.show');
         Route::get('requests/{stockRequest}/form', [ApiStockRequestController::class, 'form'])->middleware('can:requests.create')->name('requests.edit');

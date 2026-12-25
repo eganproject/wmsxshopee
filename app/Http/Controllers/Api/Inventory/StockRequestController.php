@@ -56,6 +56,30 @@ class StockRequestController extends Controller
         ]);
     }
 
+    /**
+     * Tampilan per SKU untuk gudang pemasok: sisa semua PB terbuka satu rute (pemasok → peminta)
+     * digabung per SKU, dengan stok tersedia. Petugas memilih SKU + qty kirim; form Transfer
+     * (`?from&to&sku=id:qty`) membagi qty itu otomatis ke PB-PB terkait.
+     */
+    public function sku(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $routes = StockRequests::openRoutes($user);
+        $route = $routes->first(fn ($r) => $r['from']->id === $request->integer('from') && $r['to']->id === $request->integer('to'))
+            ?? ($request->filled('from') || $request->filled('to') ? null : $routes->first());
+        $warehouse = fn (Warehouse $w) => ['id' => $w->id, 'code' => $w->code, 'name' => $w->name];
+
+        return response()->json([
+            'query' => $this->query($request),
+            'routes' => $routes->map(fn ($r) => ['from' => $warehouse($r['from']), 'to' => $warehouse($r['to']), 'requests' => $r['requests'], 'remaining' => $r['remaining'], 'can_send' => $r['can_send']])->values(),
+            'route' => $route ? ['from' => $warehouse($route['from']), 'to' => $warehouse($route['to']), 'requests' => $route['requests'], 'can_send' => $route['can_send']] : null,
+            'route_invalid' => $route === null && $request->hasAny(['from', 'to']),
+            'rows' => $route ? StockRequests::skuSummary($route['from']->id, $route['to']->id) : [],
+            'urls' => ['list' => Frontend::url('inventory.requests.index'), 'send' => Frontend::url('inventory.transfers.create')],
+            'can' => ['create' => $user->can('requests.create')],
+        ]);
+    }
+
     public function form(Request $request, ?StockRequest $stockRequest = null): JsonResponse
     {
         if ($stockRequest && ! $stockRequest->isEditable()) {

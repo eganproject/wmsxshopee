@@ -108,6 +108,12 @@ class Transfers
             ]))->values());
         }
 
+        // ?from=&to=&sku=12:30,15:8 (dari tampilan Permintaan per SKU): jumlah per SKU dibagi otomatis ke baris PB terbuka rute itu.
+        if ($request->filled('sku') && $from && $to && ($picked = StockRequests::allocate($from, $to, StockRequests::parseSkuParam((string) $request->input('sku'))))) {
+            $requests = $picked['requests'];
+            $items = self::prefill($from, $to, $picked['rows']);
+        }
+
         // ?suggest={gudang kecil}: isi otomatis dari saran isi ulang.
         if ($request->filled('suggest') && ($target = Warehouse::find($request->integer('suggest'))) && $target->supply_warehouse_id) {
             $to = $target->id;
