@@ -48,7 +48,7 @@
                         <template x-for="r in racks" :key="r.id"><option :value="r.id" x-text="r.code"></option></template>
                     </select>
                 </template>
-                <template x-if="data.receipt.rack_scan === 'optional' && target.type === 'item'">
+                <template x-if="data.receipt.rack_scan === 'optional'">
                     <button type="button" class="btn s" @click="put({})" :class="busy && 'is-busy'">Lewati rak (stok Tanpa bin)</button>
                 </template>
                 <p class="muted" style="font-size:12px;margin:0" x-show="data.receipt.rack_scan === 'required'">Gudang ini mewajibkan scan label rak.</p>

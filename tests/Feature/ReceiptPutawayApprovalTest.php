@@ -190,6 +190,43 @@ class ReceiptPutawayApprovalTest extends TestCase
         $this->assertSame('completed', $receipt->fresh()->status);
     }
 
+    /** Setelan "Boleh dilewati, stok masuk Tanpa bin" berlaku juga untuk koli utuh: tombol Taruh tanpa rak di web. */
+    public function test_optional_rack_scan_lets_whole_cartons_be_put_away_without_bin(): void
+    {
+        $this->warehouse->update(['putaway_rack_scan' => 'optional']);
+        $receipt = $this->receive(['carton_qtys' => [100, 100]]);
+        [$k1, $k2] = $receipt->cartons()->orderBy('id')->get()->all();
+        $url = "/api/inventory/receipts/{$receipt->id}/putaway";
+
+        // Area Terima sendiri tetap ditolak sebagai tujuan.
+        $this->postJson($url, ['carton_id' => $k1->id, 'to_location_id' => $this->area()->id])->assertStatus(422);
+
+        $this->postJson($url, ['carton_id' => $k1->id, 'to_location_id' => null])->assertOk()->assertJsonPath('type', 'success');
+        $k1->refresh();
+        $this->assertSame('stored', $k1->status);
+        $this->assertNull($k1->warehouse_location_id);
+        $this->assertSame(100, $this->qty(null));
+        $this->assertSame(100, $this->qty($this->area()));
+        $this->assertTrue($k1->events()->where('type', 'putaway')->whereNull('to_location_id')->exists());
+        $this->assertSame(100, $receipt->fresh()->items()->first()->qty_putaway);
+
+        // Koli Tanpa bin masih bisa dipindah ke rak lewat pindah koli biasa.
+        $this->postJson("/api/inventory/cartons/{$k1->id}/move", ['to_location_id' => $this->binA->id])->assertOk();
+        $this->assertSame($this->binA->id, $k1->fresh()->warehouse_location_id);
+        $this->assertSame(0, $this->qty(null));
+
+        // Android: tombol lewati rak juga mengirim koli tanpa tujuan.
+        $this->web();
+        $this->postJson("/m/putaway/{$receipt->id}", ['carton_id' => $k2->id, 'scanned' => false])->assertOk()->assertJsonPath('completed', true);
+        $this->assertSame('completed', $receipt->fresh()->status);
+        $this->assertSame(0, $this->qty($this->area()));
+
+        // Mode daftar: koli tetap wajib rak.
+        $this->warehouse->update(['putaway_rack_scan' => 'list']);
+        $other = $this->receive(['carton_qtys' => [10]]);
+        $this->postJson("/api/inventory/receipts/{$other->id}/putaway", ['carton_id' => $other->cartons()->first()->id])->assertStatus(422);
+    }
+
     public function test_approval_holds_stock_until_approved_and_rejection_returns_to_draft_with_note(): void
     {
         $this->warehouse->update(['receiving_approval' => true, 'receiving_putaway' => 'direct']);

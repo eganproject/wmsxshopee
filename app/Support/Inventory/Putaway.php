@@ -105,16 +105,49 @@ class Putaway
                 throw ValidationException::withMessages(['code' => "Koli {$carton->code} tidak menunggu putaway (status {$carton->statusLabel()})."]);
             }
             $receipt = GoodsReceipt::withoutGlobalScope('warehouse_access')->whereKey($carton->goods_receipt_id)->lockForUpdate()->firstOrFail();
-            if (! $to) {
+            if (! $to && $receipt->rackScanMode() !== 'optional') {
                 throw ValidationException::withMessages(['to_location_id' => 'Koli utuh harus ditaruh di rak: scan atau pilih rak tujuan.']);
             }
+            if ($to && $to->is_receiving) {
+                throw ValidationException::withMessages(['to_location_id' => "Rak {$to->code} adalah Area Terima, bukan rak tujuan."]);
+            }
 
-            Cartons::move($carton, $to, $userId, $stock, 'Putaway '.$receipt->number);
+            if ($to) {
+                Cartons::move($carton, $to, $userId, $stock, 'Putaway '.$receipt->number);
+            } else {
+                self::cartonWithoutBin($carton, $receipt, $userId, $stock ?? app(StockService::class));
+            }
             GoodsReceiptItem::whereKey($carton->goods_receipt_item_id)->increment('qty_putaway', $carton->qty_initial);
             self::refreshStatus($receipt);
 
             return $receipt->refresh();
         });
+    }
+
+    /**
+     * Setelan "Scan rak saat putaway: boleh dilewati": koli utuh keluar dari Area Terima
+     * tanpa rak. Isinya tercatat sebagai stok Tanpa bin, koli tetap dilacak (Di rak, lokasi kosong).
+     */
+    protected static function cartonWithoutBin(Carton $carton, GoodsReceipt $receipt, int $userId, StockService $stock): void
+    {
+        $from = $carton->warehouse_location_id;
+        $movement = $stock->record([
+            'type' => 'transfer',
+            'warehouse_id' => $carton->warehouse_id,
+            'movement_date' => now()->toDateString(),
+            'reference' => $carton->code,
+            'notes' => "Pindah koli {$carton->code} · Putaway {$receipt->number} (Tanpa bin)",
+            'created_by' => $userId,
+        ], [[
+            'product_variant_id' => $carton->product_variant_id,
+            'from_location_id' => $from,
+            'to_location_id' => null,
+            'qty' => $carton->qty_current,
+            'notes' => "Koli {$carton->code}",
+        ]]);
+
+        $carton->update(['warehouse_location_id' => null, 'status' => 'stored']);
+        Cartons::event($carton, 'putaway', 0, $from, null, $movement->number, 'Putaway '.$receipt->number.' (Tanpa bin)', $userId);
     }
 
     /**
