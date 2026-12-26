@@ -7,7 +7,10 @@ import { CartonDetailView } from "@/components/inventory/cartons/carton-detail";
 
 export const dynamic = "force-dynamic";
 
-const load = (code: string) => loadDoc<CartonDetail>(`/inventory/cartons/${encodeURIComponent(code)}`, code);
+// Kode koli bukan angka (mis. GR-2026-0001-K01), jadi jangan dilewatkan sebagai id ke loadDoc:
+// pemeriksaan id numerik di sana akan selalu menjadikan halaman 404. Parameter rute bisa masih
+// ter-encode (%2F dst.), maka di-decode dulu lalu di-encode ulang untuk path API.
+const load = (raw: string) => loadDoc<CartonDetail>(`/inventory/cartons/${encodeURIComponent(decodeURIComponent(raw))}`);
 
 export async function generateMetadata({ params }: PageProps<"/inventori/koli/[code]">): Promise<Metadata> {
   return { title: `Koli ${(await load((await params).code)).carton.code}` };
