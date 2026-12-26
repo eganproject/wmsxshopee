@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { ClipboardDocumentListIcon, CubeIcon, DocumentTextIcon, InformationCircleIcon, PlusIcon, QrCodeIcon, ShoppingBagIcon, TrashIcon, TruckIcon } from "@heroicons/react/24/outline";
 import type { CartonDetail, TransferForm, TransferItemInput } from "@/lib/types";
@@ -17,6 +17,9 @@ type Row = TransferItemInput & { key: number };
 
 const BLANK: TransferItemInput = { product_variant_id: "", from_location_id: "", to_location_id: "", qty: "", notes: "" };
 const int = (v: string | number) => parseInt(String(v)) || 0;
+
+/** Stok lepas per SKU-bin di gudang asal (hanya bin yang berisi koli ber-QR), dari /api/inventory/transfers/loose. */
+type LooseRow = { variant_id: number; location_id: number | null; stock: number; carton_pcs: number; cartons: number; loose: number };
 
 export function TransferFormView({ data }: { data: TransferForm }) {
   const { record: r, options } = data;
@@ -36,6 +39,23 @@ export function TransferFormView({ data }: { data: TransferForm }) {
   const fromLocations = useMemo(() => options.locations.filter((l) => String(l.warehouse_id) === from), [options.locations, from]);
   const toLocations = useMemo(() => options.locations.filter((l) => String(l.warehouse_id) === to && l.active !== false), [options.locations, to]);
   const perOf = (variantId: string) => options.variants.find((v) => String(v.id) === variantId)?.per || null;
+
+  // Bin yang berisi koli ber-QR: pcs tanpa scan dibatasi stok lepas (stok bin − isi koli); sisanya harus discan sebagai koli utuh.
+  const [looseData, setLooseData] = useState<{ from: string; rows: LooseRow[] }>({ from: "", rows: [] });
+  useEffect(() => {
+    if (!from) return;
+    let alive = true;
+    clientApi<{ rows: LooseRow[] }>(`/api/inventory/transfers/loose?from=${encodeURIComponent(from)}`)
+      .then((res) => alive && setLooseData({ from, rows: res.rows ?? [] }))
+      .catch(() => alive && setLooseData({ from, rows: [] }));
+    return () => {
+      alive = false;
+    };
+  }, [from]);
+  const loose = looseData.from === from ? looseData.rows : [];
+  const looseOf = (item: Row) => loose.find((l) => String(l.variant_id) === item.product_variant_id && String(l.location_id ?? "") === (item.from_location_id || "")) ?? null;
+  /** Total pcs tanpa scan yang diambil dari SKU-bin yang sama dengan baris ini. */
+  const plainTotal = (item: Row) => items.filter((r) => !r.carton_code && r.product_variant_id === item.product_variant_id && (r.from_location_id || "") === (item.from_location_id || "")).reduce((t, r) => t + int(r.qty), 0);
 
   /** Bin utama di gudang tujuan penuh: kelebihan jumlah dipindah ke bin cadangan (baris baru). */
   const spread = (rows: Row[], index: number): Row[] => {
@@ -458,6 +478,20 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                                 )}
                               </div>
                               {carton && <p className="mt-1 text-xs text-slate-500">{carton}</p>}
+                              {(() => {
+                                const info = looseOf(item);
+                                if (!info) return null;
+                                const over = plainTotal(item) > info.loose;
+                                return (
+                                  <p className={clsx("mt-1 flex items-start gap-1 text-xs", over ? "text-amber-700" : "text-slate-500")} data-testid="loose-hint">
+                                    <QrCodeIcon className="mt-px size-3.5 shrink-0" />
+                                    <span>
+                                      {info.cartons} koli ber-QR ({info.carton_pcs} pcs) di bin ini · lepas {info.loose} pcs.
+                                      {over ? " Scan QR koli untuk mengirim koli utuh; tanpa scan maksimal " + info.loose + " pcs." : " Pcs tanpa scan maksimal " + info.loose + "."}
+                                    </span>
+                                  </p>
+                                );
+                              })()}
                               {item.stock_request_item_id && int(item.qty) > (item.request_remaining ?? 0) && (
                                 <p className="mt-1 text-xs text-amber-700">Melebihi sisa permintaan ({item.request_remaining}).</p>
                               )}
@@ -509,7 +543,7 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                   >
                     <PlusIcon className="size-5" /> Tambah Baris
                   </button>
-                  <p className="mt-3 text-xs text-slate-500">Stok di bin asal harus mencukupi. Barang yang sama dari bin asal yang sama tidak boleh ditulis dua kali ke bin tujuan yang sama.</p>
+                  <p className="mt-3 text-xs text-slate-500">Stok di bin asal harus mencukupi. Di bin yang berisi koli ber-QR, pcs tanpa scan dibatasi stok lepas; koli utuh dikirim dengan scan QR koli. Barang yang sama dari bin asal yang sama tidak boleh ditulis dua kali ke bin tujuan yang sama.</p>
                 </div>
               </div>
             </div>

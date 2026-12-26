@@ -256,6 +256,7 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
 
         Route::get('transfers', [ApiWarehouseTransferController::class, 'index'])->middleware('can:inventory.view')->name('transfers.index');
         Route::get('transfers/form', [ApiWarehouseTransferController::class, 'form'])->middleware('can:inventory.create')->name('transfers.create');
+        Route::get('transfers/loose', [ApiWarehouseTransferController::class, 'loose'])->middleware('can:inventory.create')->name('transfers.loose');
         Route::post('transfers', [ApiWarehouseTransferController::class, 'store'])->middleware('can:inventory.create')->name('transfers.store');
         Route::get('transfers/{transfer}', [ApiWarehouseTransferController::class, 'show'])->middleware('can:inventory.view')->name('transfers.show');
         Route::post('transfers/{transfer}/receive', [ApiWarehouseTransferController::class, 'receive'])->middleware('can:inventory.create')->name('transfers.receive');
