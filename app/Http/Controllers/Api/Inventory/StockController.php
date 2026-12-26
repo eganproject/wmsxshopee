@@ -41,6 +41,7 @@ class StockController extends Controller
             'options' => [
                 'warehouses' => $list->warehouses()->map(fn ($w) => ['id' => $w->id, 'code' => $w->code, 'name' => $w->name])->values(),
                 'filters' => collect(StockOverview::FILTERS)->map(fn ($label, $key) => ['value' => $key, 'label' => $label])->values(),
+                'per_page' => StockList::PER_PAGE_OPTIONS,
             ],
             'urls' => [
                 'export' => route('inventory.stocks.index', [...$request->except('page'), 'export' => 'xlsx']),
@@ -77,13 +78,11 @@ class StockController extends Controller
     private function byVariant(StockList $list, \Closure $ordersUrl): array
     {
         $query = $list->variantQuery();
-        $totals = StockOverview::totals(clone $query);
-        $rows = $query->with('product.unit')->orderBy('product_variants.sku')->paginate(StockList::PER_PAGE)->withQueryString();
+        $rows = $query->with('product.unit')->orderBy('product_variants.sku')->paginate($list->perPage())->withQueryString();
         $sellable = $list->sellable($rows->pluck('id')->all());
         $wh = $list->warehouseId;
 
         return [
-            'totals' => $totals,
             'rows' => $rows->getCollection()->map(function (ProductVariant $row) use ($ordersUrl, $sellable, $wh) {
                 $status = StockOverview::status($row);
 
@@ -119,7 +118,7 @@ class StockController extends Controller
     {
         $totalQty = (int) $list->locationQuery()->sum('stocks.qty');
         $pickedQty = $list->pickedQty();
-        $rows = $list->locationOrdered()->paginate(StockList::PER_PAGE)->withQueryString();
+        $rows = $list->locationOrdered()->paginate($list->perPage())->withQueryString();
 
         return [
             'total_qty' => $totalQty,
@@ -152,7 +151,7 @@ class StockController extends Controller
     /** @return array<string, mixed> */
     private function byBundle(StockList $list, \Closure $ordersUrl, bool $canEdit): array
     {
-        $rows = $list->bundleQuery()->paginate(StockList::PER_PAGE)->withQueryString();
+        $rows = $list->bundleQuery()->paginate($list->perPage())->withQueryString();
         $levels = $list->bundleLevels($rows->getCollection());
         $wh = $list->warehouseId;
 

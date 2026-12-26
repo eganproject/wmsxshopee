@@ -592,14 +592,14 @@ type StockBase = {
   filtered: boolean;
   search_terms: number;
   show_sellable: boolean;
-  options: { warehouses: { id: number; code: string; name: string }[]; filters: Option[] };
+  options: { warehouses: { id: number; code: string; name: string }[]; filters: Option[]; per_page: number[] };
   urls: { export: string; blade: string };
   create_menu: CreateMenuItem[];
   pagination: PageInfo;
 };
 
 export type StockList =
-  | (StockBase & { mode: "variant"; totals: { skus: number; on_hand: number; reserved: number; available: number; held: number; short: number }; rows: StockVariantRow[] })
+  | (StockBase & { mode: "variant"; rows: StockVariantRow[] })
   | (StockBase & { mode: "location"; total_qty: number; rows: StockLocationRow[] })
   | (StockBase & { mode: "bundle"; rows: StockBundleRow[] });
 

@@ -24,6 +24,9 @@ class StockList
 {
     public const PER_PAGE = 25;
 
+    /** Pilihan jumlah baris per halaman yang boleh diminta lewat ?per_page=. */
+    public const PER_PAGE_OPTIONS = [25, 50, 100];
+
     public const MODES = ['variant', 'location', 'bundle'];
 
     private const MAX_SEARCH_TERMS = 500;
@@ -53,6 +56,14 @@ class StockList
     public function warehouses(): Collection
     {
         return Warehouse::orderBy('code')->get();
+    }
+
+    /** Baris per halaman: ?per_page= bila termasuk pilihan, selain itu bawaan 25. */
+    public function perPage(): int
+    {
+        $perPage = (int) $this->request->input('per_page');
+
+        return in_array($perPage, self::PER_PAGE_OPTIONS, true) ? $perPage : self::PER_PAGE;
     }
 
     public function filtered(): bool
