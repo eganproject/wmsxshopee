@@ -47,7 +47,7 @@ class StockController extends Controller
                 ]));
         }
 
-        $stocks = $query->paginate(StockList::PER_PAGE)->withQueryString();
+        $stocks = $query->paginate($list->perPage())->withQueryString();
 
         return view('inventory.stocks.index', [
             'searchTerms' => count($list->terms),
@@ -84,7 +84,7 @@ class StockController extends Controller
                 ]));
         }
 
-        $stocks = $query->paginate(StockList::PER_PAGE)->withQueryString();
+        $stocks = $query->paginate($list->perPage())->withQueryString();
 
         return view('inventory.stocks.index', [
             'searchTerms' => count($list->terms),
@@ -113,7 +113,7 @@ class StockController extends Controller
                 ]));
         }
 
-        $stocks = $query->paginate(StockList::PER_PAGE)->withQueryString();
+        $stocks = $query->paginate($list->perPage())->withQueryString();
 
         return view('inventory.stocks.index', [
             'searchTerms' => count($list->terms),

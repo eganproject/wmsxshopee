@@ -77,7 +77,7 @@ class ApiInventoryStockTest extends TestCase
         ])->assertSessionHasNoErrors();
     }
 
-    public function test_stock_per_sku_with_totals_filters_and_search(): void
+    public function test_stock_per_sku_with_filters_and_search(): void
     {
         $response = $this->getJson('/api/inventory/stocks')->assertOk();
         $this->assertSame('variant', $response->json('mode'));
@@ -88,9 +88,12 @@ class ApiInventoryStockTest extends TestCase
         $this->assertNull($rows['KAOS-M']['sellable']);
         $this->assertStringContainsString('search=KAOS-M', $rows['KAOS-M']['orders_url']);
         $this->assertStringContainsString('status=draft', $rows['KAOS-M']['drafts_url']);
-        $this->assertSame(2, $response->json('totals.skus'));
-        $this->assertSame(15, $response->json('totals.on_hand'));
-        $this->assertSame(1, $response->json('totals.short'));
+        $this->assertArrayNotHasKey('totals', $response->json());
+        $this->assertSame(2, $response->json('pagination.total'));
+        $this->assertSame(25, $response->json('pagination.per_page'));
+        $this->assertSame([25, 50, 100], $response->json('options.per_page'));
+        $this->assertSame(50, $this->getJson('/api/inventory/stocks?per_page=50')->json('pagination.per_page'));
+        $this->assertSame(25, $this->getJson('/api/inventory/stocks?per_page=7')->json('pagination.per_page'));
         $this->assertSame(['ordered', 'short', 'low', 'out'], collect($response->json('options.filters'))->pluck('value')->all());
         $this->assertStringContainsString('export=xlsx', $response->json('urls.export'));
 
