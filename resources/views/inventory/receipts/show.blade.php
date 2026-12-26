@@ -252,8 +252,8 @@
                             <span class="font-mono font-medium text-slate-900">{{ $c['code'] }}</span>
                             <span class="text-slate-600">{{ $c['sku'] }} · {{ $c['qty'] }} pcs</span>
                             @can('receipts.putaway')
-                                <select name="to_location_id" class="form-input w-44" required>
-                                    <option value="">Rak tujuan…</option>
+                                <select name="to_location_id" class="form-input w-44" @required($putaway['receipt']['rack_scan'] !== 'optional')>
+                                    <option value="">{{ $putaway['receipt']['rack_scan'] === 'optional' ? 'Tanpa bin' : 'Rak tujuan…' }}</option>
                                     @foreach ($racks as $rack)<option value="{{ $rack->id }}" @selected($c['suggested'] === $rack->code)>{{ $rack->code }}</option>@endforeach
                                 </select>
                                 <button class="btn-secondary">Taruh</button>
@@ -269,8 +269,8 @@
                                 <span class="text-slate-600">sisa {{ $i['loose_remaining'] }} pcs</span>
                                 @can('receipts.putaway')
                                     <input type="number" name="qty" class="form-input w-24" min="1" max="{{ $i['loose_remaining'] }}" value="{{ $i['loose_remaining'] }}" required>
-                                    <select name="to_location_id" class="form-input w-44" @required($receipt->putaway_rack_scan !== 'optional')>
-                                        <option value="">{{ $receipt->putaway_rack_scan === 'optional' ? 'Tanpa bin' : 'Rak tujuan…' }}</option>
+                                    <select name="to_location_id" class="form-input w-44" @required($putaway['receipt']['rack_scan'] !== 'optional')>
+                                        <option value="">{{ $putaway['receipt']['rack_scan'] === 'optional' ? 'Tanpa bin' : 'Rak tujuan…' }}</option>
                                         @foreach ($racks as $rack)<option value="{{ $rack->id }}" @selected(($i['suggested']['code'] ?? null) === $rack->code)>{{ $rack->code }}</option>@endforeach
                                     </select>
                                     <button class="btn-secondary">Taruh</button>

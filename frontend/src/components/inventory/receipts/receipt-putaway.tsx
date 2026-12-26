@@ -101,6 +101,8 @@ export function ReceiptPutaway({ receipt, putaway, racks, canPutaway }: { receip
   const [qty, setQty] = useState<Record<number, string>>({});
   const pct = putaway.total ? Math.round((putaway.done / putaway.total) * 100) : 0;
   const scanRequired = putaway.receipt.rack_scan === "required";
+  // "Boleh dilewati": rak boleh kosong, barang (termasuk koli utuh) tercatat sebagai stok Tanpa bin.
+  const binOptional = putaway.receipt.rack_scan === "optional";
   const openItems = putaway.items.filter((i) => i.loose_remaining > 0);
 
   const send = async (key: string, body: Record<string, unknown>) => {
@@ -111,7 +113,7 @@ export function ReceiptPutaway({ receipt, putaway, racks, canPutaway }: { receip
 
   const rackSelect = (key: string, suggested: { id: number; code: string } | string | null) => (
     <select className="input py-1 text-sm" value={rack[key] ?? ""} onChange={(e) => setRack({ ...rack, [key]: e.target.value })} disabled={scanRequired}>
-      <option value="">{putaway.receipt.rack_scan === "optional" ? "Tanpa bin" : "Pilih rak…"}</option>
+      <option value="">{binOptional ? "Tanpa bin" : "Pilih rak…"}</option>
       {racks.map((r) => (
         <option key={r.id} value={r.id}>
           {r.code}
@@ -171,7 +173,7 @@ export function ReceiptPutaway({ receipt, putaway, racks, canPutaway }: { receip
                       <td className="px-4 py-2">
                         <div className="flex items-center gap-2">
                           {rackSelect(key, c.suggested)}
-                          <button type="button" className="btn-secondary py-1" disabled={scanRequired || !rack[key] || busyKey === key} onClick={() => send(key, { carton_id: c.id, to_location_id: Number(rack[key]) })}>
+                          <button type="button" className="btn-secondary py-1" disabled={scanRequired || (!binOptional && !rack[key]) || busyKey === key} onClick={() => send(key, { carton_id: c.id, to_location_id: rack[key] ? Number(rack[key]) : null })}>
                             Taruh
                           </button>
                         </div>
@@ -214,7 +216,7 @@ export function ReceiptPutaway({ receipt, putaway, racks, canPutaway }: { receip
                           <button
                             type="button"
                             className="btn-secondary py-1"
-                            disabled={scanRequired || (putaway.receipt.rack_scan !== "optional" && !rack[key]) || busyKey === key}
+                            disabled={scanRequired || (!binOptional && !rack[key]) || busyKey === key}
                             onClick={() => send(key, { item_id: i.id, qty: Number(q), to_location_id: rack[key] ? Number(rack[key]) : null })}
                           >
                             Taruh
