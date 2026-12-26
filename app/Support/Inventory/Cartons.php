@@ -5,6 +5,7 @@ namespace App\Support\Inventory;
 use App\Models\Carton;
 use App\Models\CartonEvent;
 use App\Models\GoodsReceipt;
+use App\Models\Stock;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -276,6 +277,53 @@ class Cartons
                 'bin' => $carton->location && $user->can('areas.view') ? Frontend::url('areas.bin', ['code' => $carton->location->code, 'w' => $carton->warehouse_id]) : null,
             ],
         ];
+    }
+
+    /**
+     * Stok "lepas" (di luar koli ber-QR) per SKU per bin di satu gudang: stok bin dikurangi
+     * isi koli aktif (menunggu putaway / di rak / dibuka) yang tercatat di bin itu. Hanya
+     * pasangan SKU-bin yang punya koli aktif yang dikembalikan; SKU-bin lain seluruhnya lepas.
+     *
+     * Dipakai Transfer Antar Gudang: baris pcs tanpa scan koli hanya boleh mengambil stok
+     * lepas; isi koli ber-QR harus dikirim dengan scan QR koli (baris koli utuh).
+     *
+     * @return Collection<string, array{variant_id: int, location_id: ?int, stock: int, carton_pcs: int, cartons: int, loose: int}>  kunci "variant:location"
+     */
+    public static function looseByLocation(int $warehouseId): Collection
+    {
+        $cartons = Carton::withoutGlobalScope('warehouse_access')
+            ->where('warehouse_id', $warehouseId)
+            ->active()
+            ->groupBy('product_variant_id', 'warehouse_location_id')
+            ->selectRaw('product_variant_id, warehouse_location_id, SUM(qty_current) as pcs, COUNT(*) as cartons')
+            ->get();
+
+        if ($cartons->isEmpty()) {
+            return collect();
+        }
+
+        $stocks = Stock::withoutGlobalScope('warehouse_access')
+            ->where('warehouse_id', $warehouseId)
+            ->whereIn('product_variant_id', $cartons->pluck('product_variant_id')->unique()->all())
+            ->groupBy('product_variant_id', 'warehouse_location_id')
+            ->selectRaw('product_variant_id, warehouse_location_id, SUM(qty) as qty')
+            ->get()
+            ->keyBy(fn ($s) => $s->product_variant_id.':'.($s->warehouse_location_id ?? ''));
+
+        return $cartons->mapWithKeys(function ($row) use ($stocks) {
+            $key = $row->product_variant_id.':'.($row->warehouse_location_id ?? '');
+            $stock = (int) ($stocks[$key]->qty ?? 0);
+            $pcs = (int) $row->pcs;
+
+            return [$key => [
+                'variant_id' => (int) $row->product_variant_id,
+                'location_id' => $row->warehouse_location_id ? (int) $row->warehouse_location_id : null,
+                'stock' => $stock,
+                'carton_pcs' => $pcs,
+                'cartons' => (int) $row->cartons,
+                'loose' => max(0, $stock - $pcs),
+            ]];
+        });
     }
 
     /** Ringkasan koli per gudang untuk kartu di daftar. */

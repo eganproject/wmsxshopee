@@ -188,4 +188,47 @@ class TransferCartonTest extends TestCase
         $this->actingAs($this->admin)->get("/inventory/transfers/{$transfer->id}")->assertOk()->assertSee('Koli '.$k1->code);
         $this->get("/inventory/transfers/{$transfer->id}/delivery-note")->assertOk()->assertSee('Koli '.$k1->code);
     }
+
+    public function test_pcs_rows_without_a_carton_scan_are_limited_to_loose_stock_in_the_bin(): void
+    {
+        [$k1] = Carton::orderBy('id')->get()->all();
+        $row = fn (int $qty) => [['product_variant_id' => $this->variant->id, 'from_location_id' => $this->binBgr->id, 'qty' => $qty]];
+
+        // Bin berisi 47 pcs: 42 di dua koli ber-QR + 5 lepas. Form membaca stok lepas dari endpoint ini.
+        $this->getJson('/api/inventory/transfers/loose?from='.$this->bogor->id)->assertOk()
+            ->assertJsonPath('rows.0.location_id', $this->binBgr->id)
+            ->assertJsonPath('rows.0.stock', 47)->assertJsonPath('rows.0.carton_pcs', 42)->assertJsonPath('rows.0.cartons', 2)->assertJsonPath('rows.0.loose', 5);
+
+        // 6 pcs tanpa scan melebihi stok lepas → ditolak dengan petunjuk scan koli; stok tidak berubah.
+        $message = $this->send($row(6))->assertStatus(422)->assertJsonValidationErrors(['items.0.qty'])->json('errors')['items.0.qty'][0];
+        $this->assertStringContainsString('hanya 5 pcs lepas', $message);
+        $this->assertStringContainsString('42 pcs lainnya ada di 2 koli ber-QR', $message);
+        // Dua baris pcs dari bin yang sama dijumlahkan (3 + 3 > 5).
+        $this->send([
+            ['product_variant_id' => $this->variant->id, 'from_location_id' => $this->binBgr->id, 'to_location_id' => $this->binJkt->id, 'qty' => 3],
+            ['product_variant_id' => $this->variant->id, 'from_location_id' => $this->binBgr->id, 'to_location_id' => null, 'qty' => 3],
+        ])->assertStatus(422)->assertJsonValidationErrors(['items.0.qty', 'items.1.qty']);
+        $this->assertSame(47, $this->qty($this->binBgr));
+        $this->assertSame('stored', $k1->fresh()->status);
+
+        // 5 pcs lepas boleh dikirim tanpa scan; koli tetap utuh di rak.
+        $this->send($row(5))->assertOk();
+        $this->assertSame(42, $this->qty($this->binBgr));
+        $this->assertSame(['stored', 24], [$k1->fresh()->status, $k1->fresh()->qty_current]);
+
+        // Sisa bin seluruhnya di koli: pcs tanpa scan tidak tersedia sama sekali.
+        $this->assertStringStartsWith('Semua stok di bin B01-01-01 (42 pcs) ada di 2 koli ber-QR', $this->send($row(1))->assertStatus(422)->json('errors')['items.0.qty'][0]);
+
+        // Ambil 3 pcs dari koli 1 lewat menu Koli → jadi pcs lepas, boleh dikirim tanpa scan.
+        $this->postJson("/api/inventory/cartons/{$k1->id}/take", ['qty' => 3])->assertOk();
+        $this->getJson('/api/inventory/transfers/loose?from='.$this->bogor->id)->assertOk()->assertJsonPath('rows.0.loose', 3);
+        $this->send($row(4))->assertStatus(422);
+        $this->send($row(3))->assertOk();
+        $this->assertSame(39, $this->qty($this->binBgr));
+
+        // Koli yang discan tetap bisa dikirim bersamaan dengan pcs lepas dari bin yang sama.
+        $this->postJson("/api/inventory/cartons/{$k1->id}/take", ['qty' => 1])->assertOk();
+        $this->send([['carton_code' => $k1->code], ...$row(1)])->assertOk();
+        $this->assertSame(18, $this->qty($this->binBgr));
+    }
 }

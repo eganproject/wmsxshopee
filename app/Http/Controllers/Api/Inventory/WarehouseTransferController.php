@@ -12,6 +12,7 @@ use App\Services\WarehouseSupply;
 use App\Services\WarehouseTransferService;
 use App\Support\ActivityHistory;
 use App\Support\Frontend;
+use App\Support\Inventory\Cartons;
 use App\Support\Inventory\StockRequests;
 use App\Support\Inventory\Transfers;
 use Illuminate\Http\JsonResponse;
@@ -99,6 +100,18 @@ class WarehouseTransferController extends Controller
             ],
             'urls' => ['back' => Frontend::url('inventory.transfers.index')],
         ]);
+    }
+
+    /**
+     * Stok lepas per SKU-bin di gudang asal (hanya bin yang berisi koli ber-QR), untuk petunjuk
+     * di form: pcs tanpa scan dibatasi stok lepas, sisanya harus discan sebagai koli utuh.
+     */
+    public function loose(Request $request): JsonResponse
+    {
+        $from = $request->integer('from');
+        $warehouse = $from ? Warehouse::find($from) : null;
+
+        return response()->json(['rows' => $warehouse ? Cartons::looseByLocation($warehouse->id)->values() : []]);
     }
 
     public function store(WarehouseTransferRequest $request, WarehouseTransferService $service): JsonResponse

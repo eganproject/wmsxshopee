@@ -5,7 +5,9 @@ namespace App\Http\Requests\Inventory;
 use App\Models\Carton;
 use App\Models\StockRequestItem;
 use App\Models\Warehouse;
+use App\Models\WarehouseLocation;
 use App\Rules\AccessibleRecord;
+use App\Support\Inventory\Cartons;
 use App\Support\ScanCode;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -133,6 +135,10 @@ class WarehouseTransferRequest extends FormRequest
             // SKU sama dengan baris PB, dan total yang dikirim untuk baris itu tidak melebihi sisanya.
             $this->validateRequestItems($validator, $from, (int) $this->input('to_warehouse_id'));
 
+            // Baris pcs tanpa scan koli hanya boleh mengambil stok lepas di bin asal; isi koli ber-QR
+            // harus dikirim dengan scan QR koli supaya catatan koli ikut berpindah.
+            $this->validateLooseStock($validator, $from);
+
             // Satu SKU boleh beberapa baris dari bin asal yang sama asal bin tujuannya beda (bin utama & cadangan),
             // atau memenuhi baris Permintaan Barang yang berbeda (dua PB untuk SKU yang sama dalam satu surat jalan).
             $keys = collect($this->input('items', []))->reject(fn ($r) => filled($r['carton_code'] ?? null))->map(fn ($r) => ($r['product_variant_id'] ?? '').':'.($r['from_location_id'] ?? '').':'.($r['to_location_id'] ?? '').':'.($r['stock_request_item_id'] ?? ''));
@@ -140,6 +146,45 @@ class WarehouseTransferRequest extends FormRequest
                 $validator->errors()->add('items', 'SKU yang sama dari lokasi asal ke lokasi tujuan yang sama ditulis lebih dari sekali; gabungkan jadi satu baris.');
             }
         }];
+    }
+
+    /**
+     * Di bin yang berisi koli ber-QR, pcs yang bisa dikirim tanpa scan hanya sebanyak stok lepas
+     * (stok bin − isi koli aktif). Baris yang melebihi ditolak dengan petunjuk scan koli.
+     */
+    private function validateLooseStock(Validator $validator, int $from): void
+    {
+        if (! $from) {
+            return;
+        }
+        $rows = collect($this->input('items', []))
+            ->reject(fn ($r) => filled($r['carton_code'] ?? null) || empty($r['product_variant_id']))
+            ->map(fn ($r, $i) => ['index' => $i, 'variant' => (int) $r['product_variant_id'], 'location' => filled($r['from_location_id'] ?? null) ? (int) $r['from_location_id'] : null, 'qty' => (int) ($r['qty'] ?? 0)]);
+        if ($rows->isEmpty()) {
+            return;
+        }
+
+        $loose = Cartons::looseByLocation($from);
+        if ($loose->isEmpty()) {
+            return;
+        }
+
+        $totals = $rows->groupBy(fn ($r) => $r['variant'].':'.($r['location'] ?? ''))->map(fn ($g) => $g->sum('qty'));
+        $bins = WarehouseLocation::withoutGlobalScope('warehouse_access')->whereIn('id', $rows->pluck('location')->filter()->unique()->all())->pluck('code', 'id');
+
+        foreach ($rows as $row) {
+            $key = $row['variant'].':'.($row['location'] ?? '');
+            $info = $loose[$key] ?? null;
+            if (! $info || $totals[$key] <= $info['loose']) {
+                continue;
+            }
+            $bin = $row['location'] ? 'bin '.($bins[$row['location']] ?? $row['location']) : 'stok tanpa bin';
+            $validator->errors()->add("items.{$row['index']}.qty", match (true) {
+                $info['stock'] < $info['carton_pcs'] => "Di {$bin} tercatat {$info['cartons']} koli ber-QR berisi {$info['carton_pcs']} pcs, lebih dari stok bin ({$info['stock']} pcs). Scan QR koli untuk mengirim koli utuh, atau perbaiki isi koli lewat menu Koli dulu.",
+                $info['loose'] === 0 => "Semua stok di {$bin} ({$info['stock']} pcs) ada di {$info['cartons']} koli ber-QR. Scan QR koli untuk mengirimnya; pcs tanpa scan tidak tersedia.",
+                default => "Di {$bin} hanya {$info['loose']} pcs lepas yang bisa dikirim tanpa scan; {$info['carton_pcs']} pcs lainnya ada di {$info['cartons']} koli ber-QR. Kurangi jumlah jadi maksimal {$info['loose']} atau scan QR koli untuk mengirim koli utuh.",
+            });
+        }
     }
 
     private function validateRequestItems(Validator $validator, int $from, int $to): void
