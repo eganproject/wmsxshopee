@@ -180,8 +180,8 @@ class ApiSalesReturnsHandoversTest extends TestCase
         $this->assertSame([['courier' => 'JNE Express', 'count' => 1]], $before['ready']);
         $this->assertSame([0, []], [$before['today_count'], $before['rows']]);
 
-        $this->postJson('/api/sales/handovers/scan', ['code' => 'JNE-A'])->assertOk()->assertJsonPath('type', 'success');
-        $this->postJson('/api/sales/handovers/scan', ['code' => 'JNE-A'])->assertOk()->assertJsonPath('type', 'error')->assertJsonPath('message', fn ($m) => str_contains($m, 'sudah dikirim'));
+        $this->postJson('/api/sales/handovers/scan', ['code' => 'JNE-A'])->assertOk()->assertJsonPath('type', 'success')->assertJsonPath('speech', 'J N E');
+        $this->postJson('/api/sales/handovers/scan', ['code' => 'JNE-A'])->assertOk()->assertJsonPath('type', 'error')->assertJsonPath('speech', null)->assertJsonPath('message', fn ($m) => str_contains($m, 'sudah dikirim'));
         $this->postJson('/api/sales/handovers/scan', ['code' => 'JNE-B'])->assertOk()->assertJsonPath('message', fn ($m) => str_contains($m, 'QC'));
         $this->postJson('/api/sales/handovers/scan', ['code' => ''])->assertUnprocessable();
 

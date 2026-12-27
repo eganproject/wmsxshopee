@@ -12,6 +12,9 @@
                 <button type="button" class="btn b" @click="toggleCamera()">
                     <x-m-icon name="scan" /><span x-text="camera ? 'Tutup kamera' : 'Mulai scan'"></span>
                 </button>
+                <button type="button" class="btn s" x-show="canSpeak" @click="toggleVoice()" :aria-pressed="voice" title="Suara nama ekspedisi setelah scan">
+                    <span x-text="voice ? '🔊 Suara nyala' : '🔇 Suara mati'"></span>
+                </button>
             </div>
             <form class="scanfield" style="margin-top:10px" @submit.prevent="scan()">
                 <input x-model="code" class="input" placeholder="atau ketik resi" autocomplete="off" autocapitalize="off" enterkeyhint="go">

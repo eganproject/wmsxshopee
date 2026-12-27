@@ -22,9 +22,10 @@ class HandoverController extends Controller
 
     public function scan(Request $request, FulfillmentScan $scan): JsonResponse
     {
-        [$type, $message] = Handovers::scan($request, $scan);
+        [$type, $message, $speech] = Handovers::scan($request, $scan);
 
-        return $this->result($message, $type);
+        // speech: nama ekspedisi yang diucapkan browser setelah scan berhasil (null bila gagal).
+        return response()->json(['type' => $type, 'message' => $message, 'redirect' => null, 'speech' => $speech]);
     }
 
     public function show(Request $request, ShipmentHandover $handover): JsonResponse

@@ -60,6 +60,12 @@ class NativeBridge(private val activity: MainActivity, private val prefs: Prefs)
         Feedback.play(activity, kind)
     }
 
+    /** Ucapkan teks singkat (TTS), mis. nama ekspedisi setelah scan serah terima. */
+    @JavascriptInterface
+    fun speak(text: String) {
+        activity.runOnUiThread { activity.speech.speak(text) }
+    }
+
     @JavascriptInterface
     fun setSystemBars(color: String, light: Boolean) {
         activity.runOnUiThread { activity.applySystemBars(color, light) }

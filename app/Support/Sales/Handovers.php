@@ -64,10 +64,11 @@ class Handovers
     }
 
     /**
-     * Scan satu paket. Umpan balik dikembalikan sebagai [type, message] karena tampil di bawah
-     * kolom scan (bukan toast) supaya tidak menumpuk saat scan beruntun.
+     * Scan satu paket. Umpan balik dikembalikan sebagai [type, message, speech] karena tampil di bawah
+     * kolom scan (bukan toast) supaya tidak menumpuk saat scan beruntun; speech = nama ekspedisi yang
+     * diucapkan (lihat HandoverVoice), null bila scan gagal.
      *
-     * @return array{0: string, 1: string}
+     * @return array{0: string, 1: string, 2: string|null}
      */
     public static function scan(Request $request, FulfillmentScan $scan): array
     {
@@ -76,10 +77,10 @@ class Handovers
         try {
             $order = $scan->handover($code, $request->user()->id);
         } catch (ValidationException $e) {
-            return ['error', collect($e->errors())->flatten()->first()];
+            return ['error', collect($e->errors())->flatten()->first(), null];
         }
 
-        return ['success', "{$order->number} · {$order->customer_name} dikirim".($order->tracking_number ? " (resi {$order->tracking_number})" : '').'.'];
+        return ['success', "{$order->number} · {$order->customer_name} dikirim".($order->tracking_number ? " (resi {$order->tracking_number})" : '').'.', HandoverVoice::for($order)];
     }
 
     /** @return array<string, mixed> */

@@ -182,7 +182,7 @@ class MobileAppUpdateTest extends TestCase
 
         $this->actingAs($this->admin)->get('/aplikasi-android/versi/create')->assertOk()
             ->assertSee('Ambil dari GitHub Release')
-            ->assertSee('value="1.1.0"', false);
+            ->assertSee('value="1.2.0"', false);
     }
 
     public function test_app_shell_includes_the_update_prompt(): void
