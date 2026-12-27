@@ -90,6 +90,29 @@ export function feedback(kind = 'ok') {
     navigator.vibrate?.(kind === 'error' ? [120, 80, 120] : 40);
 }
 
+/** Aplikasi Android ini punya pengeras suara (TTS) sendiri; WebView tidak mendukung speechSynthesis. */
+export const canSpeak = (!!native && typeof native.speak === 'function') || (typeof window !== 'undefined' && 'speechSynthesis' in window);
+
+/** Ucapkan teks singkat (mis. nama ekspedisi saat serah terima). Ucapan sebelumnya dipotong supaya scan beruntun tidak antre. */
+export function speak(text) {
+    const value = String(text || '').trim();
+    if (!value) return;
+    if (native && typeof native.speak === 'function') {
+        native.speak(value);
+        return;
+    }
+    try {
+        const synth = window.speechSynthesis;
+        synth.cancel();
+        const utterance = new SpeechSynthesisUtterance(value);
+        utterance.lang = 'id-ID';
+        utterance.rate = 1.05;
+        synth.speak(utterance);
+    } catch (e) {
+        // tanpa suara
+    }
+}
+
 export function setSystemBars(color, light) {
     native?.setSystemBars(color, light);
 }

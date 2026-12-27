@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SalesOrder;
 use App\Models\ShipmentHandover;
 use App\Services\FulfillmentScan;
+use App\Support\Sales\HandoverVoice;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -72,6 +73,8 @@ class HandoverController extends Controller
 
         return response()->json([
             'message' => "{$order->number} · {$order->customer_name} dikirim.",
+            // Diucapkan HP (TTS) supaya petugas tahu ekspedisinya tanpa melihat layar.
+            'speech' => HandoverVoice::for($order),
             'order' => [
                 'number' => $order->number,
                 'tracking' => $order->tracking_number,

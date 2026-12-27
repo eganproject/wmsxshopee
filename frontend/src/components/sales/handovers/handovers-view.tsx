@@ -3,10 +3,12 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { CheckCircleIcon, EyeIcon, PaperAirplaneIcon, PrinterIcon, QrCodeIcon } from "@heroicons/react/24/outline";
-import type { HandoverList, HandoverOrderRow, MasterResult } from "@/lib/types";
+import { CheckCircleIcon, EyeIcon, PaperAirplaneIcon, PrinterIcon, QrCodeIcon, SpeakerWaveIcon, SpeakerXMarkIcon } from "@heroicons/react/24/outline";
+import type { HandoverList, HandoverOrderRow, HandoverScanResult } from "@/lib/types";
 import { clientApi } from "@/lib/client-api";
 import { beep, useAutoScan } from "@/lib/scan";
+import { speak, VOICE_KEY } from "@/lib/speech";
+import { useStored } from "@/lib/use-stored";
 import { withQuery } from "@/lib/query";
 import { num } from "@/lib/format";
 import { Hint } from "@/components/ui/hint";
@@ -25,17 +27,23 @@ export function HandoversView({ data }: { data: HandoverList }) {
   const [feedback, setFeedback] = useState<{ type: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [, startTransition] = useTransition();
+  // Suara nama ekspedisi setelah scan berhasil ("Shopee", "J N T Instan"), bisa dimatikan; pilihan disimpan di browser.
+  const [voice, setVoice] = useStored(VOICE_KEY, "on");
+  const voiceOn = voice !== "off";
 
   const scan = async (code: string) => {
     if (busy) return;
     setBusy(true);
     if (inputRef.current) inputRef.current.value = "";
     try {
-      const result = await clientApi<MasterResult>("/api/sales/handovers/scan", { method: "POST", json: { code } });
+      const result = await clientApi<HandoverScanResult>("/api/sales/handovers/scan", { method: "POST", json: { code } });
       // Umpan balik di bawah kolom scan, bukan toast, supaya tidak menumpuk saat scan beruntun.
       setFeedback(result);
       beep(result.type === "success");
-      if (result.type === "success") startTransition(() => router.refresh());
+      if (result.type === "success") {
+        if (voiceOn) speak(result.speech);
+        startTransition(() => router.refresh());
+      }
     } catch (e) {
       setFeedback({ type: "error", message: e instanceof Error ? e.message : "Gagal memproses scan." });
       beep(false);
@@ -51,12 +59,25 @@ export function HandoversView({ data }: { data: HandoverList }) {
       <div className="mb-6 grid gap-6 lg:grid-cols-3">
         <div className="card lg:col-span-2">
           <div className="p-5">
-            <label htmlFor="code" className="form-label">
-              Scan Resi / No.{" "}
-              <span className="whitespace-nowrap">
-                Pesanan <Hint text="Scan resi setiap paket saat diserahkan ke kurir. Pesanan langsung berstatus Dikirim, stok berkurang, dan paket masuk manifest kurir hari ini." />
-              </span>
-            </label>
+            <div className="flex items-start justify-between gap-3">
+              <label htmlFor="code" className="form-label">
+                Scan Resi / No.{" "}
+                <span className="whitespace-nowrap">
+                  Pesanan <Hint text="Scan resi setiap paket saat diserahkan ke kurir. Pesanan langsung berstatus Dikirim, stok berkurang, dan paket masuk manifest kurir hari ini." />
+                </span>
+              </label>
+              <button
+                type="button"
+                onClick={() => setVoice(voiceOn ? "off" : "on")}
+                className={clsx("btn-secondary -mt-1 h-8 gap-1.5 px-2.5 text-xs", !voiceOn && "text-slate-400")}
+                title={voiceOn ? "Suara nama ekspedisi menyala. Klik untuk mematikan." : "Suara nama ekspedisi mati. Klik untuk menyalakan."}
+                aria-pressed={voiceOn}
+                data-testid="voice-toggle"
+              >
+                {voiceOn ? <SpeakerWaveIcon className="size-4" /> : <SpeakerXMarkIcon className="size-4" />}
+                {voiceOn ? "Suara nyala" : "Suara mati"}
+              </button>
+            </div>
             <div className="relative">
               <QrCodeIcon className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-slate-400" />
               <input

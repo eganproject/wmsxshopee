@@ -668,6 +668,9 @@ export type MovementDetail = {
 
 export type MasterResult = { type: "success" | "info" | "warning" | "error"; message: string; redirect: string | null };
 
+/** Hasil scan serah terima: speech = nama ekspedisi yang diucapkan browser ("Shopee Instan"), null bila gagal. */
+export type HandoverScanResult = MasterResult & { speech: string | null };
+
 export type MasterCan = { create: boolean; edit: boolean; delete: boolean };
 
 export type WarehouseOption = { id: number; code: string; name: string; is_active?: boolean };

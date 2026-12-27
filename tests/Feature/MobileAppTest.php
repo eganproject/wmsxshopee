@@ -262,7 +262,7 @@ class MobileAppTest extends TestCase
         app(SalesOrderService::class)->pack($order);
 
         $this->get('/m/handover')->assertOk()->assertSee($spx->name);
-        $this->postJson('/m/handover/scan', ['code' => 'SPX-1'])->assertOk()->assertJsonPath('order.number', $order->number);
+        $this->postJson('/m/handover/scan', ['code' => 'SPX-1'])->assertOk()->assertJsonPath('order.number', $order->number)->assertJsonPath('speech', 'Shopee');
         $this->postJson('/m/handover/scan', ['code' => 'SPX-1'])->assertUnprocessable()->assertJsonPath('duplicate', true);
 
         $handover = ShipmentHandover::firstOrFail();

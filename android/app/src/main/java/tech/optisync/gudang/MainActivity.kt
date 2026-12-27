@@ -53,6 +53,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scanHint: TextView
     private lateinit var scanner: ScannerController
     private lateinit var prefs: Prefs
+    /** Pengeras suara hasil scan (lihat Speech). */
+    lateinit var speech: Speech
+        private set
 
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var photoUri: Uri? = null
@@ -99,6 +102,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
+        speech = Speech(this)
 
         web = findViewById(R.id.web)
         scannerPanel = findViewById(R.id.scannerPanel)
@@ -141,6 +145,11 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         CookieManager.getInstance().flush()
+    }
+
+    override fun onDestroy() {
+        speech.shutdown()
+        super.onDestroy()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

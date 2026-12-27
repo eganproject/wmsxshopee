@@ -1943,6 +1943,15 @@ Alpine.data('handoverApp', () => ({
     results: [],
     camera: false,
     sent: 0,
+    // Suara nama ekspedisi ("Shopee", "J N T Instan") setelah scan berhasil; pilihan disimpan di HP.
+    canSpeak: bridge.canSpeak,
+    voice: localStorage.getItem('handover-voice') !== 'off',
+
+    toggleVoice() {
+        this.voice = !this.voice;
+        localStorage.setItem('handover-voice', this.voice ? 'on' : 'off');
+        if (this.voice) bridge.speak('Suara nyala');
+    },
 
     init() {
         useScan((code) => this.scan(code), { mode: 'top', continuous: true, hint: 'Scan resi paket' });
@@ -1978,6 +1987,7 @@ Alpine.data('handoverApp', () => ({
                 Object.assign(item, { status: 'ok', text: `${o.customer} · ${o.courier}`, number: o.number });
                 this.sent += 1;
                 bridge.feedback('ok');
+                if (this.voice) bridge.speak(result.data.speech);
             }
         } catch (e) {
             const item = this.results.find((r) => r.id === row.id);
