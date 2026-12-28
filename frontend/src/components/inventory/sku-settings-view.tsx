@@ -65,7 +65,21 @@ export function SkuSettingsView({ data }: { data: SkuSettingsPage }) {
 
   return (
     <div className="card">
-      <form method="get" action={SKU_SETTINGS_PATH} className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-start">
+      <form
+        method="get"
+        action={SKU_SETTINGS_PATH}
+        // Kirim lewat router supaya tetap di bawah basePath /app (aksi form asli melewatkannya → 404).
+        onSubmit={(e) => {
+          e.preventDefault();
+          const params = new URLSearchParams();
+          for (const [key, value] of new FormData(e.currentTarget).entries()) {
+            if (typeof value === "string" && value.trim() !== "") params.set(key, value);
+          }
+          const qs = params.toString();
+          router.push(SKU_SETTINGS_PATH + (qs ? `?${qs}` : ""));
+        }}
+        className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-start"
+      >
         <SelectInput name="warehouse" defaultValue={warehouse ? String(warehouse.id) : ""} className="form-input lg:w-56" aria-label="Gudang" onChange={submitOnChange}>
           {data.options.warehouses.map((w) => (
             <option key={w.id} value={w.id}>
