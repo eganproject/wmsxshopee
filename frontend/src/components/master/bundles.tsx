@@ -24,7 +24,7 @@ export function BundlesView({ data }: { data: BundleList }) {
 
   return (
     <div className="card">
-      <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari SKU, nama, atau barcode paket..." filtered={data.filtered}>
+      <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari SKU, nama, atau barcode paket..." filtered={data.filtered} multi>
         {multiWarehouse && (
           <SelectInput name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input md:w-56" aria-label="Gudang" title="Hitung ketersediaan paket dari stok gudang ini">
             {data.options.warehouses.map((w) => (

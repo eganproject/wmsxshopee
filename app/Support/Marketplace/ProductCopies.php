@@ -7,6 +7,7 @@ use App\Models\ShopeeProductCopy;
 use App\Models\ShopeeShop;
 use App\Support\Frontend;
 use App\Support\MarketplaceStorefront;
+use App\Support\SearchTerms;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
@@ -308,7 +309,7 @@ class ProductCopies
     /** Satu baris per produk (item) di toko sumber, dari tabel pemetaan yang sudah ditarik. */
     private function listings(ShopeeShop $source, Request $request): Builder
     {
-        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], trim($request->string('search')->toString())).'%';
+        $terms = SearchTerms::fromRequest($request);
 
         return DB::table('shopee_sku_mappings')
             ->selectRaw('item_id')
@@ -323,9 +324,12 @@ class ProductCopies
             ->selectRaw('MIN(shopee_sku) as first_sku')
             ->where('shopee_shop_id', $source->id)
             ->whereNull('removed_at')
-            ->when($request->filled('search'), fn ($q) => $q->whereIn('item_id', fn ($sub) => $sub->select('item_id')->from('shopee_sku_mappings')
+            // Banyak SKU ditempel sekaligus: cocok persis SKU channel, item ID, atau nama.
+            ->when($terms !== [], fn ($q) => $q->whereIn('item_id', fn ($sub) => $sub->select('item_id')->from('shopee_sku_mappings')
                 ->where('shopee_shop_id', $source->id)
-                ->where(fn ($w) => $w->where('item_name', 'like', $like)->orWhere('shopee_sku', 'like', $like)->orWhere('model_name', 'like', $like)->orWhere('item_id', 'like', $like))))
+                ->tap(fn ($sub) => SearchTerms::apply($sub, $terms,
+                    fn ($w, string $search, string $like) => $w->where('item_name', 'like', $like)->orWhere('shopee_sku', 'like', $like)->orWhere('model_name', 'like', $like)->orWhere('item_id', 'like', $like),
+                    fn ($w, array $terms) => $w->whereIn('shopee_sku', $terms)->orWhereIn('item_id', $terms)->orWhereIn('item_name', $terms)->orWhereIn('model_name', $terms)))))
             ->when($request->input('listing') === 'live', fn ($q) => $q->where('channel_status', 'NORMAL'))
             ->when($request->input('listing') === 'hidden', fn ($q) => $q->whereNotNull('channel_status')->where('channel_status', '!=', 'NORMAL'))
             ->groupBy('item_id')

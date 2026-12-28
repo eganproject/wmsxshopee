@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\LogsActivity;
+use App\Support\SearchTerms;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -41,19 +42,29 @@ class Product extends Model
      */
     public function scopeFilter(Builder $query, array $filters): void
     {
-        $search = trim((string) ($filters['search'] ?? ''));
+        $terms = SearchTerms::parse($filters['search'] ?? null);
 
-        $query
-            ->when($search !== '', fn ($query) => $query->where(fn ($q) => $q
-                ->where('name', 'like', "%{$search}%")
-                ->orWhere('sku', 'like', "%{$search}%")
-                ->orWhere('brand', 'like', "%{$search}%")
+        SearchTerms::apply($query, $terms,
+            fn (Builder $q, string $search, string $like) => $q
+                ->where('name', 'like', $like)
+                ->orWhere('sku', 'like', $like)
+                ->orWhere('brand', 'like', $like)
                 // Cari juga SKU & barcode varian, supaya bisa langsung scan barcode.
                 ->orWhereHas('variants', fn ($v) => $v->where(fn ($w) => $w
-                    ->where('sku', 'like', "%{$search}%")
+                    ->where('sku', 'like', $like)
                     ->orWhere('barcode', $search)
-                    ->orWhereHas('aliases', fn ($a) => $a->where('barcode', $search)))))
-            )
+                    ->orWhereHas('aliases', fn ($a) => $a->where('barcode', $search)))),
+            // Banyak SKU ditempel sekaligus: cocok persis SKU produk / varian, barcode, atau nama.
+            fn (Builder $q, array $terms) => $q
+                ->whereIn('name', $terms)
+                ->orWhereIn('sku', $terms)
+                ->orWhereHas('variants', fn ($v) => $v->where(fn ($w) => $w
+                    ->whereIn('sku', $terms)
+                    ->orWhereIn('barcode', $terms)
+                    ->orWhereHas('aliases', fn ($a) => $a->whereIn('barcode', $terms)))),
+        );
+
+        $query
             ->when(filled($filters['category'] ?? null), fn ($query) => $query->where('category', $filters['category']))
             ->when(filled($filters['status'] ?? null), fn ($query) => $query->where('is_active', $filters['status'] === 'active'));
     }

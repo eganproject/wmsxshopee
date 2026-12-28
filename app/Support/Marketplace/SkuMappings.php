@@ -17,6 +17,7 @@ use App\Services\Tiktok\TiktokCatalog;
 use App\Services\Tiktok\TiktokException;
 use App\Services\Tiktok\TiktokStockSync;
 use App\Support\Frontend;
+use App\Support\SearchTerms;
 use App\Support\SkuLookup;
 use App\Support\SkuMappingExport;
 use App\Support\SkuMappingProblems;
@@ -73,12 +74,16 @@ class SkuMappings
 
         return $this->shop->mappings()
             ->with(['variant.product:id,name', 'bundle:id,sku,name'])
-            ->when($request->filled('search'), function (Builder $query) use ($request, $shopee) {
-                $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $request->string('search')->trim()).'%';
-                $query->where(fn ($q) => $shopee
+            // Banyak SKU ditempel sekaligus: cocok persis SKU channel, ID produk, SKU Optima yang dipetakan, atau nama.
+            ->tap(fn (Builder $query) => SearchTerms::apply($query, SearchTerms::fromRequest($request),
+                fn ($q, string $search, string $like) => $shopee
                     ? $q->where('shopee_sku', 'like', $like)->orWhere('item_name', 'like', $like)->orWhere('model_name', 'like', $like)->orWhere('item_id', 'like', $like)
-                    : $q->where('seller_sku', 'like', $like)->orWhere('product_name', 'like', $like)->orWhere('sku_name', 'like', $like)->orWhere('product_id', 'like', $like)->orWhere('sku_id', 'like', $like));
-            })
+                    : $q->where('seller_sku', 'like', $like)->orWhere('product_name', 'like', $like)->orWhere('sku_name', 'like', $like)->orWhere('product_id', 'like', $like)->orWhere('sku_id', 'like', $like),
+                fn ($q, array $terms) => ($shopee
+                    ? $q->whereIn('shopee_sku', $terms)->orWhereIn('item_name', $terms)->orWhereIn('model_name', $terms)->orWhereIn('item_id', $terms)
+                    : $q->whereIn('seller_sku', $terms)->orWhereIn('product_name', $terms)->orWhereIn('sku_name', $terms)->orWhereIn('product_id', $terms)->orWhereIn('sku_id', $terms))
+                    ->orWhereHas('variant', fn ($v) => $v->whereIn('sku', $terms))
+                    ->orWhereHas('bundle', fn ($b) => $b->whereIn('sku', $terms))))
             // SKU yang sudah tidak ada di toko hanya tampil di filter "Tidak ada di toko".
             ->when($request->input('status') === 'removed', fn ($q) => $q->whereNotNull('removed_at'), fn ($q) => $q->whereNull('removed_at'))
             ->when($request->input('status') === 'mapped', fn ($q) => $q->where(fn ($q) => $q->whereNotNull('product_variant_id')->orWhereNotNull('bundle_id')))

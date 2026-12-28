@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/icon";
 import { SelectInput } from "@/components/ui/select-input";
 import { DateInput } from "@/components/ui/date-input";
+import { MultiSearch } from "@/components/ui/multi-search";
 
 export const REPORTS_PATH = "/laporan";
 
@@ -177,6 +178,8 @@ export function ReportView({ data, slug }: { data: ReportPage; slug: string }) {
   const renderFilter = (f: ReportFilter) => {
     switch (f.type) {
       case "search":
+        if (f.multi_placeholder)
+          return <MultiSearch key={f.name} defaultValue={String(f.value)} placeholder={f.placeholder ?? ""} multiPlaceholder={f.multi_placeholder} compact className="min-w-56" />;
         return (
           <div key={f.name} className="relative min-w-56 flex-1">
             <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
@@ -281,7 +284,7 @@ export function ReportView({ data, slug }: { data: ReportPage; slug: string }) {
       )}
 
       <div className="card">
-        <form onSubmit={onSubmit} className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:flex-wrap lg:items-center" data-testid="report-filters">
+        <form onSubmit={onSubmit} className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:flex-wrap lg:items-start" data-testid="report-filters">
           {data.filters.map(renderFilter)}
           <div className="flex gap-2">
             <button type="submit" className="btn-secondary">

@@ -9,6 +9,7 @@ use App\Models\TiktokSkuMapping;
 use App\Models\Warehouse;
 use App\Services\BundleImporter;
 use App\Services\MarketplaceOrderRelink;
+use App\Support\SearchTerms;
 use App\Support\XlsxExport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -28,14 +29,18 @@ class Bundles
     {
         return Bundle::query()
             ->with('items.variant.product')
-            ->when($request->filled('search'), function ($query) use ($request) {
-                $search = $request->string('search');
-                $query->where(fn ($q) => $q
-                    ->where('name', 'like', "%{$search}%")
-                    ->orWhere('sku', 'like', "%{$search}%")
+            ->tap(fn ($query) => SearchTerms::apply($query, SearchTerms::fromRequest($request),
+                fn ($q, string $search, string $like) => $q
+                    ->where('name', 'like', $like)
+                    ->orWhere('sku', 'like', $like)
                     ->orWhere('barcode', $search)
-                    ->orWhereHas('items.variant', fn ($q) => $q->where('sku', 'like', "%{$search}%")));
-            })
+                    ->orWhereHas('items.variant', fn ($q) => $q->where('sku', 'like', $like)),
+                // Banyak SKU sekaligus: cocok persis SKU / barcode / nama paket, atau SKU barang isi.
+                fn ($q, array $terms) => $q
+                    ->whereIn('name', $terms)
+                    ->orWhereIn('sku', $terms)
+                    ->orWhereIn('barcode', $terms)
+                    ->orWhereHas('items.variant', fn ($q) => $q->whereIn('sku', $terms))))
             ->when($request->filled('status'), fn ($query) => $query->where('is_active', $request->input('status') === 'active'))
             ->orderBy('sku');
     }

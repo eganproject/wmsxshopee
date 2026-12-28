@@ -25,10 +25,9 @@ class MinStockReport extends Report
     {
         return StockLevels::minStockQuery($this->warehouseId())
             ->when($this->request->input('show') !== 'all', fn ($q) => StockLevels::belowMinimum($q))
-            ->when($this->hasSearch(), function (Builder $q) {
-                $like = $this->like();
-                $q->where(fn ($q) => $q->where('product_variants.sku', 'like', $like)->orWhere('products.name', 'like', $like));
-            });
+            ->tap(fn (Builder $q) => $this->applySearch($q,
+                fn ($q, string $search, string $like) => $q->where('product_variants.sku', 'like', $like)->orWhere('products.name', 'like', $like),
+                fn ($q, array $terms) => $q->whereIn('product_variants.sku', $terms)->orWhereIn('product_variants.barcode', $terms)->orWhereIn('products.name', $terms)));
     }
 
     private function belowCount(): int

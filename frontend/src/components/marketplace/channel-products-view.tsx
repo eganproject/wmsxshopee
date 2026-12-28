@@ -9,7 +9,6 @@ import {
   ArrowTopRightOnSquareIcon,
   CheckCircleIcon,
   FunnelIcon,
-  MagnifyingGlassIcon,
   MinusCircleIcon,
   SparklesIcon,
   Squares2X2Icon,
@@ -29,6 +28,7 @@ import { ListFooter } from "@/components/master/list-tools";
 import { MarketplacePageHead, PlatformBadge, PlatformIcon } from "./marketplace-page";
 import { SyncProductsButton } from "./sync-products-button";
 import { SelectInput } from "@/components/ui/select-input";
+import { MultiSearch } from "@/components/ui/multi-search";
 
 export const CHANNEL_PRODUCTS_PATH = "/marketplace/produk-channel";
 
@@ -160,7 +160,7 @@ export function ChannelProductsView({ data }: { data: ChannelProductsPage }) {
       <div className="card">
         <form
           method="GET"
-          className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-center"
+          className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-start"
           onSubmit={(e) => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
@@ -179,10 +179,12 @@ export function ChannelProductsView({ data }: { data: ChannelProductsPage }) {
             );
           }}
         >
-          <div className="relative flex-1">
-            <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
-            <input type="search" name="search" defaultValue={query.search ?? ""} placeholder="Cari nama produk, variasi, SKU channel atau ID produk..." className="form-input pl-8" />
-          </div>
+          <MultiSearch
+            defaultValue={query.search ?? ""}
+            placeholder="Cari nama produk, variasi, SKU channel atau ID produk..."
+            multiPlaceholder="Satu SKU channel / ID produk per baris."
+            compact
+          />
           <SelectInput
             name="shop"
             defaultValue={data.shop ?? ""}

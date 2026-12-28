@@ -10,8 +10,12 @@ import { clientApi } from "@/lib/client-api";
 import { useToast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SelectInput } from "@/components/ui/select-input";
+import { MultiSearch } from "@/components/ui/multi-search";
 
-/** Form filter daftar: kolom cari + select (auto-submit) + Filter / Reset. Pindah halaman lewat router, bukan reload. */
+/**
+ * Form filter daftar: kolom cari + select (auto-submit) + Filter / Reset. Pindah halaman lewat router, bukan reload.
+ * `multi` memakai kotak cari banyak baris (tempel banyak SKU sekaligus) untuk daftar yang berhubungan dengan produk.
+ */
 export function ListFilters({
   path,
   search,
@@ -19,6 +23,7 @@ export function ListFilters({
   filtered,
   children,
   resetHref = path,
+  multi = false,
 }: {
   path: string;
   search: string;
@@ -26,6 +31,7 @@ export function ListFilters({
   filtered: boolean;
   children?: ReactNode;
   resetHref?: string;
+  multi?: boolean;
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -49,13 +55,17 @@ export function ListFilters({
       onChange={(e) => {
         if (e.target instanceof HTMLSelectElement) submit(e.currentTarget);
       }}
-      className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-center"
+      className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-start"
       data-testid="list-filters"
     >
-      <div className="relative flex-1">
-        <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
-        <input type="search" name="search" defaultValue={search} placeholder={placeholder} className="form-input pl-8" />
-      </div>
+      {multi ? (
+        <MultiSearch defaultValue={search} placeholder={placeholder} compact />
+      ) : (
+        <div className="relative flex-1">
+          <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
+          <input type="search" name="search" defaultValue={search} placeholder={placeholder} className="form-input pl-8" />
+        </div>
+      )}
       {children}
       <div className="flex gap-2">
         <button type="submit" className="btn-secondary">

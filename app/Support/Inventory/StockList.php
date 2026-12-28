@@ -9,6 +9,7 @@ use App\Models\Stock;
 use App\Models\Warehouse;
 use App\Services\SalesOrderService;
 use App\Services\WarehouseSupply;
+use App\Support\SearchTerms;
 use App\Support\StockOverview;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -28,8 +29,6 @@ class StockList
     public const PER_PAGE_OPTIONS = [25, 50, 100];
 
     public const MODES = ['variant', 'location', 'bundle'];
-
-    private const MAX_SEARCH_TERMS = 500;
 
     public readonly string $mode;
 
@@ -250,12 +249,6 @@ class StockList
      */
     public static function searchTerms(Request $request): array
     {
-        return collect(preg_split('/[\r\n,;]+/', (string) $request->input('search')) ?: [])
-            ->map(fn ($term) => trim($term))
-            ->filter(fn ($term) => $term !== '')
-            ->unique()
-            ->take(self::MAX_SEARCH_TERMS)
-            ->values()
-            ->all();
+        return SearchTerms::fromRequest($request);
     }
 }

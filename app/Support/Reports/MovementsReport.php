@@ -52,10 +52,9 @@ class MovementsReport extends Report
             ->leftJoinSub(SalesRevenue::perVariant($start, $end, $warehouseId), 'rev', 'rev.product_variant_id', '=', 'stock_ledgers.product_variant_id')
             ->where('stock_ledgers.movement_date', '<', $end)
             ->when($warehouseId, fn ($q) => $q->where('stock_ledgers.warehouse_id', $warehouseId))
-            ->when($this->hasSearch(), function (Builder $q) {
-                $like = $this->like();
-                $q->where(fn ($q) => $q->where('product_variants.sku', 'like', $like)->orWhere('products.name', 'like', $like));
-            })
+            ->tap(fn (Builder $q) => $this->applySearch($q,
+                fn ($q, string $search, string $like) => $q->where('product_variants.sku', 'like', $like)->orWhere('products.name', 'like', $like),
+                fn ($q, array $terms) => $q->whereIn('product_variants.sku', $terms)->orWhereIn('product_variants.barcode', $terms)->orWhereIn('products.name', $terms)))
             ->groupBy('stock_ledgers.product_variant_id', 'product_variants.sku', 'product_variants.name', 'products.name', 'units.code')
             ->when(! $this->request->boolean('all'), fn ($q) => $q->havingRaw("SUM(CASE WHEN {$inRange} THEN 1 ELSE 0 END) > 0"))
             ->orderBy('product_variants.sku')

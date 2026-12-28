@@ -1666,6 +1666,8 @@ export type ReportFilter = {
   name: string;
   value: string | boolean;
   placeholder?: string;
+  /** Ada → kotak cari banyak baris (tempel banyak SKU sekaligus). */
+  multi_placeholder?: string;
   label?: string;
   options?: { value: string; text: string }[];
   width?: string;

@@ -8,6 +8,7 @@ use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Models\WarehouseVariantSetting;
 use App\Services\FixedBins;
+use App\Support\SearchTerms;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -28,14 +29,16 @@ class SkuSettings
     {
         $warehouses = Warehouse::where('is_active', true)->orderBy('code')->get();
         $warehouse = $warehouses->firstWhere('id', $request->integer('warehouse')) ?? $warehouses->first();
-        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], trim($request->string('search')->toString())).'%';
-
         $variants = ProductVariant::query()
             ->with('product:id,name')
             ->where('is_active', true)
             ->whereHas('product', fn ($q) => $q->where('is_active', true))
-            ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('sku', 'like', $like)->orWhere('barcode', $request->string('search')->trim())
-                ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $like))))
+            // Banyak SKU ditempel sekaligus: cocok persis SKU / barcode / nama produk.
+            ->tap(fn ($query) => SearchTerms::apply($query, SearchTerms::fromRequest($request),
+                fn ($q, string $search, string $like) => $q->where('sku', 'like', $like)->orWhere('barcode', $search)
+                    ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $like)),
+                fn ($q, array $terms) => $q->whereIn('sku', $terms)->orWhereIn('barcode', $terms)
+                    ->orWhereHas('product', fn ($p) => $p->whereIn('name', $terms))))
             ->when($warehouse && $request->input('filter') === 'unset', fn ($q) => $q->whereDoesntHave('warehouseSettings', fn ($s) => $s->where('warehouse_id', $warehouse->id)->whereNotNull('default_location_id')))
             ->when($warehouse && $request->input('filter') === 'stocked', fn ($q) => $q->whereHas('stocks', fn ($s) => $s->where('warehouse_id', $warehouse->id)->where('qty', '>', 0)))
             ->orderBy('sku')

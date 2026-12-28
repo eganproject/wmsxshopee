@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { ArrowLongRightIcon, BuildingStorefrontIcon, DocumentDuplicateIcon, ExclamationTriangleIcon, FunnelIcon, MagnifyingGlassIcon, Squares2X2Icon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ArrowLongRightIcon, BuildingStorefrontIcon, DocumentDuplicateIcon, ExclamationTriangleIcon, FunnelIcon, Squares2X2Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import { ShoppingBagIcon as ShoppingBagSolid } from "@heroicons/react/24/solid";
 import type { CopyProductsPage, MasterResult } from "@/lib/types";
 import { clientApi, ClientApiError } from "@/lib/client-api";
@@ -20,6 +20,7 @@ import { ListFooter } from "@/components/master/list-tools";
 import { MarketplacePageHead } from "./marketplace-page";
 import { SyncProductsButton } from "./sync-products-button";
 import { SelectInput } from "@/components/ui/select-input";
+import { MultiSearch } from "@/components/ui/multi-search";
 
 export const COPY_PRODUCTS_PATH = "/marketplace/salin-produk";
 
@@ -190,17 +191,19 @@ export function CopyProductsView({ data }: { data: CopyProductsPage }) {
 
             <form
               method="GET"
-              className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-center"
+              className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-start"
               onSubmit={(e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);
                 pick({ search: String(form.get("search") ?? "") || null, listing: String(form.get("listing") ?? "") || null });
               }}
             >
-              <div className="relative flex-1">
-                <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
-                <input type="search" name="search" defaultValue={query.search ?? ""} placeholder="Cari nama produk, variasi, SKU atau ID produk..." className="form-input pl-8" />
-              </div>
+              <MultiSearch
+                defaultValue={query.search ?? ""}
+                placeholder="Cari nama produk, variasi, SKU atau ID produk..."
+                multiPlaceholder="Satu SKU / ID produk per baris."
+                compact
+              />
               <SelectInput name="listing" defaultValue={query.listing ?? ""} className="form-input lg:w-44" aria-label="Status toko" onChange={(e) => pick({ listing: e.target.value || null })}>
                 <option value="">Semua status toko</option>
                 <option value="live">Tayang</option>

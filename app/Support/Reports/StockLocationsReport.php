@@ -39,13 +39,15 @@ class StockLocationsReport extends Report
             ->when($this->warehouseId(), fn ($q, $id) => $q->where('stocks.warehouse_id', $id))
             ->when($zone === 'none', fn ($q) => $q->whereNull('stocks.warehouse_location_id'))
             ->when(filled($zone) && $zone !== 'none', fn ($q) => $q->where('warehouse_zones.id', (int) $zone))
-            ->when($this->hasSearch(), function (Builder $q) {
-                $like = $this->like();
-                $q->where(fn ($q) => $q->where('product_variants.sku', 'like', $like)
+            ->tap(fn (Builder $q) => $this->applySearch($q,
+                fn ($q, string $search, string $like) => $q->where('product_variants.sku', 'like', $like)
                     ->orWhere('product_variants.barcode', 'like', $like)
                     ->orWhere('products.name', 'like', $like)
-                    ->orWhere('warehouse_locations.code', 'like', $like));
-            })
+                    ->orWhere('warehouse_locations.code', 'like', $like),
+                fn ($q, array $terms) => $q->whereIn('product_variants.sku', $terms)
+                    ->orWhereIn('product_variants.barcode', $terms)
+                    ->orWhereIn('products.name', $terms)
+                    ->orWhereIn('warehouse_locations.code', $terms)))
             ->orderBy('warehouses.code')
             ->orderByRaw('stocks.warehouse_location_id IS NULL')
             ->orderBy('warehouse_zones.code')
