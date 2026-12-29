@@ -37,7 +37,21 @@ export function SkuSettingsView({ data }: { data: SkuSettingsPage }) {
   const [settings, setSettings] = useState<Record<number, Setting>>(() => Object.fromEntries(rows.map((r) => [r.id, settingOf(r)])));
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
-  const submitOnChange = (e: React.ChangeEvent<HTMLSelectElement>) => e.currentTarget.form?.requestSubmit();
+  /**
+   * Filter dipindahkan lewat router Next (bukan submit GET asli): aplikasi berjalan di basePath /app,
+   * sehingga form GET biasa ke "/inventori/sku-gudang" jatuh ke Laravel dan berujung 404.
+   */
+  const applyFilters = (form: HTMLFormElement) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of new FormData(form).entries()) {
+      if (typeof value === "string" && value.trim() !== "") params.set(key, value);
+    }
+    const qs = params.toString();
+    router.push(`${SKU_SETTINGS_PATH}${qs ? `?${qs}` : ""}`);
+  };
+  const submitOnChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    if (e.currentTarget.form) applyFilters(e.currentTarget.form);
+  };
 
   const patch = (id: number, fn: (s: Setting) => Setting) => setSettings((all) => ({ ...all, [id]: fn(all[id] ?? settingOf(rows.find((r) => r.id === id)!)) }));
   const patchBins = (id: number, fn: (bins: SkuSettingBin[]) => SkuSettingBin[]) => patch(id, (s) => ({ ...s, bins: fn(s.bins) }));
@@ -66,19 +80,12 @@ export function SkuSettingsView({ data }: { data: SkuSettingsPage }) {
   return (
     <div className="card">
       <form
-        method="get"
-        action={SKU_SETTINGS_PATH}
-        // Kirim lewat router supaya tetap di bawah basePath /app (aksi form asli melewatkannya → 404).
         onSubmit={(e) => {
           e.preventDefault();
-          const params = new URLSearchParams();
-          for (const [key, value] of new FormData(e.currentTarget).entries()) {
-            if (typeof value === "string" && value.trim() !== "") params.set(key, value);
-          }
-          const qs = params.toString();
-          router.push(SKU_SETTINGS_PATH + (qs ? `?${qs}` : ""));
+          applyFilters(e.currentTarget);
         }}
         className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-start"
+        data-testid="sku-settings-filters"
       >
         <SelectInput name="warehouse" defaultValue={warehouse ? String(warehouse.id) : ""} className="form-input lg:w-56" aria-label="Gudang" onChange={submitOnChange}>
           {data.options.warehouses.map((w) => (
