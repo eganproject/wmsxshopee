@@ -107,7 +107,8 @@ export function StockRequestsSkuView({ data }: { data: StockRequestSkuList }) {
                                 key={`${r.from.id}-${r.to.id}`}
                                 value={`${r.from.id}-${r.to.id}`}
                             >
-                                {r.from.code} → {r.to.code} · {r.requests} PB,
+                                {r.from.code} → {r.to.code} · {r.requests} PB
+                                {r.overdue ? ` (${r.overdue} terlambat)` : ""},
                                 sisa {num(r.remaining ?? 0)} pcs
                                 {r.can_send ? "" : " (hanya lihat)"}
                             </option>

@@ -1,11 +1,14 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { CheckIcon, CubeIcon, DocumentTextIcon, InformationCircleIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
-import type { StockRequestForm, StockRequestItemInput } from "@/lib/types";
+import { CheckIcon, CubeIcon, DocumentTextIcon, ExclamationTriangleIcon, InformationCircleIcon, LightBulbIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
+import type { StockRequestForm, StockRequestItemInput, StockRequestStockInfo, StockRequestSuggestion } from "@/lib/types";
+import { clientApi } from "@/lib/client-api";
+import { num } from "@/lib/format";
 import { AppLink } from "@/components/ui/app-link";
 import { Hint } from "@/components/ui/hint";
+import { useToast } from "@/components/ui/toast";
 import { LocalSelect } from "@/components/ui/local-select";
 import { ResourceForm, Input, Select, Textarea } from "@/components/forms/resource-form";
 import { findVariant, ItemsError, reportScanMiss, RowError, ScanBox } from "../doc-shared";
@@ -25,6 +28,59 @@ export function StockRequestFormView({ data }: { data: StockRequestForm }) {
   const keyRef = useRef(r.items.length || 1);
   const takeKey = () => keyRef.current++;
   const [scanError, setScanError] = useState("");
+  const toast = useToast();
+  const [suggesting, setSuggesting] = useState(false);
+  // Info stok per SKU (stok peminta, tersedia pemasok, dalam perjalanan, min/maks) dimuat ulang saat gudang / barang berubah.
+  const [info, setInfo] = useState<Record<string, StockRequestStockInfo>>({});
+  const variantKey = items
+    .map((it) => it.product_variant_id)
+    .filter(Boolean)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (!to || !variantKey) return;
+    const timer = setTimeout(() => {
+      clientApi<{ rows: Record<string, StockRequestStockInfo> }>(`/api/inventory/requests/stock?to=${to}&from=${from}&variants=${variantKey}`)
+        .then((res) => setInfo(res.rows))
+        .catch(() => null);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [to, from, variantKey]);
+  const codeOf = (id: string) => (options.requesters.find((w) => String(w.id) === id) ?? options.suppliers.find((w) => String(w.id) === id))?.label.split(" · ")[0] ?? "";
+  const supplyOfTo = to ? options.supply_of[to] : undefined;
+
+  /** Isi baris dari Saran Isi Ulang gudang peminta (SKU di bawah min / kurang untuk pesanan); barang yang sudah ada di form tidak diubah. */
+  const fillFromSuggestion = async () => {
+    if (!to || suggesting) return;
+    setSuggesting(true);
+    try {
+      const res = await clientApi<StockRequestSuggestion>(`/api/inventory/requests/suggest?to=${to}`);
+      if (!res.rows.length) {
+        toast.push("info", "Tidak ada saran isi ulang: semua SKU gudang ini masih di atas stok minimum dan tidak ada pesanan yang kurang.");
+        return;
+      }
+      if (res.supply && !from) setFrom(String(res.supply.id));
+      let added = 0;
+      setItems((rows) => {
+        const next = rows.map((row) => ({ ...row }));
+        res.rows.forEach((sug) => {
+          const id = String(sug.variant_id);
+          if (next.some((row) => row.product_variant_id === id)) return;
+          const fresh = { product_variant_id: id, qty_requested: String(sug.qty), notes: sug.urgent ? "Ada pesanan menunggu" : "" };
+          const blank = next.findIndex((row) => !row.product_variant_id);
+          if (blank >= 0) next[blank] = { ...next[blank], ...fresh };
+          else next.push({ ...fresh, key: takeKey() });
+          added++;
+        });
+        return next;
+      });
+      toast.push("success", added ? `${added} SKU dari saran isi ulang ditambahkan${res.supply ? ` (dari gudang cadangan ${res.supply.code})` : ""}.` : "Semua SKU yang disarankan sudah ada di form.");
+    } catch (err) {
+      toast.push("error", err instanceof Error ? err.message : "Gagal memuat saran isi ulang.");
+    } finally {
+      setSuggesting(false);
+    }
+  };
 
   const variantOptions = useMemo(() => options.variants.map((v) => ({ value: String(v.id), text: v.label, search: `${v.sku} ${v.barcode ?? ""}` })), [options.variants]);
   const perOf = (variantId: string) => options.variants.find((v) => String(v.id) === variantId)?.per || null;
@@ -164,7 +220,14 @@ export function StockRequestFormView({ data }: { data: StockRequestForm }) {
                   </h2>
                   <p className="mt-0.5 text-sm text-slate-500">Jumlah dalam pcs. Bin asal dan tujuan dipilih nanti saat dikirim dan diterima.</p>
                 </div>
-                <ScanBox onScan={onScan} error={scanError} placeholder="Scan SKU / barcode lalu Enter" className="sm:w-72" />
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  {supplyOfTo && (
+                    <button type="button" className="btn-secondary shrink-0" onClick={fillFromSuggestion} disabled={suggesting} data-testid="fill-suggestion" title={`SKU gudang ${codeOf(to)} yang di bawah stok minimum atau kurang untuk pesanan, dengan jumlah saran kirim dari gudang cadangan ${codeOf(String(supplyOfTo))}`}>
+                      <LightBulbIcon className="size-5 text-amber-500" /> {suggesting ? "Memuat..." : "Isi dari Saran Isi Ulang"}
+                    </button>
+                  )}
+                  <ScanBox onScan={onScan} error={scanError} placeholder="Scan SKU / barcode lalu Enter" className="sm:w-72" />
+                </div>
               </div>
               <ItemsError message={err("items")} />
               <div className="overflow-x-auto p-5 pt-4">
@@ -186,6 +249,8 @@ export function StockRequestFormView({ data }: { data: StockRequestForm }) {
                     {items.map((item, index) => {
                       const per = perOf(item.product_variant_id);
                       const carton = cartonText(item);
+                      const stock = item.product_variant_id ? info[item.product_variant_id] : undefined;
+                      const over = stock && from && int(item.qty_requested) > stock.supplier_available;
                       return (
                         <tr key={item.key} className="align-top" data-testid="item-row">
                           <td className="py-1.5 pr-2">
@@ -200,6 +265,25 @@ export function StockRequestFormView({ data }: { data: StockRequestForm }) {
                               onChange={(value) => update(item.key, { product_variant_id: value })}
                             />
                             <RowError message={err(`items.${index}.product_variant_id`)} />
+                            {stock && (
+                              <p className="mt-1 text-xs text-slate-500" data-testid="stock-info" title="Stok di gudang peminta (tersedia = stok dikurangi pesanan), stok tersedia di gudang pemasok, pcs yang sedang dalam perjalanan ke peminta, dan batas min / maks dari SKU per Gudang.">
+                                Stok {codeOf(to)} <b className={clsx(stock.min !== null && stock.available + stock.transit <= stock.min ? "text-rose-600" : "text-slate-700")}>{num(stock.on_hand)}</b>
+                                {stock.available !== stock.on_hand && <> (tersedia {num(stock.available)})</>}
+                                {from && (
+                                  <>
+                                    {" "}
+                                    · tersedia {codeOf(from)} <b className={clsx(stock.supplier_available <= 0 ? "text-rose-600" : "text-slate-700")}>{num(stock.supplier_available)}</b>
+                                  </>
+                                )}
+                                {stock.transit > 0 && <> · dalam perjalanan {num(stock.transit)}</>}
+                                {(stock.min !== null || stock.max !== null) && (
+                                  <>
+                                    {" "}
+                                    · min {stock.min === null ? "—" : num(stock.min)} / maks {stock.max === null ? "—" : num(stock.max)}
+                                  </>
+                                )}
+                              </p>
+                            )}
                           </td>
                           <td className="px-2 py-1.5">
                             <div className="flex items-start gap-1">
@@ -225,6 +309,11 @@ export function StockRequestFormView({ data }: { data: StockRequestForm }) {
                               )}
                             </div>
                             {carton && <p className="mt-1 text-xs text-slate-500">{carton}</p>}
+                            {over && (
+                              <p className="mt-1 flex items-center gap-1 text-xs text-amber-700" data-testid="over-supplier">
+                                <ExclamationTriangleIcon className="size-3.5" /> Melebihi stok tersedia {codeOf(from)} ({num(stock.supplier_available)}); sisanya baru bisa dikirim setelah stok pemasok bertambah.
+                              </p>
+                            )}
                             <RowError message={err(`items.${index}.qty_requested`)} />
                           </td>
                           <td className="px-2 py-1.5">

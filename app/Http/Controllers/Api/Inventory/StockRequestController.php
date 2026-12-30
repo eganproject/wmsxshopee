@@ -11,6 +11,7 @@ use App\Models\WarehouseTransfer;
 use App\Services\StockRequestService;
 use App\Support\ActivityHistory;
 use App\Support\Frontend;
+use App\Support\Inventory\ItemSummary;
 use App\Support\Inventory\StockRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ class StockRequestController extends Controller
     {
         $rows = StockRequests::query($request)->paginate(StockRequests::PER_PAGE)->withQueryString();
         $user = $request->user();
+        $items = ItemSummary::for($rows->getCollection()->pluck('id'), 'stock_request_items', 'stock_request_id', 'qty_requested');
 
         return response()->json([
             'query' => $this->query($request),
@@ -43,11 +45,13 @@ class StockRequestController extends Controller
                 'date' => $r->request_date->format('d/m/Y'),
                 'needed_by' => $r->needed_by?->format('d/m/Y'),
                 'overdue' => $r->isOpen() && $r->needed_by && $r->needed_by->isPast() && ! $r->needed_by->isToday(),
-                'from' => ['id' => $r->from_warehouse_id, 'code' => $r->fromWarehouse?->code],
-                'to' => ['id' => $r->to_warehouse_id, 'code' => $r->toWarehouse?->code],
+                'from' => ['id' => $r->from_warehouse_id, 'code' => $r->fromWarehouse?->code, 'name' => $r->fromWarehouse?->name],
+                'to' => ['id' => $r->to_warehouse_id, 'code' => $r->toWarehouse?->code, 'name' => $r->toWarehouse?->name],
                 'requested' => (int) $r->items_sum_qty_requested,
                 'sent' => (int) $r->items_sum_qty_sent,
                 'received' => (int) $r->items_sum_qty_received,
+                'in_transit' => (int) $r->items_sum_in_transit,
+                'items' => $items[$r->id] ?? ['items' => [], 'count' => 0, 'more' => 0],
                 'remaining' => max(0, (int) $r->items_sum_qty_requested - (int) $r->items_sum_qty_sent),
                 'status' => $this->status($r),
                 'can_send' => StockRequests::canSend($r, $user),
@@ -75,8 +79,8 @@ class StockRequestController extends Controller
 
         return response()->json([
             'query' => $this->query($request),
-            'routes' => $routes->map(fn ($r) => ['from' => $warehouse($r['from']), 'to' => $warehouse($r['to']), 'requests' => $r['requests'], 'remaining' => $r['remaining'], 'can_send' => $r['can_send']])->values(),
-            'route' => $route ? ['from' => $warehouse($route['from']), 'to' => $warehouse($route['to']), 'requests' => $route['requests'], 'can_send' => $route['can_send']] : null,
+            'routes' => $routes->map(fn ($r) => ['from' => $warehouse($r['from']), 'to' => $warehouse($r['to']), 'requests' => $r['requests'], 'overdue' => $r['overdue'], 'remaining' => $r['remaining'], 'can_send' => $r['can_send']])->values(),
+            'route' => $route ? ['from' => $warehouse($route['from']), 'to' => $warehouse($route['to']), 'requests' => $route['requests'], 'overdue' => $route['overdue'], 'can_send' => $route['can_send']] : null,
             'route_invalid' => $route === null && $request->hasAny(['from', 'to']),
             'rows' => $route ? StockRequests::skuSummary($route['from']->id, $route['to']->id) : [],
             'urls' => ['list' => Frontend::url('inventory.requests.index'), 'send' => Frontend::url('inventory.transfers.create')],
@@ -110,6 +114,23 @@ class StockRequestController extends Controller
         ]);
     }
 
+    /**
+     * Info stok untuk baris form PB (dipanggil ulang saat gudang / barang berubah):
+     * stok gudang peminta, tersedia di pemasok, dalam perjalanan, min/maks SKU per Gudang.
+     */
+    public function stock(Request $request): JsonResponse
+    {
+        $ids = collect(explode(',', (string) $request->query('variants')))->map(fn ($v) => (int) trim($v))->filter()->unique()->take(200)->values()->all();
+
+        return response()->json(['rows' => (object) StockRequests::stockInfo($request->integer('to'), $request->integer('from'), $ids)]);
+    }
+
+    /** Saran isi ulang gudang peminta (dari gudang cadangannya) untuk tombol "Isi dari Saran Isi Ulang" di form PB. */
+    public function suggest(Request $request): JsonResponse
+    {
+        return response()->json(StockRequests::suggestedRows($request->integer('to')));
+    }
+
     public function store(StockRequestRequest $request, StockRequestService $service): JsonResponse
     {
         $data = $request->payload();
@@ -134,6 +155,7 @@ class StockRequestController extends Controller
         $user = $request->user();
         $shipments = StockRequests::shipments($stockRequest);
         $remaining = $stockRequest->items->sum(fn ($item) => $item->remaining());
+        $transit = StockRequests::inTransit($stockRequest);
 
         return response()->json([
             'request' => [
@@ -158,6 +180,7 @@ class StockRequestController extends Controller
                     'requested' => (int) $stockRequest->items->sum('qty_requested'),
                     'sent' => (int) $stockRequest->items->sum('qty_sent'),
                     'received' => (int) $stockRequest->items->sum('qty_received'),
+                    'in_transit' => (int) array_sum($transit),
                     'remaining' => (int) $remaining,
                 ],
             ],
@@ -172,6 +195,7 @@ class StockRequestController extends Controller
                 'requested_label' => $item->variant->cartonLabel((int) $item->qty_requested),
                 'sent' => (int) $item->qty_sent,
                 'received' => (int) $item->qty_received,
+                'in_transit' => $transit[$item->id] ?? 0,
                 'remaining' => $item->remaining(),
             ]),
             'shipments' => $shipments->map(fn (WarehouseTransfer $t) => [

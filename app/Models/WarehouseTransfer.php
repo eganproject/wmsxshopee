@@ -103,6 +103,17 @@ class WarehouseTransfer extends Model implements PutawayDocument
         return in_array($this->status, self::RECEIVED_STATUSES, true);
     }
 
+    /** Transfer dari nomor TAG atau nomor surat jalan SJ (hasil scan QR surat jalan), dalam gudang yang bisa diakses. */
+    public static function findByNumber(string $code): ?self
+    {
+        $code = trim($code);
+        if ($code === '') {
+            return null;
+        }
+
+        return self::query()->where(fn ($q) => $q->where('number', $code)->orWhere('number', self::numberFromDeliveryNote($code)))->first();
+    }
+
     public function awaitsPutaway(): bool
     {
         return $this->status === 'putaway';

@@ -8,7 +8,10 @@ use App\Models\StockRequestItem;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseTransfer;
+use App\Models\WarehouseTransferItem;
+use App\Models\WarehouseVariantSetting;
 use App\Services\SalesOrderService;
+use App\Services\WarehouseSupply;
 use App\Support\Frontend;
 use App\Support\WarehouseAccess;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,6 +28,8 @@ class StockRequests
         return StockRequest::query()
             ->with(['fromWarehouse' => fn ($q) => $q->withoutGlobalScope('warehouse_access'), 'toWarehouse' => fn ($q) => $q->withoutGlobalScope('warehouse_access'), 'creator'])
             ->withSum('items', 'qty_requested')->withSum('items', 'qty_sent')->withSum('items', 'qty_received')
+            // Dalam perjalanan: pcs di transfer berstatus Dalam Perjalanan yang memenuhi PB ini (dikirim tapi belum sampai).
+            ->withSum(['transferItems as items_sum_in_transit' => fn ($q) => $q->whereIn('warehouse_transfer_items.warehouse_transfer_id', self::sentTransferIds())], 'warehouse_transfer_items.qty')
             ->when($request->input('status') === 'open', fn ($q) => $q->open())
             ->when($request->filled('status') && $request->input('status') !== 'open', fn ($q) => $q->where('status', $request->input('status')))
             ->when($request->filled('warehouse'), fn ($q) => $q->where(fn ($q) => $q->where('from_warehouse_id', $request->integer('warehouse'))->orWhere('to_warehouse_id', $request->integer('warehouse'))))
@@ -68,6 +73,87 @@ class StockRequests
     {
         return User::whereIn('id', StockRequest::query()->select('created_by'))->orderBy('name')->get(['id', 'name'])
             ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name]);
+    }
+
+    /** Subquery id transfer berstatus Dalam Perjalanan (tanpa batas akses: gudang pemasok bisa di luar akses peminta). */
+    public static function sentTransferIds(): \Illuminate\Database\Eloquent\Builder
+    {
+        return WarehouseTransfer::withoutGlobalScope('warehouse_access')->where('status', 'sent')->select('id');
+    }
+
+    /**
+     * Pcs yang masih dalam perjalanan per baris permintaan: [id baris PB => pcs] dari transfer berstatus Dalam Perjalanan.
+     *
+     * @return array<int, int>
+     */
+    public static function inTransit(StockRequest $request): array
+    {
+        return WarehouseTransferItem::withoutGlobalScope('warehouse_access')
+            ->whereIn('stock_request_item_id', $request->items->pluck('id'))
+            ->whereIn('warehouse_transfer_id', self::sentTransferIds())
+            ->groupBy('stock_request_item_id')
+            ->selectRaw('stock_request_item_id, SUM(qty) as qty')
+            ->pluck('qty', 'stock_request_item_id')
+            ->map(fn ($q) => (int) $q)
+            ->all();
+    }
+
+    /**
+     * Info stok untuk form PB per SKU: stok & tersedia di gudang peminta, tersedia di gudang pemasok,
+     * dalam perjalanan ke peminta, dan min/maks SKU per Gudang peminta.
+     *
+     * @param  list<int>  $variantIds
+     * @return array<int, array{on_hand: int, available: int, supplier_available: int, transit: int, min: ?int, max: ?int}>
+     */
+    public static function stockInfo(int $to, int $from, array $variantIds): array
+    {
+        $variantIds = array_values(array_unique(array_filter(array_map('intval', $variantIds))));
+        if (! $variantIds || $to <= 0) {
+            return [];
+        }
+        $orders = app(SalesOrderService::class);
+        $own = $orders->availability($to, $variantIds);
+        $supplier = $from > 0 ? $orders->availability($from, $variantIds) : collect();
+        $transit = app(WarehouseSupply::class)->inTransit($to, $variantIds);
+        $settings = WarehouseVariantSetting::withoutGlobalScope('warehouse_access')->where('warehouse_id', $to)->whereIn('product_variant_id', $variantIds)->get()->keyBy('product_variant_id');
+
+        return collect($variantIds)->mapWithKeys(fn ($id) => [$id => [
+            'on_hand' => (int) ($own[$id]['on_hand'] ?? 0),
+            'available' => (int) ($own[$id]['available'] ?? 0),
+            'supplier_available' => (int) ($supplier[$id]['available'] ?? 0),
+            'transit' => (int) ($transit[$id] ?? 0),
+            'min' => $settings->get($id)?->min_qty,
+            'max' => $settings->get($id)?->max_qty,
+        ]])->all();
+    }
+
+    /**
+     * Saran isi ulang gudang peminta (dari gudang cadangannya) sebagai baris PB: hanya SKU yang disarankan dikirim > 0.
+     *
+     * @return array{supply: ?array{id: int, code: string}, rows: list<array<string, mixed>>}
+     */
+    public static function suggestedRows(int $to): array
+    {
+        $warehouse = Warehouse::find($to);
+        $rows = $warehouse ? app(WarehouseSupply::class)->suggestions($warehouse) : collect();
+        $supply = $rows->first()?->supply;
+
+        return [
+            'supply' => $supply ? ['id' => $supply->id, 'code' => $supply->code] : null,
+            'rows' => $rows->filter(fn ($row) => $row->qty > 0)->map(fn ($row) => [
+                'variant_id' => $row->variant->id,
+                'sku' => $row->variant->sku,
+                'name' => trim($row->variant->product?->name.' · '.$row->variant->name, ' ·'),
+                'qty' => (int) $row->qty,
+                'qty_label' => $row->variant->cartonLabel((int) $row->qty),
+                'available' => (int) $row->available,
+                'transit' => (int) $row->transit,
+                'min' => $row->min,
+                'max' => $row->max,
+                'source_free' => (int) $row->source_free,
+                'urgent' => (bool) $row->urgent,
+            ])->values()->all(),
+        ];
     }
 
     /** Jumlah permintaan per status (untuk pil filter), dalam gudang yang bisa diakses. */
@@ -167,9 +253,10 @@ class StockRequests
 
     /**
      * Rute pemasok → peminta yang masih punya sisa permintaan terbuka (dalam gudang yang bisa
-     * diakses), untuk pilihan rute di tampilan per SKU. Rute yang bisa dikirim user dulu.
+     * diakses), untuk pilihan rute di tampilan per SKU. Urutan = prioritas kerja pemasok: rute yang
+     * bisa dikirim user dulu, lalu yang punya PB terlambat terbanyak, lalu sisa terbanyak.
      *
-     * @return Collection<int, array{from: Warehouse, to: Warehouse, requests: int, remaining: int, can_send: bool}>
+     * @return Collection<int, array{from: Warehouse, to: Warehouse, requests: int, overdue: int, remaining: int, can_send: bool}>
      */
     public static function openRoutes(User $user): Collection
     {
@@ -185,11 +272,18 @@ class StockRequests
                 'from' => $group->first()->fromWarehouse,
                 'to' => $group->first()->toWarehouse,
                 'requests' => $group->count(),
+                'overdue' => $group->filter(fn (StockRequest $r) => $r->needed_by && $r->needed_by->isPast() && ! $r->needed_by->isToday())->count(),
                 'remaining' => (int) $group->sum(fn ($r) => max(0, (int) $r->items_sum_qty_requested - (int) $r->items_sum_qty_sent)),
                 'can_send' => $canSend && ($ids === null || in_array((int) $group->first()->from_warehouse_id, $ids, true)),
             ])
             ->filter(fn ($route) => $route['from'] && $route['to'])
-            ->sortBy([fn ($a, $b) => (int) $b['can_send'] <=> (int) $a['can_send'], fn ($a, $b) => strcmp($a['from']->code, $b['from']->code), fn ($a, $b) => strcmp($a['to']->code, $b['to']->code)])
+            ->sortBy([
+                fn ($a, $b) => (int) $b['can_send'] <=> (int) $a['can_send'],
+                fn ($a, $b) => $b['overdue'] <=> $a['overdue'],
+                fn ($a, $b) => $b['remaining'] <=> $a['remaining'],
+                fn ($a, $b) => strcmp($a['from']->code, $b['from']->code),
+                fn ($a, $b) => strcmp($a['to']->code, $b['to']->code),
+            ])
             ->values();
     }
 

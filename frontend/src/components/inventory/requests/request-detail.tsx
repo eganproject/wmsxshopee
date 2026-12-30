@@ -17,7 +17,9 @@ export function StockRequestDetailView({ data }: { data: StockRequestDetail }) {
   const { request: r, items, shipments } = data;
   const [reason, setReason] = useState("");
   const [closeOpen, setCloseOpen] = useState(false);
-  const progress = r.totals.requested ? Math.min(100, Math.round((r.totals.sent / r.totals.requested) * 100)) : 0;
+  const pct = (n: number) => (r.totals.requested ? Math.min(100, Math.round((n / r.totals.requested) * 100)) : 0);
+  const progress = pct(r.totals.sent);
+  const progressReceived = pct(r.totals.received);
 
   return (
     <>
@@ -97,20 +99,33 @@ export function StockRequestDetailView({ data }: { data: StockRequestDetail }) {
             <>
               Progres{" "}
               <span className="whitespace-nowrap">
-                Kirim <Hint text="Dikirim dibanding diminta. Transfer yang dibatalkan tidak dihitung." />
+                Kirim & Terima <Hint text="Bilah atas: dikirim dibanding diminta. Bilah bawah: sudah diterima gudang peminta. Transfer yang dibatalkan tidak dihitung." />
               </span>
             </>
           }
           muted
         >
           <div className="flex items-center gap-2">
-            <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100" title="Dikirim">
               <div className={clsx("h-full rounded-full", progress >= 100 ? "bg-emerald-500" : "bg-brand-600")} style={{ width: `${progress}%` }} />
             </div>
-            <span className="text-xs tabular-nums text-slate-600" data-testid="progress">
-              {num(r.totals.sent)}/{num(r.totals.requested)}
+            <span className="w-24 text-right text-xs tabular-nums text-slate-600" data-testid="progress">
+              {num(r.totals.sent)}/{num(r.totals.requested)} kirim
             </span>
           </div>
+          <div className="mt-1 flex items-center gap-2">
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100" title="Diterima">
+              <div className={clsx("h-full rounded-full", progressReceived >= 100 ? "bg-emerald-500" : "bg-sky-500")} style={{ width: `${progressReceived}%` }} />
+            </div>
+            <span className="w-24 text-right text-xs tabular-nums text-slate-600" data-testid="progress-received">
+              {num(r.totals.received)}/{num(r.totals.requested)} terima
+            </span>
+          </div>
+          {r.totals.in_transit > 0 && (
+            <p className="mt-1 text-xs text-sky-700" data-testid="in-transit">
+              {num(r.totals.in_transit)} pcs dalam perjalanan
+            </p>
+          )}
         </InfoCell>
         {r.completed_at && (
           <InfoCell label="Selesai" muted>
@@ -147,6 +162,12 @@ export function StockRequestDetailView({ data }: { data: StockRequestDetail }) {
                 <th className={`${th} text-right`}>Diminta</th>
                 <th className={`${th} text-right`}>Dikirim</th>
                 <th className={`${th} text-right`}>
+                  Dalam{" "}
+                  <span className="whitespace-nowrap">
+                    Perjalanan <Hint text="Pcs di transfer yang sudah dikirim tapi belum diterima gudang peminta." />
+                  </span>
+                </th>
+                <th className={`${th} text-right`}>
                   <span className="whitespace-nowrap">
                     Diterima <Hint text="Jumlah yang sampai di gudang peminta. Bila kurang dari dikirim, selisihnya tercatat di Barang Hilang pada transfernya." />
                   </span>
@@ -173,7 +194,8 @@ export function StockRequestDetailView({ data }: { data: StockRequestDetail }) {
                     {item.requested_label && <p className="text-xs text-slate-400">{item.requested_label}</p>}
                   </td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">{num(item.sent)}</td>
-                  <td className={clsx("px-4 py-2.5 text-right tabular-nums", item.received < item.sent && shipments.every((s) => s.status.key !== "sent") ? "text-rose-600" : "text-slate-700")}>{num(item.received)}</td>
+                  <td className={clsx("px-4 py-2.5 text-right tabular-nums", item.in_transit > 0 ? "font-medium text-sky-700" : "text-slate-400")}>{item.in_transit > 0 ? num(item.in_transit) : "—"}</td>
+                  <td className={clsx("px-4 py-2.5 text-right tabular-nums", item.received < item.sent && item.in_transit === 0 ? "text-rose-600" : "text-slate-700")}>{num(item.received)}</td>
                   <td className={clsx("px-4 py-2.5 text-right font-medium tabular-nums", item.remaining > 0 ? "text-amber-700" : "text-emerald-700")}>{num(item.remaining)}</td>
                   <td className="cell-wrap px-4 py-2.5 text-slate-600">{item.notes ?? "—"}</td>
                 </tr>
@@ -186,6 +208,7 @@ export function StockRequestDetailView({ data }: { data: StockRequestDetail }) {
                 </td>
                 <td className="px-4 py-2 text-right font-semibold tabular-nums text-slate-900">{num(r.totals.requested)}</td>
                 <td className="px-4 py-2 text-right font-medium tabular-nums text-slate-700">{num(r.totals.sent)}</td>
+                <td className="px-4 py-2 text-right font-medium tabular-nums text-sky-700">{r.totals.in_transit > 0 ? num(r.totals.in_transit) : "—"}</td>
                 <td className="px-4 py-2 text-right font-medium tabular-nums text-slate-700">{num(r.totals.received)}</td>
                 <td className="px-4 py-2 text-right font-semibold tabular-nums text-slate-900">{num(r.totals.remaining)}</td>
                 <td />

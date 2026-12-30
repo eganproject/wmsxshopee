@@ -69,6 +69,15 @@ class WarehouseTransferController extends Controller
     }
 
     /** Surat jalan siap cetak (A4) untuk dibawa bersama barang. */
+    /** Tujuan QR surat jalan: cari transfer dari nomor TAG / SJ, lalu ke halaman detailnya. */
+    public function qr(string $code): RedirectResponse
+    {
+        $transfer = WarehouseTransfer::findByNumber($code);
+        abort_unless($transfer, 404);
+
+        return redirect(Frontend::url('inventory.transfers.show', $transfer));
+    }
+
     public function deliveryNote(WarehouseTransfer $transfer): View
     {
         $transfer->load([
