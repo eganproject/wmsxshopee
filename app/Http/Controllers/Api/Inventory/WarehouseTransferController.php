@@ -35,6 +35,10 @@ class WarehouseTransferController extends Controller
             'options' => [
                 'statuses' => collect(WarehouseTransfer::STATUSES)->map(fn ($meta, $key) => ['value' => $key, 'label' => $meta['label']])->values(),
                 'warehouses' => Warehouse::orderBy('code')->get(['id', 'code', 'name'])->map(fn ($w) => ['id' => $w->id, 'code' => $w->code, 'name' => $w->name]),
+                // Gudang tujuan bisa di luar akses user (transfer terlihat dari sisi pengirim), jadi tanpa scope akses.
+                'destinations' => Warehouse::withoutGlobalScope('warehouse_access')->orderBy('code')->get(['id', 'code', 'name'])->map(fn ($w) => ['id' => $w->id, 'code' => $w->code, 'name' => $w->name]),
+                'sources' => Transfers::SOURCE_OPTIONS,
+                'creators' => Transfers::creators(),
             ],
             'suggestions' => Transfers::suggestions($supply)->map(fn ($group) => [
                 'warehouse' => ['id' => $group['warehouse']->id, 'code' => $group['warehouse']->code],

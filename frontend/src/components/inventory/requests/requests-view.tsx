@@ -11,6 +11,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AppLink } from "@/components/ui/app-link";
 import { SelectInput } from "@/components/ui/select-input";
+import { DateInput } from "@/components/ui/date-input";
 import { ListFilters, ListFooter, SelectAllHeader, SelectCell, useSelection } from "@/components/master/list-tools";
 import { DocStatusBadge } from "../doc-shared";
 
@@ -49,16 +50,44 @@ export function StockRequestsView({ data }: { data: StockRequestList }) {
           );
         })}
       </div>
-      <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari no. permintaan, referensi, atau SKU..." filtered={data.filtered}>
+      <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari no. permintaan, referensi, SKU, atau nama produk..." filtered={data.filtered} wrap>
         {query.status && <input type="hidden" name="status" value={query.status} />}
-        <SelectInput name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-52" aria-label="Gudang">
-          <option value="">Semua gudang</option>
+        <SelectInput name="from" defaultValue={query.from ?? ""} className="form-input lg:w-48" aria-label="Gudang pemasok" title="Gudang pemasok (pengirim)">
+          <option value="">Semua pemasok</option>
+          {data.options.suppliers.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.code} · {w.name}
+            </option>
+          ))}
+        </SelectInput>
+        <SelectInput name="to" defaultValue={query.to ?? ""} className="form-input lg:w-48" aria-label="Gudang peminta" title="Gudang peminta (penerima)">
+          <option value="">Semua peminta</option>
           {data.options.warehouses.map((w) => (
             <option key={w.id} value={w.id}>
               {w.code} · {w.name}
             </option>
           ))}
         </SelectInput>
+        <SelectInput name="due" defaultValue={query.due ?? ""} className="form-input lg:w-52" aria-label="Kebutuhan" title="Berdasarkan tanggal dibutuhkan">
+          <option value="">Semua kebutuhan</option>
+          {data.options.due.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </SelectInput>
+        {data.options.creators.length > 1 && (
+          <SelectInput name="creator" defaultValue={query.creator ?? ""} className="form-input lg:w-44" aria-label="Dibuat oleh">
+            <option value="">Semua pembuat</option>
+            {data.options.creators.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </SelectInput>
+        )}
+        <DateInput type="date" name="date_from" defaultValue={query.date_from ?? ""} className="form-input lg:w-36" placeholder="Dari tanggal" title="Tanggal permintaan dari" aria-label="Dari tanggal" />
+        <DateInput type="date" name="date_to" defaultValue={query.date_to ?? ""} className="form-input lg:w-36" placeholder="Sampai tanggal" title="Tanggal permintaan sampai" aria-label="Sampai tanggal" />
       </ListFilters>
 
       {picked.length > 0 && (

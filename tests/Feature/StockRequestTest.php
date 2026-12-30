@@ -298,6 +298,62 @@ class StockRequestTest extends TestCase
         $this->assertSame('partial', $pb->fresh()->status);
     }
 
+    public function test_list_filters_for_requests_and_transfers(): void
+    {
+        $sby = Warehouse::create(['code' => 'SBY01', 'name' => 'Gudang Surabaya', 'is_active' => true]);
+        $late = $this->createRequest([['product_variant_id' => $this->kaosM->id, 'qty_requested' => 12]], ['request_date' => now()->subDays(10)->toDateString(), 'needed_by' => now()->subDays(2)->toDateString(), 'reference' => 'PO-LATE']);
+        $soon = $this->createRequest([['product_variant_id' => $this->kaosL->id, 'qty_requested' => 5]], ['needed_by' => now()->addDays(3)->toDateString()]);
+        $other = $this->createRequest([['product_variant_id' => $this->kaosL->id, 'qty_requested' => 7]], ['to_warehouse_id' => $sby->id, 'from_warehouse_id' => $this->bogor->id]);
+
+        $ids = fn (string $query) => collect($this->getJson("/api/inventory/requests?{$query}")->assertOk()->json('rows'))->pluck('id')->sort()->values()->all();
+        $this->assertSame([$late->id, $soon->id, $other->id], $ids(''));
+        $this->assertSame([$late->id, $soon->id], $ids("to={$this->jakarta->id}"));
+        $this->assertSame([$other->id], $ids("to={$sby->id}&from={$this->bogor->id}"));
+        $this->assertSame([$late->id], $ids('due=overdue'));
+        $this->assertSame([$soon->id], $ids('due=week'));
+        $this->assertSame([$other->id], $ids('due=none'));
+        $this->assertSame([$late->id], $ids('date_to='.now()->subDays(5)->toDateString()));
+        $this->assertSame([$soon->id, $other->id], $ids('date_from='.now()->subDay()->toDateString()));
+        $this->assertSame([$late->id, $soon->id, $other->id], $ids('date_from=bukan-tanggal'));
+        $this->assertSame([$late->id], $ids('search=PO-LATE'));
+        $this->assertSame([$late->id, $soon->id, $other->id], $ids('search=Kaos+Polos'));
+        $this->assertSame([$late->id, $soon->id, $other->id], $ids('creator='.auth()->id()));
+        $this->assertSame([], $ids('creator=999999'));
+        $list = $this->getJson('/api/inventory/requests')->json();
+        $this->assertTrue($list['filtered'] === false);
+        $this->assertSame([auth()->id()], collect($list['options']['creators'])->pluck('id')->all());
+        $this->assertSame(['overdue', 'today', 'week', 'none'], collect($list['options']['due'])->pluck('value')->all());
+        $this->assertTrue($this->getJson('/api/inventory/requests?due=overdue')->json('filtered'));
+
+        // Transfer: satu dari PB, satu manual ke Surabaya kemarin (KAOS-M tidak diminta di rute itu, jadi tidak ditautkan otomatis ke PB).
+        $this->postJson('/api/inventory/transfers', ['from_warehouse_id' => $this->bogor->id, 'to_warehouse_id' => $this->jakarta->id, 'transfer_date' => now()->toDateString(), 'reference' => 'SJ-PB', 'items' => [
+            ['product_variant_id' => $this->kaosM->id, 'from_location_id' => $this->binBgr->id, 'to_location_id' => $this->binJkt->id, 'qty' => 12, 'stock_request_item_id' => $late->items->first()->id],
+        ]])->assertOk()->assertJsonPath('type', 'success');
+        $binSby = $this->bin($sby, 'S01-01-01');
+        $this->postJson('/api/inventory/transfers', ['from_warehouse_id' => $this->bogor->id, 'to_warehouse_id' => $sby->id, 'transfer_date' => now()->subDay()->toDateString(), 'items' => [
+            ['product_variant_id' => $this->kaosM->id, 'from_location_id' => $this->binBgr->id, 'to_location_id' => $binSby->id, 'qty' => 3],
+        ]])->assertOk()->assertJsonPath('type', 'success');
+        [$manual, $fromPb] = WarehouseTransfer::orderBy('id')->get()->sortByDesc('id')->values()->pipe(fn ($c) => [$c[0], $c[1]]);
+
+        $tids = fn (string $query) => collect($this->getJson("/api/inventory/transfers?{$query}")->assertOk()->json('rows'))->pluck('id')->sort()->values()->all();
+        $this->assertSame([$fromPb->id, $manual->id], $tids(''));
+        $this->assertSame([$fromPb->id], $tids('source=request'));
+        $this->assertSame([$manual->id], $tids('source=manual'));
+        $this->assertSame([$manual->id], $tids("to={$sby->id}"));
+        $this->assertSame([$fromPb->id, $manual->id], $tids("from={$this->bogor->id}"));
+        $this->assertSame([], $tids("from={$this->jakarta->id}"));
+        $this->assertSame([$fromPb->id], $tids('date_from='.now()->toDateString()));
+        $this->assertSame([$manual->id], $tids('date_to='.now()->subDay()->toDateString()));
+        $this->assertSame([$fromPb->id, $manual->id], $tids('search=KAOS-M'));
+        $this->assertSame([], $tids('search=KAOS-L'));
+        $this->assertSame([$fromPb->id], $tids('search=SJ-PB'));
+        $this->assertSame([$fromPb->id, $manual->id], $tids('creator='.auth()->id()));
+        $options = $this->getJson('/api/inventory/transfers')->json('options');
+        $this->assertSame(['request', 'manual'], collect($options['sources'])->pluck('value')->all());
+        $this->assertSame([auth()->id()], collect($options['creators'])->pluck('id')->all());
+        $this->assertTrue($this->getJson('/api/inventory/transfers?source=manual')->json('filtered'));
+    }
+
     public function test_manual_transfer_on_a_route_with_open_requests_fulfils_them_automatically(): void
     {
         // Dua PB terbuka Bogor → Jakarta: KAOS-M 30 (dibutuhkan besok) dan KAOS-M 20 (tanpa tanggal).
