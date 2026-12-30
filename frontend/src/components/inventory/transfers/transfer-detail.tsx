@@ -178,7 +178,14 @@ export function TransferDetailView({ data }: { data: TransferDetail }) {
                 <th className={th}>
                   Ke{" "}
                   <span className="whitespace-nowrap">
-                    Bin <Hint text="Bin gudang tujuan tempat barang ditaruh." />
+                    Bin{data.bin_required && <span className="text-rose-500"> *</span>}{" "}
+                    <Hint
+                      text={
+                        data.bin_required
+                          ? 'Gudang tujuan mewajibkan bin untuk setiap barang yang diterima (setelan gudang "Lokasi bin wajib diisi").'
+                          : "Bin gudang tujuan tempat barang ditaruh. Transfer tidak lewat Area Terima: bin yang dipilih di sini adalah tempat akhir barang / koli."
+                      }
+                    />
                   </span>
                 </th>
                 <th className={`${th} text-right`}>Dikirim</th>
@@ -236,7 +243,7 @@ export function TransferDetailView({ data }: { data: TransferDetail }) {
                             aria-label="Ke bin"
                             onChange={(e) => setReceived((s) => ({ ...s, [item.id]: { ...s[item.id], loc: e.target.value } }))}
                           >
-                            <option value="">Tanpa bin</option>
+                            <option value="">{data.bin_required ? "Pilih bin…" : "Tanpa bin"}</option>
                             {data.locations.map((l) => (
                               <option key={l.id} value={l.id}>
                                 {l.code}

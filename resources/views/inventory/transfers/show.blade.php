@@ -115,7 +115,7 @@
                             <td class="px-5 py-3 font-mono text-slate-700">
                                 @if ($receiving)
                                     <select name="items[{{ $item->id }}][to_location_id]" class="form-input min-w-40">
-                                        <option value="">Tanpa bin</option>
+                                        <option value="">{{ $binRequired ? 'Pilih bin…' : 'Tanpa bin' }}</option>
                                         @foreach ($locations as $location)
                                             <option value="{{ $location->id }}" @selected(old("items.{$item->id}.to_location_id", $item->to_location_id) == $location->id)>{{ $location->code }}</option>
                                         @endforeach

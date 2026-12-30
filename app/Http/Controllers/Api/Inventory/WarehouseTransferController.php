@@ -167,6 +167,8 @@ class WarehouseTransferController extends Controller
                     ? route('reports.lost-items', ['search' => $transfer->number, 'from' => $transfer->transfer_date->toDateString()]) : null,
             ]),
             'receiving' => $receiving,
+            // Setelan gudang tujuan: bin wajib untuk baris yang diterima (sama dengan penerimaan dari supplier).
+            'bin_required' => $receiving && Transfers::binRequiredOnReceive($transfer),
             'locations' => $receiving ? Transfers::receiveLocations($transfer)->map(fn ($l) => ['id' => $l->id, 'code' => $l->code])->values() : [],
             'requests' => $user->can('requests.view') ? StockRequests::summary($transfer) : [],
             'can' => ['cancel' => $transfer->isSent() && Transfers::canCancel($transfer) && $user->can('inventory.create')],
