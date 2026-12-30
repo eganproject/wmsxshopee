@@ -25,7 +25,7 @@
                 </form>
 
                 <div class="card empty" x-show="!lines.length" style="padding:24px">
-                    <b>Belum ada barang</b><span>Scan barcode barang. Scan kode rak setelahnya untuk menaruh ke rak itu.</span>
+                    <b>Belum ada barang</b><span>Scan barcode barang (barang dengan Isi per Koli di master langsung dihitung per koli). Scan kode rak setelahnya untuk menaruh ke rak itu.</span>
                 </div>
 
                 <template x-for="(line, i) in lines" :key="line.variant_id">
