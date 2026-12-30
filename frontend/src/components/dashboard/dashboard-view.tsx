@@ -3,6 +3,7 @@ import clsx from "clsx";
 import type { Dashboard, Tone } from "@/lib/types";
 import { num } from "@/lib/format";
 import { Icon } from "@/components/icon";
+import { GlowingEffect } from "@/components/ui/glowing-effect";
 import { WarehouseFilter } from "./warehouse-filter";
 import { ResiRecap } from "./resi-recap";
 import { MovementChart } from "./movement-chart";
@@ -40,8 +41,9 @@ export function DashboardView({ data }: { data: Dashboard }) {
               <Tag
                 key={card.key}
                 href={card.url ?? undefined}
-                className={clsx("card flex items-start gap-3 p-4 transition", card.url && "hover:border-slate-300")}
+                className={clsx("card relative flex items-start gap-3 p-4 transition", card.url && "hover:border-slate-300")}
               >
+                <GlowingEffect />
                 <span className={clsx("flex size-9 shrink-0 items-center justify-center rounded-lg", tones[card.tone])}>
                   <Icon name={card.icon} className="size-5" />
                 </span>
@@ -58,7 +60,8 @@ export function DashboardView({ data }: { data: Dashboard }) {
 
       <div className="grid gap-6 lg:grid-cols-3">
         {orders && (
-          <div className="card lg:col-span-3">
+          <div className="card relative lg:col-span-3">
+            <GlowingEffect />
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
               <h2 className="text-base font-semibold text-slate-900">Pesanan per Status</h2>
               <a href={orders.url} className="text-sm text-slate-600 hover:text-slate-900">
@@ -83,7 +86,8 @@ export function DashboardView({ data }: { data: Dashboard }) {
         {chart && <MovementChart chart={chart} />}
 
         {lowStock && (
-          <div className="card">
+          <div className="card relative">
+            <GlowingEffect />
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
               <h2 className="text-base font-semibold text-slate-900">Stok Menipis</h2>
               {lowStock.url && (
@@ -124,7 +128,8 @@ export function DashboardView({ data }: { data: Dashboard }) {
         )}
 
         {receipts && (
-          <div className={clsx("card", !activities && "lg:col-span-2")}>
+          <div className={clsx("card relative", !activities && "lg:col-span-2")}>
+            <GlowingEffect />
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
               <h2 className="text-base font-semibold text-slate-900">Penerimaan Hari Ini</h2>
               <a href={receipts.url} className="text-sm text-slate-600 hover:text-slate-900">
@@ -158,7 +163,8 @@ export function DashboardView({ data }: { data: Dashboard }) {
         )}
 
         {activities && (
-          <div className={clsx("card", receipts ? "lg:col-span-2" : "lg:col-span-3")}>
+          <div className={clsx("card relative", receipts ? "lg:col-span-2" : "lg:col-span-3")}>
+            <GlowingEffect />
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
               <h2 className="text-base font-semibold text-slate-900">Aktivitas Terbaru</h2>
               {data.activities_url && (
@@ -188,7 +194,8 @@ export function DashboardView({ data }: { data: Dashboard }) {
         )}
 
         {cards.length === 0 && !activities && (
-          <div className="card flex items-start gap-3 p-5 lg:col-span-3">
+          <div className="card relative flex items-start gap-3 p-5 lg:col-span-3">
+            <GlowingEffect />
             <InformationCircleIcon className="size-5 shrink-0 text-slate-500" />
             <p className="text-sm text-slate-500">
               Belum ada ringkasan yang bisa ditampilkan untuk akses Anda. Hubungi admin bila Anda perlu melihat data pesanan, stok atau penerimaan.

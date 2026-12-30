@@ -144,6 +144,73 @@
   @apply rounded-xl border border-slate-200 bg-white;
 }
 
+/* ---------- Efek cahaya tepi kartu (komponen ui/glowing-effect) ---------- */
+/* Warna busur: gradasi brand (oranye) → amber; di mode gelap sedikit lebih terang. */
+.glow {
+  pointer-events: none;
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  opacity: var(--glow-o, 0);
+  transition: opacity 0.3s;
+  --glow-a: 0deg;
+  --glow-m: transparent;
+  --glow-ring: var(--glow-w, 2px);
+  --glow-from: var(--color-brand-300);
+  --glow-via: var(--color-brand-500);
+  --glow-to: #f59e0b;
+}
+.dark .glow {
+  --glow-from: var(--color-brand-200);
+  --glow-via: var(--color-brand-400);
+  --glow-to: #fbbf24;
+}
+/* Busur: hanya bagian selebar --glow-s di sekitar sudut --glow-a yang terlihat. */
+.glow-arc {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  mask-image: conic-gradient(
+    from calc(var(--glow-a) - var(--glow-s) / 2),
+    var(--glow-m),
+    #000 calc(var(--glow-s) * 0.35),
+    #000 calc(var(--glow-s) * 0.65),
+    var(--glow-m) var(--glow-s),
+    var(--glow-m)
+  );
+}
+/* Cincin: gradasi warna yang hanya tampak di tepi setebal --glow-ring. */
+.glow-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: var(--glow-ring);
+  background: conic-gradient(from var(--glow-a), var(--glow-from), var(--glow-via), var(--glow-to), var(--glow-via), var(--glow-from));
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.glow-halo {
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  opacity: 0.7;
+  filter: blur(6px);
+  --glow-ring: calc(var(--glow-w, 2px) + 6px);
+}
+/* Fokus keyboard di dalam kartu: seluruh tepi menyala. */
+:is(:focus-visible, :has(:focus-visible)) > .glow {
+  opacity: 1;
+  --glow-m: #000;
+}
+/* Tanpa animasi: busur tidak mengikuti pointer, hover memberi cahaya statis di seluruh tepi. */
+@media (prefers-reduced-motion: reduce) {
+  :hover > .glow {
+    opacity: 0.7;
+    --glow-m: #000;
+  }
+}
+
 /* Scroll menu sidebar: thumb tipis, tersembunyi sampai disorot (sama dengan Blade). */
 .sidebar-scroll {
   overscroll-behavior: contain;
