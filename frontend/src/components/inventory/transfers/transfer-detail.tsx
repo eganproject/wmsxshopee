@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
 import { ArrowLeftIcon, ClipboardDocumentListIcon, InboxArrowDownIcon, PrinterIcon, XCircleIcon } from "@heroicons/react/24/outline";
 import type { MasterResult, TransferDetail } from "@/lib/types";
@@ -16,9 +16,16 @@ import { SelectInput } from "@/components/ui/select-input";
 
 const th = "h-8 px-4 py-0 font-normal";
 
-export function TransferDetailView({ data }: { data: TransferDetail }) {
+export function TransferDetailView({ data, autoPrint = false }: { data: TransferDetail; autoPrint?: boolean }) {
   const { transfer: t, items } = data;
   const router = useRouter();
+  const pathname = usePathname();
+  // Dibuka dari Kirim Transfer (?cetak=1): surat jalan dicetak otomatis lewat iframe tersembunyi,
+  // lalu ?cetak dihapus dari URL supaya muat ulang / refresh tidak mencetak lagi.
+  const [printing, setPrinting] = useState(autoPrint);
+  useEffect(() => {
+    if (autoPrint) router.replace(pathname, { scroll: false });
+  }, [autoPrint, pathname, router]);
   const toast = useToast();
   const [, startTransition] = useTransition();
   const [busy, setBusy] = useState(false);
@@ -80,7 +87,7 @@ export function TransferDetailView({ data }: { data: TransferDetail }) {
           <AppLink href={data.urls.list} className="btn-secondary">
             <ArrowLeftIcon className="size-5" /> Kembali
           </AppLink>
-          <a href={data.urls.delivery_note} target="_blank" rel="noreferrer" className="btn-secondary">
+          <a href={data.urls.delivery_note} target="_blank" rel="noreferrer" className="btn-secondary" data-testid="print-delivery-note">
             <PrinterIcon className="size-5" /> Cetak Surat Jalan
           </a>
           {data.can.cancel && (
@@ -91,9 +98,27 @@ export function TransferDetailView({ data }: { data: TransferDetail }) {
         </div>
       </div>
 
+      {printing && (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" data-testid="auto-print-banner">
+          <PrinterIcon className="mt-0.5 size-5 shrink-0" />
+          <p>
+            Surat jalan <span className="font-mono font-medium">{t.delivery_note_number}</span> dibuat otomatis dan dialog cetaknya sedang dibuka. Bila tidak muncul, klik <strong>Cetak Surat Jalan</strong>.{" "}
+            <button type="button" className="underline" onClick={() => setPrinting(false)}>
+              Tutup
+            </button>
+          </p>
+          <iframe src={data.urls.delivery_note_print} title={`Surat Jalan ${t.delivery_note_number}`} className="hidden" aria-hidden="true" />
+        </div>
+      )}
+
       <div className="card mb-6 grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
         <InfoCell label="Status">
           <DocStatusBadge status={t.status} />
+        </InfoCell>
+        <InfoCell label="No. Surat Jalan">
+          <span className="font-mono" data-testid="delivery-note-number">
+            {t.delivery_note_number}
+          </span>
         </InfoCell>
         <InfoCell label="Tanggal Kirim">{t.date}</InfoCell>
         <InfoCell label="Gudang Asal">

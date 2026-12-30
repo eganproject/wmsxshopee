@@ -8,7 +8,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Surat Jalan {{ $transfer->number }} · {{ config('app.name') }}</title>
+    <title>Surat Jalan {{ $transfer->deliveryNoteNumber() }} · {{ config('app.name') }}</title>
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
     <style>
         * { box-sizing: border-box; }
@@ -65,7 +65,8 @@
                 <div class="muted">Transfer Antar Gudang · {{ config('app.name') }}</div>
             </div>
             <div class="right">
-                <div class="mono" style="font-size: 18px; font-weight: 700;">{{ $transfer->number }}</div>
+                <div class="mono" style="font-size: 18px; font-weight: 700;">{{ $transfer->deliveryNoteNumber() }}</div>
+                <div class="muted">No. Transfer <span class="mono">{{ $transfer->number }}</span></div>
                 <div class="muted">{{ $transfer->transfer_date->translatedFormat('d F Y') }}</div>
             </div>
         </header>
@@ -165,5 +166,8 @@
 
         <div class="foot">Barang diperiksa saat diterima. Selisih jumlah dicatat di kolom Diterima dan dilaporkan ke gudang pengirim. Dicetak {{ now()->format('d/m/Y H:i') }}.</div>
     </div>
+    @if ($autoPrint ?? false)
+        <script>window.addEventListener('load', function () { window.print(); });</script>
+    @endif
 </body>
 </html>

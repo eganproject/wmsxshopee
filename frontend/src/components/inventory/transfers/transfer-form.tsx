@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import clsx from "clsx";
 import { ClipboardDocumentListIcon, CubeIcon, DocumentTextIcon, InformationCircleIcon, PlusIcon, QrCodeIcon, ShoppingBagIcon, TrashIcon, TruckIcon } from "@heroicons/react/24/outline";
 import type { CartonDetail, TransferForm, TransferItemInput } from "@/lib/types";
@@ -17,6 +17,36 @@ type Row = TransferItemInput & { key: number };
 
 const BLANK: TransferItemInput = { product_variant_id: "", from_location_id: "", to_location_id: "", qty: "", notes: "" };
 const int = (v: string | number) => parseInt(String(v)) || 0;
+const AUTO_PRINT_KEY = "transfer.autoPrintDeliveryNote";
+
+/** Pilihan ya/tidak yang diingat di localStorage; di server (dan render pertama) memakai nilai bawaan supaya hidrasi cocok. */
+function usePersistedFlag(key: string, fallback: boolean): [boolean, (value: boolean) => void] {
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const onStorage = (e: StorageEvent) => e.key === key && notify();
+      window.addEventListener("storage", onStorage);
+      window.addEventListener(`flag:${key}`, notify);
+      return () => {
+        window.removeEventListener("storage", onStorage);
+        window.removeEventListener(`flag:${key}`, notify);
+      };
+    },
+    [key],
+  );
+  const value = useSyncExternalStore(
+    subscribe,
+    () => (localStorage.getItem(key) === null ? fallback : localStorage.getItem(key) === "1"),
+    () => fallback,
+  );
+  const set = useCallback(
+    (next: boolean) => {
+      localStorage.setItem(key, next ? "1" : "0");
+      window.dispatchEvent(new Event(`flag:${key}`));
+    },
+    [key],
+  );
+  return [value, set];
+}
 
 /** Stok lepas per SKU-bin di gudang asal (hanya bin yang berisi koli ber-QR), dari /api/inventory/transfers/loose. */
 type LooseRow = { variant_id: number; location_id: number | null; stock: number; carton_pcs: number; cartons: number; loose: number };
@@ -31,6 +61,8 @@ export function TransferFormView({ data }: { data: TransferForm }) {
   const takeKey = () => keyRef.current++;
   const [scanError, setScanError] = useState("");
   const [splitNote, setSplitNote] = useState("");
+  // Surat jalan dibuka otomatis setelah Kirim Transfer; pilihan diingat per browser.
+  const [autoPrint, setAutoPrint] = usePersistedFlag(AUTO_PRINT_KEY, true);
   // Dibuka dari Permintaan Barang: gudang pemasok tidak perlu memilih rak gudang tujuan; bin akhir dipilih penerima saat Terima.
   // Nilai lokasi tetap yang sudah terisi dari server tetap dikirim tersembunyi sebagai saran untuk penerima; baris tidak dipecah per bin.
   const hideToBin = !!data.requests && data.requests.length > 0;
@@ -243,7 +275,7 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                   <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
                     <DocumentTextIcon className="size-5 text-slate-400" /> Informasi Transfer
                   </h2>
-                  <p className="mt-0.5 text-sm text-slate-500">Nomor transfer dibuat otomatis saat dikirim.</p>
+                  <p className="mt-0.5 text-sm text-slate-500">Nomor transfer dan nomor surat jalan dibuat otomatis saat dikirim.</p>
                 </div>
                 <div className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
                   <Select
@@ -277,8 +309,14 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                       ))}
                   </Select>
                   <Input name="transfer_date" type="date" label="Tanggal Kirim" defaultValue={r.transfer_date} required inputProps={{ max: options.today }} />
-                  <Input name="reference" label="Referensi" tip="Nomor surat jalan / resi ekspedisi / plat truk, supaya mudah dilacak." placeholder="cth. SJ-0912 / B 1234 XY" />
+                  <Input name="reference" label="Referensi" tip="Nomor surat jalan dibuat otomatis (SJ-…). Isi referensi lain bila perlu: resi ekspedisi / plat truk, supaya mudah dilacak." placeholder="cth. resi / B 1234 XY" />
                   <Textarea name="notes" label="Catatan" rows={2} className="sm:col-span-2 lg:col-span-4" />
+                  <label className="flex items-start gap-2 text-sm text-slate-700 sm:col-span-2 lg:col-span-4" data-testid="auto-print">
+                    <input type="checkbox" name="print_delivery_note" value="1" className="form-checkbox mt-0.5" checked={autoPrint} onChange={(e) => setAutoPrint(e.target.checked)} />
+                    <span>
+                      Cetak surat jalan otomatis setelah dikirim <span className="text-slate-500">· dialog cetak langsung terbuka di halaman detail; nomor surat jalan (SJ-…) selalu dibuat otomatis.</span>
+                    </span>
+                  </label>
                 </div>
               </div>
 

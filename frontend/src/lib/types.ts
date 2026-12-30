@@ -1194,7 +1194,7 @@ export type TransferSuggestionRow = {
   qty: number;
   qty_label: string | null;
 };
-export type TransferRow = { id: number; number: string; date: string; from: string | null; to: string | null; qty: number; status: DocStatus; creator: string | null; /** Nomor Permintaan Barang yang dipenuhi transfer ini. */ requests: string[]; url: string };
+export type TransferRow = { id: number; number: string; /** Nomor surat jalan (SJ-…), dibuat otomatis dari nomor transfer. */ delivery_note: string; delivery_note_url: string; date: string; from: string | null; to: string | null; qty: number; status: DocStatus; creator: string | null; /** Nomor Permintaan Barang yang dipenuhi transfer ini. */ requests: string[]; url: string };
 export type TransferList = {
   query: Query;
   filtered: boolean;
@@ -1241,6 +1241,8 @@ export type TransferDetail = {
   transfer: {
     id: number;
     number: string;
+    /** Nomor surat jalan (SJ-…), dibuat otomatis dari nomor transfer. */
+    delivery_note_number: string;
     status: DocStatus;
     is_sent: boolean;
     from: { id: number; code: string; name: string };
@@ -1280,7 +1282,7 @@ export type TransferDetail = {
   /** Ringkasan permintaan yang dipenuhi transfer ini ("Memenuhi PB-..."). */
   requests: { id: number; number: string; url: string }[];
   can: { cancel: boolean };
-  urls: { list: string; delivery_note: string };
+  urls: { list: string; delivery_note: string; /** Surat jalan yang langsung membuka dialog cetak (?print=1). */ delivery_note_print: string };
   history: ActivityHistoryData;
 };
 

@@ -41,8 +41,8 @@ class WarehouseTransferController extends Controller
         $data = $request->payload();
         $transfer = $service->send($data['header'], $data['items'], $request->user()->id);
 
-        return redirect()->to(Frontend::url('inventory.transfers.show', $transfer))
-            ->with('success', "Transfer {$transfer->number} dikirim. Stok tercatat dalam perjalanan sampai diterima.");
+        return redirect()->to(Frontend::url('inventory.transfers.show', $request->wantsDeliveryNote() ? ['transfer' => $transfer, 'cetak' => 1] : $transfer))
+            ->with('success', "Transfer {$transfer->number} dikirim, surat jalan {$transfer->deliveryNoteNumber()} siap dicetak. Stok tercatat dalam perjalanan sampai diterima.");
     }
 
     public function show(WarehouseTransfer $transfer): View
@@ -78,7 +78,12 @@ class WarehouseTransferController extends Controller
             fn ($a, $b) => $a->id <=> $b->id,
         ])->values());
 
-        return view('inventory.transfers.delivery-note', ['transfer' => $transfer, 'requests' => $requests]);
+        return view('inventory.transfers.delivery-note', [
+            'transfer' => $transfer,
+            'requests' => $requests,
+            // ?print=1: langsung buka dialog cetak begitu halaman dimuat (dibuka otomatis setelah Kirim Transfer).
+            'autoPrint' => request()->boolean('print'),
+        ]);
     }
 
     public function receive(TransferReceiveRequest $request, WarehouseTransfer $transfer, WarehouseTransferService $service): RedirectResponse

@@ -29,7 +29,10 @@ class Transfers
             ->withSum('items', 'qty')
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
             ->when($request->filled('warehouse'), fn ($q) => $q->where(fn ($q) => $q->where('from_warehouse_id', $request->integer('warehouse'))->orWhere('to_warehouse_id', $request->integer('warehouse'))))
-            ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('number', 'like', '%'.$request->string('search').'%')->orWhere('reference', 'like', '%'.$request->string('search').'%')))
+            // Cari nomor transfer, nomor surat jalan (SJ-… dipetakan ke TAG-…), atau referensi.
+            ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('number', 'like', '%'.$request->string('search').'%')
+                ->orWhere('number', 'like', '%'.WarehouseTransfer::numberFromDeliveryNote($request->string('search')).'%')
+                ->orWhere('reference', 'like', '%'.$request->string('search').'%')))
             // Filter per permintaan: id atau nomor PB (cocok sebagian, mis. "PB-202612").
             ->when($request->filled('request'), fn ($q) => $q->whereHas('items.requestItem.request', fn ($r) => is_numeric($request->input('request'))
                 ? $r->where('stock_requests.id', $request->integer('request'))
