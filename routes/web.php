@@ -425,6 +425,8 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('returns', [SalesReturnController::class, 'index'])->middleware('can:returns.view')->name('returns.index');
         Route::get('returns/create', [SalesReturnController::class, 'create'])->middleware('can:returns.create')->name('returns.create');
         Route::get('returns/lookup', [SalesReturnController::class, 'lookup'])->middleware('can:returns.create')->name('returns.lookup');
+        // Daftar retur untuk dicetak (bawaan: retur hari ini) sebagai dokumen pengecekan fisik barang retur.
+        Route::get('returns/print', [SalesReturnController::class, 'print'])->middleware('can:returns.view')->name('returns.print');
         Route::post('returns', [SalesReturnController::class, 'store'])->middleware('can:returns.create')->name('returns.store');
         Route::get('returns/{return}', [SalesReturnController::class, 'show'])->middleware('can:returns.view')->name('returns.show');
         Route::get('returns/{return}/edit', [SalesReturnController::class, 'edit'])->middleware('can:returns.create')->name('returns.edit');

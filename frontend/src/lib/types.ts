@@ -3267,7 +3267,7 @@ export type ReturnList = {
     };
     rows: ReturnRow[];
     pagination: Pagination;
-    urls: { create: string; create_manual: string; export: string };
+    urls: { create: string; create_manual: string; export: string; print: string; print_today: string };
     can: { create: boolean };
 };
 
@@ -3336,6 +3336,8 @@ export type ReturnForm = {
         reasons: Option[];
         locations: LocationOption[];
         variants: VariantOption[];
+        /** Lokasi tetap SKU per gudang: [[gudang, varian, [[lokasi, sisaRuang|null], ...]], ...] (lihat lib/fixed-bins). */
+        defaults: [number, number, [number, number | null][]][];
         today: string;
         number_example: string;
     };

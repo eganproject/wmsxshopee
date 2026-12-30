@@ -56,6 +56,8 @@ class ReturnController extends Controller
                 'create' => Frontend::url('sales.returns.create'),
                 'create_manual' => Frontend::url('sales.returns.create', ['source' => 'manual']),
                 'export' => route('sales.returns.index', [...$request->query(), 'export' => 'xlsx']),
+                'print' => route('sales.returns.print', collect($request->query())->except('page')->all()),
+                'print_today' => route('sales.returns.print', ['from' => now()->toDateString(), 'to' => now()->toDateString()]),
             ],
             'can' => ['create' => $user->can('returns.create')],
         ]);

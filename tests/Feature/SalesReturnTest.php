@@ -379,6 +379,9 @@ class SalesReturnTest extends TestCase
         $this->get(route('sales.returns.show', $return))->assertOk()->assertSee('Pembeli berubah pikiran');
         $this->get(route('sales.returns.edit', $return))->assertOk();
         $this->get(route('sales.orders.show', $this->order))->assertOk()->assertSee('Buat Retur')->assertSee($return->number);
+        // Dokumen pengecekan: tanpa tanggal = retur hari ini (return_date dokumen ini = hari ini), rincian barang ikut.
+        $this->get(route('sales.returns.print'))->assertOk()->assertSee('DAFTAR RETUR PENJUALAN')->assertSee($return->number)->assertSee($this->variant->sku);
+        $this->get(route('sales.returns.print', ['from' => now()->subDays(5)->toDateString(), 'to' => now()->subDays(5)->toDateString()]))->assertOk()->assertDontSee($return->number);
     }
 
     public function test_staff_without_permission_cannot_open_returns(): void

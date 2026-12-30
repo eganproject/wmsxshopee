@@ -23,11 +23,12 @@ import {
 import type { ReturnForm, ReturnItemInput, ReturnLookup, ReturnOrder, ReturnOrderLine } from "@/lib/types";
 import { clientApi, ClientApiError } from "@/lib/client-api";
 import { normalizeScanCode } from "@/lib/scan";
+import { fixedBinsFor } from "@/lib/fixed-bins";
 import { AppLink } from "@/components/ui/app-link";
 import { Hint } from "@/components/ui/hint";
 import { LocalSelect } from "@/components/ui/local-select";
 import { ResourceForm, Input, Select, Textarea } from "@/components/forms/resource-form";
-import { ItemsError, reportScanMiss, RowError, ScanBox } from "@/components/inventory/doc-shared";
+import { ConfirmSubmit, ItemsError, reportScanMiss, RowError, ScanBox } from "@/components/inventory/doc-shared";
 import { SelectInput } from "@/components/ui/select-input";
 
 type Row = ReturnItemInput & { key: number; preview: string; fileKey: number; line?: ReturnOrderLine };
@@ -69,10 +70,19 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
   const [looking, setLooking] = useState(false);
   const [scanError, setScanError] = useState("");
 
+  /** Bin utama lokasi tetap SKU di gudang itu (Inventori > SKU per Gudang); kosong bila belum diatur. */
+  const binFor = (warehouseId: string | number | null | undefined, variantId: string | number) => fixedBinsFor(options.defaults, warehouseId, variantId)[0]?.id ?? "";
+
   const buildOrderRows = (o: ReturnOrder, saved: ReturnItemInput[] = []) =>
     o.items.map((line) => {
-      const prev = saved.find((row) => String(row.sales_order_item_id) === String(line.id)) ?? {};
-      return makeRow({ ...prev, sales_order_item_id: String(line.id), product_variant_id: String(line.product_variant_id), line });
+      const prev: Partial<ReturnItemInput> = saved.find((row) => String(row.sales_order_item_id) === String(line.id)) ?? {};
+      return makeRow({
+        ...prev,
+        sales_order_item_id: String(line.id),
+        product_variant_id: String(line.product_variant_id),
+        warehouse_location_id: prev.warehouse_location_id || binFor(o.warehouse_id, line.product_variant_id),
+        line,
+      });
     });
 
   const [orderRows, setOrderRows] = useState<Row[]>(() => (r.source === "order" && data.order ? buildOrderRows(data.order, r.items) : []));
@@ -104,7 +114,23 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
 
   const addExtra = (variantId: string | number = "", qty: string | number = "") => {
     const last = extraRows[extraRows.length - 1] ?? orderRows[0];
-    setExtraRows((list) => [...list, inherit(last, { product_variant_id: String(variantId), qty_good: qty })]);
+    const fixed = variantId ? binFor(warehouse, variantId) : "";
+    setExtraRows((list) => [...list, inherit(last, { product_variant_id: String(variantId), qty_good: qty, ...(fixed ? { warehouse_location_id: fixed } : {}) })]);
+  };
+
+  /** Ganti gudang penerima: bin tiap baris diisi ulang dari lokasi tetap SKU di gudang baru (bin gudang lama tidak berlaku). */
+  const changeWarehouse = (next: string) => {
+    setWarehouse(next);
+    const refill = (list: Row[]) => list.map((row) => ({ ...row, warehouse_location_id: row.product_variant_id ? binFor(next, row.product_variant_id) : "" }));
+    setOrderRows(refill);
+    setExtraRows(refill);
+    setManualRows(refill);
+  };
+
+  /** Pilih barang di baris: bin otomatis dari lokasi tetap SKU bila ada, kalau tidak bin baris dibiarkan. */
+  const pickVariant = (row: Row, value: string) => {
+    const fixed = value ? binFor(warehouse, value) : "";
+    update(row.key, { product_variant_id: value, ...(fixed ? { warehouse_location_id: fixed } : {}) });
   };
 
   const onScan = (raw: string) => {
@@ -144,9 +170,10 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
     }
     const existing = manualRows.find((row) => String(row.product_variant_id) === String(variant.id));
     if (existing) return update(existing.key, { qty_good: int(existing.qty_good) + 1 });
+    const fixed = binFor(warehouse, variant.id);
     const empty = manualRows.find((row) => !row.product_variant_id);
-    if (empty) return update(empty.key, { product_variant_id: String(variant.id), qty_good: empty.qty_good || 1 });
-    setManualRows((list) => [...list, inherit(list[list.length - 1], { product_variant_id: String(variant.id), qty_good: 1 })]);
+    if (empty) return update(empty.key, { product_variant_id: String(variant.id), qty_good: empty.qty_good || 1, ...(fixed ? { warehouse_location_id: fixed } : {}) });
+    setManualRows((list) => [...list, inherit(list[list.length - 1], { product_variant_id: String(variant.id), qty_good: 1, ...(fixed ? { warehouse_location_id: fixed } : {}) })]);
   };
 
   const pick = (o: ReturnOrder) => {
@@ -203,9 +230,20 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
               <DocumentIcon className="size-5" /> Simpan Draft
             </button>
             {data.can.receive && (
-              <button type="submit" name="action" value="receive" className="btn-primary" disabled={busy}>
+              <ConfirmSubmit
+                name="action"
+                value="receive"
+                disabled={busy}
+                testId="submit-receive"
+                confirm={{
+                  title: "Simpan & terima retur?",
+                  message: `Barang layak jual (${totals.good} pcs) langsung masuk stok dan barang rusak (${totals.damaged} pcs) masuk Stok Rusak. Dokumen terkunci setelah diterima. Pastikan barang sudah dicek fisik.`,
+                  confirmText: "Simpan & Terima",
+                  variant: "primary",
+                }}
+              >
                 <CheckIcon className="size-5" /> {busy ? "Menyimpan..." : "Simpan & Terima"}
-              </button>
+              </ConfirmSubmit>
             )}
           </div>
         </div>
@@ -386,7 +424,7 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                     label="Gudang Penerima"
                     tip="Gudang yang menerima paket retur. Barang layak jual masuk ke stok gudang ini."
                     required
-                    selectProps={{ value: warehouse, onChange: (e) => setWarehouse(e.target.value) }}
+                    selectProps={{ value: warehouse, onChange: (e) => changeWarehouse(e.target.value) }}
                   >
                     <option value="">Pilih gudang</option>
                     {options.warehouses.map((w) => (
@@ -459,7 +497,8 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                         <th className="px-2 py-2 font-normal">
                           Lokasi{" "}
                           <span className="whitespace-nowrap">
-                            Bin <Hint text="Bin tempat barang layak jual ditaruh. Kosong = masuk sebagai stok Tanpa bin." />
+                            Bin{" "}
+                            <Hint text="Bin tempat barang layak jual ditaruh. Otomatis terisi bin utama lokasi tetap SKU (Inventori > SKU per Gudang) saat barang dipilih; kosong = masuk sebagai stok Tanpa bin." />
                           </span>
                         </th>
                         <th className="px-2 py-2 font-normal">
@@ -506,7 +545,7 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                                     className="min-w-64"
                                     invalid={!!err(`items.${index}.product_variant_id`)}
                                     aria-label="Barang"
-                                    onChange={(value) => update(item.key, { product_variant_id: value })}
+                                    onChange={(value) => pickVariant(item, value)}
                                   />
                                   <RowError message={err(`items.${index}.product_variant_id`)} />
                                 </div>

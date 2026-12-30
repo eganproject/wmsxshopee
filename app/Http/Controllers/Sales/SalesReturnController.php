@@ -30,6 +30,32 @@ class SalesReturnController extends Controller
         ]);
     }
 
+    /**
+     * Cetak daftar retur sebagai dokumen pengecekan barang retur (kolom cek + catatan kosong).
+     * Tanpa filter tanggal, yang dicetak adalah retur hari ini; filter lain (status, gudang, cari) ikut daftar.
+     */
+    public function print(Request $request): View
+    {
+        if (! $request->hasAny(['from', 'to'])) {
+            $request->merge(['from' => now()->toDateString(), 'to' => now()->toDateString()]);
+        }
+
+        $returns = Returns::query($request)
+            ->with(['items.variant.product', 'items.location', 'creator', 'receiver'])
+            ->oldest('return_date')->oldest('id')
+            ->limit(500)
+            ->get();
+
+        return view('sales.returns.print', [
+            'returns' => $returns,
+            'from' => $request->date('from'),
+            'to' => $request->date('to'),
+            'warehouse' => $request->filled('warehouse') ? Warehouse::find($request->integer('warehouse')) : null,
+            'status' => $request->filled('status') ? (SalesReturn::STATUSES[$request->input('status')]['label'] ?? $request->input('status')) : null,
+            'printedBy' => $request->user()?->name,
+        ]);
+    }
+
     public function create(Request $request): View
     {
         // Dari tombol "Buat Retur" di pesanan, atau isian lama setelah validasi gagal.

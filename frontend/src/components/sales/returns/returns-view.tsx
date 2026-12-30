@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import clsx from "clsx";
-import { ArrowUturnLeftIcon, EyeIcon, PencilSquareIcon, PlusIcon } from "@heroicons/react/24/outline";
+import { ArrowUturnLeftIcon, EyeIcon, PencilSquareIcon, PlusIcon, PrinterIcon } from "@heroicons/react/24/outline";
 import type { ReturnList } from "@/lib/types";
 import { withQuery } from "@/lib/query";
 import { num } from "@/lib/format";
@@ -59,6 +59,24 @@ export function ReturnsView({ data }: { data: ReturnList }) {
           <input type="checkbox" name="missing" value="1" className="rounded border-slate-300" defaultChecked={query.missing === "1"} onChange={submitOnChange} /> Ada hilang
         </label>
       </ListFilters>
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-2 text-sm">
+        <a
+          href={data.urls.print_today}
+          target="_blank"
+          rel="noopener"
+          className="btn-secondary"
+          title="Cetak daftar retur yang tanggal returnya hari ini, lengkap dengan rincian barang dan kolom cek untuk pengecekan fisik."
+          data-testid="print-today"
+        >
+          <PrinterIcon className="size-5" /> Cetak Retur Hari Ini
+        </a>
+        {data.filtered && (
+          <a href={data.urls.print} target="_blank" rel="noopener" className="btn-secondary" title="Cetak daftar retur sesuai filter yang sedang dipakai (tanggal, status, gudang, pencarian).">
+            <PrinterIcon className="size-5" /> Cetak Hasil Filter
+          </a>
+        )}
+        <span className="text-xs text-slate-500">Dokumen pengecekan: tiap retur dengan rincian barang, kolom cek dan catatan.</span>
+      </div>
 
       <div className="overflow-x-auto">
         <table className="min-w-full text-sm">

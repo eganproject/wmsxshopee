@@ -11,6 +11,7 @@ use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Rules\AccessibleRecord;
 use App\Services\DamagedStockService;
+use App\Services\FixedBins;
 use App\Services\StockService;
 use App\Support\Activity;
 use App\Support\Barcodes;
@@ -424,6 +425,8 @@ class Returns
                 ->get()
                 ->map(fn ($variant) => ['id' => $variant->id, 'sku' => $variant->sku, 'barcode' => $variant->barcode, 'aliases' => Barcodes::aliasesOf($variant->id), 'label' => $variant->displayName()])
                 ->values(),
+            // Lokasi tetap SKU per gudang: bin baris terisi otomatis saat barang dipilih (format sama dengan form Penerimaan).
+            'defaults' => app(FixedBins::class)->forForm($warehouses->pluck('id')->all()),
         ];
     }
 
