@@ -17,6 +17,15 @@ class ScanCode
     /** Segmen path tautan koli (label koli berisi tautan halaman koli). */
     public const CARTON_PATH = 'k';
 
+    /** Segmen path tautan transfer (QR di surat jalan berisi tautan halaman transfer). */
+    public const TRANSFER_PATH = 't';
+
+    /** Tautan halaman transfer yang dicetak sebagai QR di surat jalan. */
+    public static function transferUrl(string $number): string
+    {
+        return route('transfers.qr', ['code' => $number]);
+    }
+
     /** Tautan halaman bin yang dicetak di QR. */
     public static function binUrl(string $code): string
     {
@@ -37,7 +46,7 @@ class ScanCode
     {
         $raw = trim((string) $raw);
 
-        if (preg_match('#^https?://[^/\s]+/(?:'.self::BIN_PATH.'|'.self::CARTON_PATH.')/([^/?\#\s]+)/?(?:[?\#].*)?$#i', $raw, $m)) {
+        if (preg_match('#^https?://[^/\s]+/(?:'.self::BIN_PATH.'|'.self::CARTON_PATH.'|'.self::TRANSFER_PATH.')/([^/?\#\s]+)/?(?:[?\#].*)?$#i', $raw, $m)) {
             return trim(rawurldecode($m[1]));
         }
 

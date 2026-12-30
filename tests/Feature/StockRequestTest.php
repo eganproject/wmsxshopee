@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Models\WarehouseTransfer;
+use App\Models\WarehouseVariantSetting;
 use App\Services\StockService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -161,7 +162,12 @@ class StockRequestTest extends TestCase
         $detail = $this->getJson("/api/inventory/requests/{$pb1->id}")->assertOk();
         $this->assertSame($transfer->number, $detail->json('shipments.0.number'));
         $this->assertSame(22, $detail->json('shipments.0.qty'));
-        $this->assertSame(['requested' => 34, 'sent' => 22, 'received' => 0, 'remaining' => 12], $detail->json('request.totals'));
+        $this->assertSame(['requested' => 34, 'sent' => 22, 'received' => 0, 'in_transit' => 22, 'remaining' => 12], $detail->json('request.totals'));
+        $this->assertSame([12, 10], collect($detail->json('items'))->pluck('in_transit')->all());
+        // Daftar PB: kolom Dalam Perjalanan = pcs di transfer yang masih sent.
+        $rows = collect($this->getJson('/api/inventory/requests')->assertOk()->json('rows'))->keyBy('number');
+        $this->assertSame(22, $rows[$pb1->number]['in_transit']);
+        $this->assertSame(36, $rows[$pb2->number]['in_transit']);
         $this->assertTrue($detail->json('can.send'));
         $this->assertFalse($detail->json('can.edit'));
         $this->assertStringContainsString("request={$pb1->id}", $detail->json('urls.send'));
@@ -183,6 +189,9 @@ class StockRequestTest extends TestCase
         $this->assertSame(35, $pb2->items->first()->qty_received);
         $this->assertSame([12, 10], $pb1->items->pluck('qty_received')->all());
         $this->assertSame(62, $this->stockAt($this->binJkt, $this->kaosM) + $this->stockAt($this->binJkt, $this->kaosL));
+        // Setelah diterima tidak ada lagi yang dalam perjalanan.
+        $this->assertSame(0, $this->getJson("/api/inventory/requests/{$pb1->id}")->json('request.totals.in_transit'));
+        $this->assertSame(0, collect($this->getJson('/api/inventory/requests')->json('rows'))->firstWhere('number', $pb1->number)['in_transit']);
 
         // Kirim sisa PB1: form hanya berisi baris M sisa 12; setelah dikirim & diterima PB1 Selesai.
         $form = $this->getJson("/api/inventory/transfers/form?request={$pb1->id}")->assertOk();
@@ -394,6 +403,54 @@ class StockRequestTest extends TestCase
         ])->assertOk();
         $this->assertNull(WarehouseTransfer::withoutGlobalScope('warehouse_access')->latest('id')->firstOrFail()->items->first()->stock_request_item_id);
         $this->assertSame(1, $this->getJson("/api/inventory/transfers?request={$urgent->number}")->json('pagination.total'));
+    }
+
+    public function test_form_stock_info_and_refill_suggestion_follow_warehouse_settings_and_transit(): void
+    {
+        // Jakarta: 8 M di bin, min 20 / maks 60; L tanpa setelan. Bogor (pemasok) punya 500 masing-masing.
+        app(StockService::class)->record(['type' => 'in', 'warehouse_id' => $this->jakarta->id, 'movement_date' => now()->toDateString(), 'created_by' => auth()->id()],
+            [['product_variant_id' => $this->kaosM->id, 'to_location_id' => $this->binJkt->id, 'qty' => 8]]);
+        WarehouseVariantSetting::create(['warehouse_id' => $this->jakarta->id, 'product_variant_id' => $this->kaosM->id, 'min_qty' => 20, 'max_qty' => 60]);
+
+        $info = $this->getJson("/api/inventory/requests/stock?to={$this->jakarta->id}&from={$this->bogor->id}&variants={$this->kaosM->id},{$this->kaosL->id}")->assertOk()->json('rows');
+        $this->assertSame(['on_hand' => 8, 'available' => 8, 'supplier_available' => 500, 'transit' => 0, 'min' => 20, 'max' => 60], $info[$this->kaosM->id]);
+        $this->assertSame(0, $info[$this->kaosL->id]['on_hand']);
+        $this->assertNull($info[$this->kaosL->id]['min']);
+
+        // Saran isi ulang: M di bawah min → saran sampai maks (52), dibulatkan ke koli 12 → 60; L tidak disarankan.
+        $suggest = $this->getJson("/api/inventory/requests/suggest?to={$this->jakarta->id}")->assertOk();
+        $this->assertSame('BGR01', $suggest->json('supply.code'));
+        $this->assertSame([['KAOS-M', 60]], collect($suggest->json('rows'))->map(fn ($r) => [$r['sku'], $r['qty']])->all());
+
+        // Kiriman yang sedang dalam perjalanan ikut dihitung: 10 M dikirim → transit 10, proyeksi 18 ≤ min → saran 60 − 18 = 42 → koli 12 → 48.
+        $this->postJson('/api/inventory/transfers', ['from_warehouse_id' => $this->bogor->id, 'to_warehouse_id' => $this->jakarta->id, 'transfer_date' => now()->toDateString(), 'items' => [
+            ['product_variant_id' => $this->kaosM->id, 'from_location_id' => $this->binBgr->id, 'to_location_id' => $this->binJkt->id, 'qty' => 10],
+        ]])->assertOk();
+        $info = $this->getJson("/api/inventory/requests/stock?to={$this->jakarta->id}&from={$this->bogor->id}&variants={$this->kaosM->id}")->json('rows');
+        $this->assertSame(10, $info[$this->kaosM->id]['transit']);
+        $this->assertSame(490, $info[$this->kaosM->id]['supplier_available']);
+        $this->assertSame([48], collect($this->getJson("/api/inventory/requests/suggest?to={$this->jakarta->id}")->json('rows'))->pluck('qty')->all());
+        $this->assertSame(10, $this->getJson("/api/inventory/requests/suggest?to={$this->jakarta->id}")->json('rows.0.transit'));
+
+        // Gudang tanpa gudang cadangan: tidak ada saran. Tanpa izin buat PB: ditolak.
+        $this->assertSame(['supply' => null, 'rows' => []], $this->getJson("/api/inventory/requests/suggest?to={$this->bogor->id}")->json());
+        $viewer = User::factory()->create(['is_active' => true]);
+        $viewer->givePermissionTo(['requests.view']);
+        $this->actingAs($viewer)->getJson("/api/inventory/requests/stock?to={$this->jakarta->id}&variants={$this->kaosM->id}")->assertForbidden();
+    }
+
+    public function test_sku_view_routes_put_overdue_requests_first(): void
+    {
+        // Rute Bogor → Jakarta: 1 PB lewat tanggal. Rute Surabaya → Jakarta: 2 PB, sisa lebih besar, tidak terlambat.
+        $sby = Warehouse::create(['code' => 'SBY01', 'name' => 'Gudang Surabaya', 'is_active' => true]);
+        $this->createRequest([['product_variant_id' => $this->kaosM->id, 'qty_requested' => 5]], ['request_date' => now()->subDays(3)->toDateString(), 'needed_by' => now()->subDay()->toDateString()]);
+        $this->createRequest([['product_variant_id' => $this->kaosM->id, 'qty_requested' => 100]], ['from_warehouse_id' => $sby->id]);
+        $this->createRequest([['product_variant_id' => $this->kaosL->id, 'qty_requested' => 100]], ['from_warehouse_id' => $sby->id]);
+
+        $routes = collect($this->getJson('/api/inventory/requests/sku')->assertOk()->json('routes'));
+        $this->assertSame(['BGR01', 'SBY01'], $routes->pluck('from.code')->all());
+        $this->assertSame([1, 0], $routes->pluck('overdue')->all());
+        $this->assertSame([5, 200], $routes->pluck('remaining')->all());
     }
 
     public function test_permissions_and_warehouse_scope(): void

@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { usePathname } from "next/navigation";
 import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
-import { ArrowLeftIcon, ClipboardDocumentListIcon, InboxArrowDownIcon, PrinterIcon, QrCodeIcon, XCircleIcon } from "@heroicons/react/24/outline";
+import { ArrowLeftIcon, CheckIcon, ClipboardDocumentListIcon, InboxArrowDownIcon, PrinterIcon, QrCodeIcon, XCircleIcon } from "@heroicons/react/24/outline";
 import type { MasterResult, TransferDetail } from "@/lib/types";
 import { clientApi, ClientApiError } from "@/lib/client-api";
 import { num } from "@/lib/format";
@@ -12,7 +12,7 @@ import { Hint } from "@/components/ui/hint";
 import { AppLink } from "@/components/ui/app-link";
 import { useToast } from "@/components/ui/toast";
 import { ActivityHistory } from "@/components/order-detail/activity-history";
-import { DocStatusBadge, InfoCell } from "../doc-shared";
+import { DocStatusBadge, InfoCell, ScanBox } from "../doc-shared";
 import { SelectInput } from "@/components/ui/select-input";
 import { ReceiptPutaway } from "../receipts/receipt-putaway";
 
@@ -48,11 +48,50 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
         // Gudang berlabel koli + SKU punya isi per koli: baris pcs otomatis dirinci jadi koli × isi + pcs lepas.
         const koli = dest.labels_cartons && !i.carton && !!i.per && i.per > 0;
         const per = i.per ?? 0;
-        return [i.id, { qty: String(i.qty), loc: i.to_location_id ? String(i.to_location_id) : "", koli, count: koli ? String(Math.floor(i.qty / per)) : "", per: koli ? String(per) : "", loose: koli ? String(i.qty % per) : "", codes: [] }];
+        // Bin tujuan: pilihan pengirim, kalau kosong bin utama lokasi tetap SKU di gudang tujuan (bisa diubah).
+        const suggested = data.suggested_bins?.[String(i.variant_id)];
+        const loc = i.to_location_id ? String(i.to_location_id) : data.receiving && suggested ? String(suggested) : "";
+        return [i.id, { qty: String(i.qty), loc, koli, count: koli ? String(Math.floor(i.qty / per)) : "", per: koli ? String(per) : "", loose: koli ? String(i.qty % per) : "", codes: [] }];
       }),
     ),
   );
   const patch = (id: number, p: Partial<ReceiveRow>) => setReceived((s) => ({ ...s, [id]: { ...s[id], ...p } }));
+  // Baris yang terakhir disentuh: scan rak mengisi bin baris ini; bila belum ada, semua baris yang masih kosong.
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [allBin, setAllBin] = useState("");
+  const [scanError, setScanError] = useState("");
+  const suggestedCount = data.receiving ? items.filter((i) => !i.to_location_id && data.suggested_bins?.[String(i.variant_id)]).length : 0;
+  /** Isi bin yang sama ke semua baris (onlyEmpty: hanya baris yang belum punya bin). */
+  const applyBinToAll = (loc: string, onlyEmpty = false) => {
+    setAllBin(loc);
+    if (!loc) return;
+    setReceived((s) => Object.fromEntries(Object.entries(s).map(([id, v]) => [id, onlyEmpty && v.loc ? v : { ...v, loc }])));
+  };
+  /** Scan kode rak/bin gudang tujuan: baris aktif, atau semua baris tanpa bin. */
+  const onScanBin = (code: string) => {
+    const loc = data.locations.find((l) => l.code.toUpperCase() === code.toUpperCase());
+    if (!loc) {
+      setScanError(`Kode ${code} bukan bin di ${t.to.code}.`);
+      return;
+    }
+    setScanError("");
+    if (activeId !== null && received[activeId]) patch(activeId, { loc: String(loc.id) });
+    else applyBinToAll(String(loc.id), true);
+    toast.push("success", activeId !== null ? `Bin ${loc.code} dipakai untuk baris aktif.` : `Bin ${loc.code} dipakai untuk semua baris tanpa bin.`);
+  };
+  /** Semua sesuai: jumlah diterima = dikirim di semua baris (rincian koli dihitung ulang). */
+  const allMatch = () =>
+    setReceived((s) =>
+      Object.fromEntries(
+        items.map((i) => {
+          const v = s[i.id];
+          const per = int(v.per);
+          return [i.id, v.koli && per > 0 ? { ...v, count: String(Math.floor(i.qty / per)), loose: String(i.qty % per) } : { ...v, qty: String(i.qty) }];
+        }),
+      ),
+    );
+  // Daftar kode koli per baris dipadatkan jadi ringkasan; dibuka per baris bila perlu.
+  const [openCartons, setOpenCartons] = useState<Record<number, boolean>>({});
 
   const send = async (url: string, body: Record<string, unknown>) => {
     setBusy(true);
@@ -217,7 +256,7 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
 
       <div className="card">
         {data.receiving && (
-          <div className="border-b border-slate-100 px-5 py-3">
+          <div className="border-b border-slate-100 px-5 py-3" id="terima">
             <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
               <InboxArrowDownIcon className="size-5 text-slate-400" /> Terima di {t.to.code}
             </h2>
@@ -231,6 +270,25 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
               )}
               {dest.labels_cartons && " Baris pcs bisa dirinci jadi koli × isi + pcs lepas; tiap koli dapat label QR yang bisa dicetak."}
             </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="receive-tools">
+              <button type="button" className="btn-secondary" onClick={allMatch} data-testid="all-match" title="Isi jumlah diterima = jumlah dikirim di semua baris">
+                <CheckIcon className="size-5 text-emerald-600" /> Semua sesuai
+              </button>
+              <SelectInput className="form-input w-56" value={allBin} aria-label="Samakan bin untuk semua baris" onChange={(e) => applyBinToAll(e.target.value)} data-testid="all-bin">
+                <option value="">{dest.stages_putaway ? "Samakan saran rak semua baris…" : "Samakan bin semua baris…"}</option>
+                {data.locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.code}
+                  </option>
+                ))}
+              </SelectInput>
+              <ScanBox onScan={onScanBin} error={scanError} placeholder={activeId !== null ? "Scan rak untuk baris aktif" : "Scan rak → semua baris tanpa bin"} className="sm:w-64" />
+              {suggestedCount > 0 && (
+                <p className="text-xs text-slate-500" data-testid="suggested-bins-note">
+                  {num(suggestedCount)} baris diisi otomatis dari lokasi tetap SKU di {t.to.code}.
+                </p>
+              )}
+            </div>
           </div>
         )}
         {errors.items && <p className="mx-5 mt-4 text-sm text-rose-600">{errors.items[0]}</p>}
@@ -275,8 +333,10 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
               {items.map((item) => {
                 const row = received[item.id];
                 const short = item.received_qty !== null && item.received_qty < item.qty;
+                const others = item.arrived_cartons.filter((c) => c.id !== item.carton?.id);
+                const cartonsOpen = openCartons[item.id] ?? false;
                 return (
-                  <tr key={item.id} data-testid="item-row">
+                  <tr key={item.id} data-testid="item-row" className={clsx(data.receiving && activeId === item.id && "bg-brand-50/40")} onFocus={data.receiving ? () => setActiveId(item.id) : undefined}>
                     <td className="px-4 py-2.5 font-mono font-medium text-slate-900">
                       {item.sku}
                       {item.request && (
@@ -302,9 +362,24 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
                           · {item.carton.status}
                         </p>
                       )}
-                      {item.arrived_cartons
-                        .filter((c) => c.id !== item.carton?.id)
-                        .map((c) => (
+                      {others.length > 0 && (
+                        <p className="mt-0.5 text-xs font-normal text-violet-700" data-testid="arrived-cartons-summary">
+                          {num(others.length)} koli · {num(others.reduce((s, c) => s + c.qty, 0))} pcs ·{" "}
+                          <button type="button" className="hover:underline" onClick={() => setOpenCartons((o) => ({ ...o, [item.id]: !cartonsOpen }))}>
+                            {cartonsOpen ? "sembunyikan kode" : "lihat kode koli"}
+                          </button>
+                          {data.putaway && (
+                            <>
+                              {" · "}
+                              <a href="#putaway" className="hover:underline">
+                                ke Putaway
+                              </a>
+                            </>
+                          )}
+                        </p>
+                      )}
+                      {cartonsOpen &&
+                        others.map((c) => (
                           <p key={c.id} className="mt-0.5 text-xs font-normal text-violet-700" data-testid="arrived-carton">
                             {c.url ? (
                               <AppLink href={c.url} className="hover:underline">
@@ -478,6 +553,7 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
         )}
       </div>
 
+      {data.putaway && <div id="putaway" />}
       {data.putaway && <ReceiptPutaway endpoint={`/api/inventory/transfers/${t.id}/putaway`} putaway={data.putaway} racks={data.racks} canPutaway={data.can.putaway} />}
 
       <ActivityHistory history={data.history} />

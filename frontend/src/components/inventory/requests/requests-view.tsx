@@ -239,6 +239,13 @@ export function StockRequestsView({ data }: { data: StockRequestList }) {
                                     <Hint text="Total pcs di transfer yang sudah dikirim untuk permintaan ini (transfer batal tidak dihitung)." />
                                 </span>
                             </th>
+                            <th className={`${th} text-right`}>
+                                Dalam{" "}
+                                <span className="whitespace-nowrap">
+                                    Perjalanan{" "}
+                                    <Hint text="Pcs di transfer yang sudah dikirim tapi belum diterima gudang peminta." />
+                                </span>
+                            </th>
                             <th className={`${th} text-right`}>Diterima</th>
                             <th className={`${th} text-right`}>
                                 <span className="whitespace-nowrap">
@@ -314,6 +321,17 @@ export function StockRequestsView({ data }: { data: StockRequestList }) {
                                 <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">
                                     {num(r.sent)}
                                 </td>
+                                <td
+                                    className={clsx(
+                                        "px-4 py-2.5 text-right tabular-nums",
+                                        r.in_transit > 0
+                                            ? "font-medium text-sky-700"
+                                            : "text-slate-400",
+                                    )}
+                                    data-testid="in-transit"
+                                >
+                                    {r.in_transit > 0 ? num(r.in_transit) : "—"}
+                                </td>
                                 <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">
                                     {num(r.received)}
                                 </td>
@@ -331,13 +349,12 @@ export function StockRequestsView({ data }: { data: StockRequestList }) {
                                     <DocStatusBadge status={r.status} />
                                     {r.status.key === "partial" &&
                                         r.remaining === 0 &&
-                                        r.received < r.sent && (
+                                        r.in_transit > 0 && (
                                             <p
                                                 className="mt-0.5 text-xs whitespace-nowrap text-slate-500"
-                                                title="Semua sudah dikirim; sebagian masih dalam perjalanan ke gudang peminta."
+                                                title="Semua sudah dikirim; menunggu diterima gudang peminta."
                                             >
-                                                {num(r.sent - r.received)} pcs
-                                                dalam perjalanan
+                                                menunggu diterima
                                             </p>
                                         )}
                                 </td>
@@ -365,7 +382,7 @@ export function StockRequestsView({ data }: { data: StockRequestList }) {
                         ))}
                         {data.rows.length === 0 && (
                             <EmptyState
-                                colSpan={10}
+                                colSpan={11}
                                 icon={ClipboardDocumentListIcon}
                                 title="Belum ada permintaan barang"
                                 description="Gudang peminta mencatat kebutuhannya di sini; gudang pemasok mengirimnya lewat Transfer Antar Gudang."

@@ -29,6 +29,8 @@ class Transfers
             ->with(['fromWarehouse' => fn ($q) => $q->withoutGlobalScope('warehouse_access'), 'toWarehouse' => fn ($q) => $q->withoutGlobalScope('warehouse_access'), 'creator'])
             ->withSum('items', 'qty')
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
+            // Perlu diterima: Dalam Perjalanan ke gudang yang bisa diakses user (kiriman masuk, bukan kiriman keluar).
+            ->when($request->boolean('inbox'), fn ($q) => $q->where('status', 'sent')->when(WarehouseAccess::ids() !== null, fn ($q) => $q->whereIn('to_warehouse_id', WarehouseAccess::ids() ?? [])))
             ->when($request->filled('warehouse'), fn ($q) => $q->where(fn ($q) => $q->where('from_warehouse_id', $request->integer('warehouse'))->orWhere('to_warehouse_id', $request->integer('warehouse'))))
             ->when($request->filled('from'), fn ($q) => $q->where('from_warehouse_id', $request->integer('from')))
             ->when($request->filled('to'), fn ($q) => $q->where('to_warehouse_id', $request->integer('to')))
@@ -54,7 +56,42 @@ class Transfers
 
     public static function filtered(Request $request): bool
     {
-        return $request->hasAny(['search', 'status', 'warehouse', 'from', 'to', 'creator', 'date_from', 'date_to', 'source', 'request']);
+        return $request->hasAny(['search', 'status', 'inbox', 'warehouse', 'from', 'to', 'creator', 'date_from', 'date_to', 'source', 'request']);
+    }
+
+    /**
+     * Jumlah transfer per status (untuk pil filter) + `inbox` = Dalam Perjalanan ke gudang yang bisa
+     * diakses user (perlu diterima), dalam gudang yang bisa diakses.
+     *
+     * @return array<string, int>
+     */
+    public static function counts(): array
+    {
+        $rows = WarehouseTransfer::query()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+        $ids = WarehouseAccess::ids();
+        $inbox = WarehouseTransfer::query()->where('status', 'sent')->when($ids !== null, fn ($q) => $q->whereIn('to_warehouse_id', $ids ?? []))->count();
+
+        return collect(WarehouseTransfer::STATUSES)->keys()->mapWithKeys(fn ($key) => [$key => (int) ($rows[$key] ?? 0)])->put('inbox', $inbox)->all();
+    }
+
+    /**
+     * Saran bin tujuan saat menerima: bin utama lokasi tetap tiap SKU di gudang tujuan, [id varian => id bin].
+     * Dipakai form Terima web & Android untuk mengisi bin otomatis (baris yang pengirimnya tidak memilih bin).
+     *
+     * @return array<int, int>
+     */
+    public static function suggestedBins(WarehouseTransfer $transfer): array
+    {
+        $variantIds = $transfer->items->pluck('product_variant_id')->unique()->values()->all();
+        $storable = self::receiveLocations($transfer)->pluck('id')->flip();
+
+        return app(FixedBins::class)->for([$transfer->to_warehouse_id], $variantIds)
+            ->mapWithKeys(function ($bins, $key) use ($storable) {
+                $variant = (int) explode(':', $key)[1];
+                $first = $bins->first(fn ($bin) => $storable->has($bin['location_id']));
+
+                return $first ? [$variant => (int) $first['location_id']] : [];
+            })->all();
     }
 
     /** Pilihan filter "Sumber" di daftar transfer. */

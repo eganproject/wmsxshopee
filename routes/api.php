@@ -267,6 +267,8 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::get('requests', [ApiStockRequestController::class, 'index'])->middleware('can:requests.view')->name('requests.index');
         Route::get('requests/form', [ApiStockRequestController::class, 'form'])->middleware('can:requests.create')->name('requests.create');
         Route::get('requests/sku', [ApiStockRequestController::class, 'sku'])->middleware('can:requests.view')->name('requests.sku');
+        Route::get('requests/stock', [ApiStockRequestController::class, 'stock'])->middleware('can:requests.create')->name('requests.stock');
+        Route::get('requests/suggest', [ApiStockRequestController::class, 'suggest'])->middleware('can:requests.create')->name('requests.suggest');
         Route::post('requests', [ApiStockRequestController::class, 'store'])->middleware('can:requests.create')->name('requests.store');
         Route::get('requests/{stockRequest}', [ApiStockRequestController::class, 'show'])->middleware('can:requests.view')->name('requests.show');
         Route::get('requests/{stockRequest}/form', [ApiStockRequestController::class, 'form'])->middleware('can:requests.create')->name('requests.edit');

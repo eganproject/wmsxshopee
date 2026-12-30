@@ -15,6 +15,10 @@
         body { margin: 0; padding: 24px; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f1f1f; background: #fff; }
         .sheet { max-width: 800px; margin: 0 auto; position: relative; }
         header { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #1f1f1f; padding-bottom: 12px; }
+        .head-right { display: flex; gap: 12px; align-items: flex-start; }
+        .qr { width: 72px; height: 72px; flex: none; }
+        .qr svg { display: block; width: 100%; height: 100%; }
+        .qr-hint { font-size: 10px; color: #888; text-align: center; margin-top: 2px; width: 72px; line-height: 1.2; }
         h1 { margin: 0; font-size: 22px; letter-spacing: .02em; }
         .muted { color: #666; }
         .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -64,10 +68,19 @@
                 <h1>SURAT JALAN</h1>
                 <div class="muted">Transfer Antar Gudang · {{ config('app.name') }}</div>
             </div>
-            <div class="right">
-                <div class="mono" style="font-size: 18px; font-weight: 700;">{{ $transfer->deliveryNoteNumber() }}</div>
-                <div class="muted">No. Transfer <span class="mono">{{ $transfer->number }}</span></div>
-                <div class="muted">{{ $transfer->transfer_date->translatedFormat('d F Y') }}</div>
+            <div class="head-right">
+                <div class="right">
+                    <div class="mono" style="font-size: 18px; font-weight: 700;">{{ $transfer->deliveryNoteNumber() }}</div>
+                    <div class="muted">No. Transfer <span class="mono">{{ $transfer->number }}</span></div>
+                    <div class="muted">{{ $transfer->transfer_date->translatedFormat('d F Y') }}</div>
+                </div>
+                @if ($qr = \App\Support\Barcode::qr(\App\Support\ScanCode::transferUrl($transfer->number)))
+                    {{-- QR berisi tautan transfer: penerima scan dari aplikasi Android (Transfer Masuk) atau kamera HP untuk membuka dokumennya. --}}
+                    <div>
+                        <div class="qr">{!! $qr !!}</div>
+                        <div class="qr-hint">Scan untuk terima</div>
+                    </div>
+                @endif
             </div>
         </header>
 

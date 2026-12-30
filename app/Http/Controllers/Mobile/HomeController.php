@@ -39,6 +39,7 @@ class HomeController extends Controller
             'receipts_draft' => $count(GoodsReceipt::where('status', 'draft')),
             'receipts_pending' => $count(GoodsReceipt::where('status', 'pending_approval')),
             'putaway_queue' => $id ? Putaway::queueCount($id) : 0,
+            'transfers_incoming' => $id ? TransferController::incoming($id)->count() : 0,
             'returns_draft' => $count(SalesReturn::where('status', 'draft')),
             'counts_draft' => $count(StockCount::where('status', 'draft')),
             'cartons_active' => $count(Carton::query()->active()),
@@ -114,6 +115,8 @@ class HomeController extends Controller
             $user->can('sales.fulfill') ? ['route' => 'mobile.qc', 'label' => 'QC Kemas', 'icon' => 'pkgcheck', 'tone' => 'vio', 'stat' => 'picking', 'hint' => ':n antre'] : null,
             $user->can('sales.fulfill') ? ['route' => 'mobile.handover', 'label' => 'Serah Terima', 'icon' => 'truck', 'tone' => 'info', 'stat' => 'packed', 'hint' => ':n paket siap'] : null,
             $user->can('receipts.create') ? ['route' => 'mobile.receipts', 'label' => 'Penerimaan', 'icon' => 'inbox', 'tone' => 'ok', 'stat' => 'receipts_draft', 'hint' => ':n draft'] : null,
+            // Transfer Masuk: kiriman antar gudang ke gudang aktif; tampil bila user boleh menerima (hak transfer) atau ada kiriman yang sedang datang.
+            $user->can('inventory.view') && ($user->can('inventory.create') || ($stats['transfers_incoming'] ?? 0) > 0) ? ['route' => 'mobile.transfers', 'label' => 'Transfer Masuk', 'icon' => 'truck', 'tone' => 'amber', 'stat' => 'transfers_incoming', 'hint' => ':n perlu diterima'] : null,
             // Putaway terpisah: hanya gudang yang memakainya (atau masih punya antrean lama).
             $user->can('receipts.putaway') && ($warehouse?->stagesPutaway() || ($stats['putaway_queue'] ?? 0) > 0) ? ['route' => 'mobile.putaway', 'label' => 'Putaway', 'icon' => 'move', 'tone' => 'amber', 'stat' => 'putaway_queue', 'hint' => ':n menunggu'] : null,
             // Hanya tampil bila gudang aktif memakai koli berlabel (ada koli tercatat atau setelannya aktif).

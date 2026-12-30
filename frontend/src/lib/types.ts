@@ -1767,11 +1767,15 @@ export type TransferRow = {
     status: DocStatus;
     creator: string | null;
     /** Nomor Permintaan Barang yang dipenuhi transfer ini. */ requests: string[];
+    /** Kiriman masuk Dalam Perjalanan ke gudang user yang boleh ia terima (tombol Terima di baris). */
+    can_receive: boolean;
     url: string;
 };
 export type TransferList = {
     query: Query;
     filtered: boolean;
+    /** Jumlah per status + `inbox` = Dalam Perjalanan ke gudang user (perlu diterima). */
+    counts: Record<string, number>;
     options: {
         statuses: Option[];
         warehouses: WarehouseOption[];
@@ -1862,6 +1866,7 @@ export type TransferDetail = {
     };
     items: {
         id: number;
+        variant_id: number;
         sku: string;
         product: string;
         name: string | null;
@@ -1898,6 +1903,8 @@ export type TransferDetail = {
     receiving: boolean;
     /** Gudang tujuan mewajibkan bin untuk setiap baris yang diterima (setelan "Lokasi bin wajib diisi"); tidak berlaku bila stok ke Area Terima dulu. */
     bin_required: boolean;
+    /** Bin utama lokasi tetap tiap SKU di gudang tujuan: [id varian => id bin], isi otomatis baris tanpa bin saat menerima. */
+    suggested_bins: Record<string, number>;
     /** Alur gudang tujuan saat menerima. */
     destination: {
         stages_putaway: boolean;
@@ -3831,6 +3838,8 @@ export type StockRequestRow = {
     requested: number;
     sent: number;
     received: number;
+    /** Pcs di transfer Dalam Perjalanan untuk PB ini (dikirim, belum sampai). */
+    in_transit: number;
     remaining: number;
     status: DocStatus;
     can_send: boolean;
@@ -3858,6 +3867,8 @@ export type StockRequestSkuRoute = {
     from: { id: number; code: string; name: string };
     to: { id: number; code: string; name: string };
     requests: number;
+    /** PB terbuka di rute ini yang sudah lewat tanggal kebutuhan. */
+    overdue?: number;
     remaining?: number;
     can_send: boolean;
 };
@@ -3923,6 +3934,32 @@ export type StockRequestForm = {
     };
     urls: { back: string };
 };
+/** Info stok per SKU untuk baris form PB (GET /api/inventory/requests/stock). */
+export type StockRequestStockInfo = {
+    on_hand: number;
+    available: number;
+    supplier_available: number;
+    transit: number;
+    min: number | null;
+    max: number | null;
+};
+/** Saran isi ulang gudang peminta untuk form PB (GET /api/inventory/requests/suggest). */
+export type StockRequestSuggestion = {
+    supply: { id: number; code: string } | null;
+    rows: {
+        variant_id: number;
+        sku: string;
+        name: string;
+        qty: number;
+        qty_label: string | null;
+        available: number;
+        transit: number;
+        min: number | null;
+        max: number | null;
+        source_free: number;
+        urgent: boolean;
+    }[];
+};
 export type StockRequestDetail = {
     request: {
         id: number;
@@ -3946,6 +3983,8 @@ export type StockRequestDetail = {
             requested: number;
             sent: number;
             received: number;
+            /** Pcs di transfer Dalam Perjalanan (dikirim, belum sampai). */
+            in_transit: number;
             remaining: number;
         };
     };
@@ -3960,6 +3999,7 @@ export type StockRequestDetail = {
         requested_label: string | null;
         sent: number;
         received: number;
+        in_transit: number;
         remaining: number;
     }[];
     shipments: {

@@ -6,6 +6,7 @@ import {
     ArrowsRightLeftIcon,
     ExclamationTriangleIcon,
     EyeIcon,
+    InboxArrowDownIcon,
     LightBulbIcon,
     PrinterIcon,
     TruckIcon,
@@ -27,6 +28,28 @@ const th = "h-8 px-4 py-0 font-normal";
 
 export function TransfersView({ data }: { data: TransferList }) {
     const { query } = data;
+    const inbox = query.inbox === "1";
+    const pills: {
+        key: string;
+        label: string;
+        count: number | null;
+        inbox?: boolean;
+        title?: string;
+    }[] = [
+        { key: "", label: "Semua", count: null },
+        {
+            key: "inbox",
+            label: "Perlu diterima",
+            count: data.counts.inbox ?? 0,
+            inbox: true,
+            title: "Dalam Perjalanan ke gudang Anda: tinggal diterima",
+        },
+        ...data.options.statuses.map((s) => ({
+            key: s.value,
+            label: s.label,
+            count: data.counts[s.value] ?? 0,
+        })),
+    ];
 
     return (
         <>
@@ -171,6 +194,56 @@ export function TransfersView({ data }: { data: TransferList }) {
             ))}
 
             <div className="card">
+                <div
+                    className="flex flex-wrap gap-2 border-b border-slate-100 px-4 py-3"
+                    data-testid="status-pills"
+                >
+                    {pills.map((pill) => {
+                        const active = pill.inbox
+                            ? inbox
+                            : !inbox && (query.status ?? "") === pill.key;
+                        return (
+                            <Link
+                                key={pill.key}
+                                href={`${PATH}${withQuery(query, {
+                                    status: pill.inbox
+                                        ? null
+                                        : pill.key || null,
+                                    inbox: pill.inbox ? "1" : null,
+                                    page: null,
+                                })}`}
+                                title={pill.title}
+                                className={clsx(
+                                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium",
+                                    active
+                                        ? "border-brand-600 bg-brand-600 text-white"
+                                        : pill.inbox && (pill.count ?? 0) > 0
+                                          ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                          : "border-slate-200 text-slate-600 hover:bg-slate-50",
+                                )}
+                            >
+                                {pill.inbox && (
+                                    <InboxArrowDownIcon className="size-3.5" />
+                                )}
+                                {pill.label}
+                                {pill.count !== null && (
+                                    <span
+                                        className={clsx(
+                                            "rounded-full px-1.5 tabular-nums",
+                                            active
+                                                ? "bg-white/20"
+                                                : pill.inbox && pill.count > 0
+                                                  ? "bg-amber-200/70 text-amber-900"
+                                                  : "bg-slate-100 text-slate-500",
+                                        )}
+                                    >
+                                        {num(pill.count)}
+                                    </span>
+                                )}
+                            </Link>
+                        );
+                    })}
+                </div>
                 <ListFilters
                     path={PATH}
                     search={query.search ?? ""}
@@ -178,6 +251,7 @@ export function TransfersView({ data }: { data: TransferList }) {
                     filtered={data.filtered}
                     wrap
                 >
+                    {inbox && <input type="hidden" name="inbox" value="1" />}
                     <SelectInput
                         name="status"
                         defaultValue={query.status ?? ""}
@@ -311,8 +385,12 @@ export function TransfersView({ data }: { data: TransferList }) {
                             {data.rows.map((r) => (
                                 <tr
                                     key={r.id}
-                                    className="hover:bg-slate-50/60"
+                                    className={clsx(
+                                        "hover:bg-slate-50/60",
+                                        r.can_receive && "bg-amber-50/40",
+                                    )}
                                     data-testid="row"
+                                    data-receivable={r.can_receive || undefined}
                                 >
                                     <td className="px-4 py-2.5 font-mono font-medium text-slate-900">
                                         <AppLink
@@ -356,6 +434,16 @@ export function TransfersView({ data }: { data: TransferList }) {
                                     </td>
                                     <td className="px-4 py-2.5">
                                         <div className="flex justify-end gap-1">
+                                            {r.can_receive && (
+                                                <AppLink
+                                                    href={`${r.url}#terima`}
+                                                    className="btn-icon text-amber-700 hover:bg-amber-100"
+                                                    title="Terima kiriman ini"
+                                                    data-testid="receive"
+                                                >
+                                                    <InboxArrowDownIcon className="size-5" />
+                                                </AppLink>
+                                            )}
                                             <a
                                                 href={r.delivery_note_url}
                                                 target="_blank"

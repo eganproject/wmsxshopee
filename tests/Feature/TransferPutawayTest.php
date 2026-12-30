@@ -251,6 +251,58 @@ class TransferPutawayTest extends TestCase
         $this->assertSame(['LAMA-1', "{$t2->number}-K02"], Carton::withoutGlobalScope('warehouse_access')->where('warehouse_transfer_id', $t2->id)->orderBy('id')->pluck('code')->all());
     }
 
+    public function test_list_counts_inbox_filter_receive_flag_and_suggested_bins_help_the_receiving_warehouse(): void
+    {
+        WarehouseVariantLocation::create(['warehouse_id' => $this->jakarta->id, 'product_variant_id' => $this->variant->id, 'warehouse_location_id' => $this->binJkt2->id, 'priority' => 1]);
+        $transfer = $this->send([['product_variant_id' => $this->variant->id, 'from_location_id' => $this->looseBgr->id, 'qty' => 7]]);
+
+        // Superadmin melihat semua gudang: pil "Perlu diterima" = 1, baris bisa langsung Terima.
+        $list = $this->getJson('/api/inventory/transfers')->assertOk();
+        $this->assertSame(1, $list->json('counts.sent'));
+        $this->assertSame(1, $list->json('counts.inbox'));
+        $this->assertSame(0, $list->json('counts.completed'));
+        $this->assertTrue($list->json('rows.0.can_receive'));
+        $this->assertCount(1, $this->getJson('/api/inventory/transfers?inbox=1')->json('rows'));
+        $this->assertSame('1', $this->getJson('/api/inventory/transfers?inbox=1')->json('query.inbox'));
+
+        // Detail saat menerima: bin saran per varian = bin utama lokasi tetap di gudang tujuan.
+        $show = $this->getJson("/api/inventory/transfers/{$transfer->id}")->assertOk();
+        $this->assertSame($this->binJkt2->id, $show->json("suggested_bins.{$this->variant->id}"));
+        $this->assertSame($this->variant->id, $show->json('items.0.variant_id'));
+
+        // Staf gudang Bogor saja: kiriman ini bukan untuk gudangnya → inbox 0, tidak bisa Terima.
+        $bgr = User::factory()->create(['is_active' => true]);
+        $bgr->givePermissionTo(['inventory.view', 'inventory.create']);
+        $bgr->syncWarehouseAccess(false, [$this->bogor->id]);
+        $list = $this->actingAs($bgr)->getJson('/api/inventory/transfers')->assertOk();
+        $this->assertSame(0, $list->json('counts.inbox'));
+        $this->assertFalse($list->json('rows.0.can_receive'));
+        $this->assertCount(0, $this->getJson('/api/inventory/transfers?inbox=1')->json('rows'));
+
+        // Setelah diterima kiriman hilang dari inbox dan bin saran tidak dikirim lagi.
+        $this->actingAs($this->admin);
+        $itemId = $transfer->items()->first()->id;
+        $this->postJson("/api/inventory/transfers/{$transfer->id}/receive", ['items' => [$itemId => ['received_qty' => 7, 'to_location_id' => null]]])->assertOk();
+        $this->assertSame(0, $this->getJson('/api/inventory/transfers')->json('counts.inbox'));
+        $this->assertSame([], (array) $this->getJson("/api/inventory/transfers/{$transfer->id}")->json('suggested_bins'));
+    }
+
+    public function test_qr_link_of_the_delivery_note_opens_the_transfer(): void
+    {
+        $transfer = $this->send([['product_variant_id' => $this->variant->id, 'from_location_id' => $this->looseBgr->id, 'qty' => 7]]);
+
+        $url = \App\Support\ScanCode::transferUrl($transfer->number);
+        $this->assertStringEndsWith('/t/'.$transfer->number, $url);
+        // Scanner mengubah tautan QR kembali ke nomor transfer; nomor SJ juga dikenali.
+        $this->assertSame($transfer->number, \App\Support\ScanCode::normalize($url));
+        $this->assertSame($transfer->id, WarehouseTransfer::findByNumber($transfer->deliveryNoteNumber())?->id);
+
+        $this->web()->get(route('inventory.transfers.delivery-note', $transfer))->assertOk()->assertSee('Scan untuk terima')->assertSee('<svg', false);
+        $this->get("/t/{$transfer->number}")->assertRedirect(\App\Support\Frontend::url('inventory.transfers.show', $transfer));
+        $this->get("/t/{$transfer->deliveryNoteNumber()}")->assertRedirect(\App\Support\Frontend::url('inventory.transfers.show', $transfer));
+        $this->get('/t/TAG-TIDAK-ADA')->assertNotFound();
+    }
+
     public function test_fixed_bin_of_the_sku_is_suggested_when_the_sender_picked_no_bin(): void
     {
         WarehouseVariantLocation::create(['warehouse_id' => $this->jakarta->id, 'product_variant_id' => $this->variant->id, 'warehouse_location_id' => $this->binJkt2->id, 'priority' => 1]);

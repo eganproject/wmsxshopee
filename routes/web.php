@@ -55,6 +55,7 @@ use App\Http\Controllers\Mobile\PrintController as MobilePrintController;
 use App\Http\Controllers\Mobile\PutawayController as MobilePutawayController;
 use App\Http\Controllers\Mobile\QcController as MobileQcController;
 use App\Http\Controllers\Mobile\ReceiptController as MobileReceiptController;
+use App\Http\Controllers\Mobile\TransferController as MobileTransferController;
 use App\Http\Controllers\Mobile\ReleaseController as MobileReleaseController;
 use App\Http\Controllers\Mobile\ReportController as MobileReportController;
 use App\Http\Controllers\Mobile\ReturnController as MobileReturnController;
@@ -339,6 +340,8 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
     Route::get('b/{code}', [AreaController::class, 'bin'])->middleware('can:areas.view')->where('code', '[^/]+')->name('areas.bin');
     // Halaman koli (tujuan QR label koli): isi, rak, dan riwayat koli itu.
     Route::get('k/{code}', [CartonController::class, 'qr'])->middleware('can:cartons.view')->where('code', '.+')->name('cartons.qr');
+    // QR di surat jalan: nomor transfer (atau nomor SJ) → halaman detail transfer.
+    Route::get('t/{code}', [WarehouseTransferController::class, 'qr'])->middleware('can:inventory.view')->where('code', '[^/]+')->name('transfers.qr');
 
     // Laporan stok; tiap laporan bisa diekspor ke Excel lewat ?export=xlsx.
     Route::prefix('reports')->name('reports.')->middleware('can:reports.view')->group(function () {
@@ -562,6 +565,11 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::post('receipts/{receipt}/receive', [MobileReceiptController::class, 'mobileReceive'])->middleware('can:receipts.receive')->name('receipts.receive');
         Route::post('receipts/{receipt}/approve', [MobileReceiptController::class, 'mobileApprove'])->middleware('can:receipts.approve')->name('receipts.approve');
         Route::post('receipts/{receipt}/reject', [MobileReceiptController::class, 'mobileReject'])->middleware('can:receipts.approve')->name('receipts.reject');
+
+        // Transfer Masuk: kiriman antar gudang Dalam Perjalanan ke gudang aktif, diterima dari HP (scan QR surat jalan).
+        Route::get('transfers', [MobileTransferController::class, 'index'])->middleware('can:inventory.view')->name('transfers');
+        Route::get('transfers/{transfer}', [MobileTransferController::class, 'show'])->middleware('can:inventory.view')->name('transfers.show');
+        Route::post('transfers/{transfer}/receive', [MobileTransferController::class, 'receive'])->middleware('can:inventory.create')->name('transfers.receive');
 
         // Putaway terpisah: antrean dokumen Menunggu Putaway, scan koli / SKU lalu scan rak.
         Route::get('putaway', [MobilePutawayController::class, 'index'])->middleware('can:receipts.putaway')->name('putaway');

@@ -29,10 +29,12 @@ class WarehouseTransferController extends Controller
         $rows = Transfers::query($request)->paginate(Transfers::PER_PAGE)->withQueryString();
         $user = $request->user();
         $requestNumbers = Transfers::requestNumbers($rows->getCollection());
+        $canReceive = $user->can('inventory.create');
 
         return response()->json([
             'query' => $this->query($request),
             'filtered' => Transfers::filtered($request),
+            'counts' => Transfers::counts(),
             'options' => [
                 'statuses' => collect(WarehouseTransfer::STATUSES)->map(fn ($meta, $key) => ['value' => $key, 'label' => $meta['label']])->values(),
                 'warehouses' => Warehouse::orderBy('code')->get(['id', 'code', 'name'])->map(fn ($w) => ['id' => $w->id, 'code' => $w->code, 'name' => $w->name]),
@@ -71,6 +73,8 @@ class WarehouseTransferController extends Controller
                 'status' => $this->status($t),
                 'creator' => $t->creator?->name,
                 'requests' => $requestNumbers[$t->id] ?? [],
+                // Kiriman masuk yang bisa diterima user ini: tombol Terima langsung dari daftar.
+                'can_receive' => $canReceive && $t->isSent() && Transfers::canReceive($t),
                 'url' => Frontend::url('inventory.transfers.show', $t),
             ])->values(),
             'pagination' => $this->paginated($rows),
@@ -169,6 +173,7 @@ class WarehouseTransferController extends Controller
             ],
             'items' => $transfer->items->values()->map(fn ($item) => [
                 'id' => $item->id,
+                'variant_id' => $item->product_variant_id,
                 'sku' => $item->variant->sku,
                 'product' => $item->variant->product->name,
                 'name' => $item->variant->name,
@@ -202,6 +207,8 @@ class WarehouseTransferController extends Controller
                 'area' => $to->stagesPutaway() ? $to->receivingArea()->code : null,
             ],
             'locations' => $receiving ? Transfers::receiveLocations($transfer)->map(fn ($l) => ['id' => $l->id, 'code' => $l->code])->values() : [],
+            // Bin utama lokasi tetap tiap SKU di gudang tujuan: isi otomatis bin tujuan baris yang belum punya bin.
+            'suggested_bins' => $receiving ? (object) Transfers::suggestedBins($transfer) : (object) [],
             'requests' => $user->can('requests.view') ? StockRequests::summary($transfer) : [],
             'putaway' => $putaway,
             'racks' => $transfer->awaitsPutaway() && $user->can('receipts.putaway')
