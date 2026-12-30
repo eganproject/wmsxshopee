@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { GlowingEffect } from "@/components/ui/glowing-effect";
 import type { Dashboard } from "@/lib/types";
 import { num } from "@/lib/format";
 
@@ -8,7 +9,8 @@ export function MovementChart({ chart }: { chart: Chart }) {
   const height = (value: number) => (value ? Math.max(2, Math.round((value / chart.max) * 1000) / 10) : 0);
 
   return (
-    <div className="card flex flex-col lg:col-span-2">
+    <div className="card relative flex flex-col lg:col-span-2">
+      <GlowingEffect />
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
         <h2 className="text-base font-semibold text-slate-900">Pergerakan Barang 14 Hari</h2>
         <div className="flex items-center gap-4 text-xs text-slate-500">
