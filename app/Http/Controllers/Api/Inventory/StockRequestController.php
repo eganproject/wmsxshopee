@@ -11,6 +11,7 @@ use App\Models\WarehouseTransfer;
 use App\Services\StockRequestService;
 use App\Support\ActivityHistory;
 use App\Support\Frontend;
+use App\Support\Inventory\ItemSummary;
 use App\Support\Inventory\StockRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ class StockRequestController extends Controller
     {
         $rows = StockRequests::query($request)->paginate(StockRequests::PER_PAGE)->withQueryString();
         $user = $request->user();
+        $items = ItemSummary::for($rows->getCollection()->pluck('id'), 'stock_request_items', 'stock_request_id', 'qty_requested');
 
         return response()->json([
             'query' => $this->query($request),
@@ -49,6 +51,7 @@ class StockRequestController extends Controller
                 'sent' => (int) $r->items_sum_qty_sent,
                 'received' => (int) $r->items_sum_qty_received,
                 'in_transit' => (int) $r->items_sum_in_transit,
+                'items' => $items[$r->id] ?? ['items' => [], 'count' => 0, 'more' => 0],
                 'remaining' => max(0, (int) $r->items_sum_qty_requested - (int) $r->items_sum_qty_sent),
                 'status' => $this->status($r),
                 'can_send' => StockRequests::canSend($r, $user),

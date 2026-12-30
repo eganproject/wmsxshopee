@@ -15,7 +15,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AppLink } from "@/components/ui/app-link";
 import { ListFilters, ListFooter } from "@/components/master/list-tools";
-import { DocStatusBadge } from "../doc-shared";
+import { DocItemsCell, DocStatusBadge } from "../doc-shared";
 import { SelectInput } from "@/components/ui/select-input";
 import { DateInput } from "@/components/ui/date-input";
 
@@ -106,6 +106,12 @@ export function ReceiptsView({ data }: { data: ReceiptList }) {
                                 </span>
                             </th>
                             <th className={th}>Gudang</th>
+                            <th className={th}>
+                                <span className="whitespace-nowrap">
+                                    Barang{" "}
+                                    <Hint text="SKU dalam dokumen beserta jumlahnya (pcs diterima + rusak; draft memakai jumlah dipesan), urut jumlah terbesar. Arahkan kursor untuk nama produk dan daftar lengkap." />
+                                </span>
+                            </th>
                             <th className={`${th} text-right`}>
                                 <span className="whitespace-nowrap">
                                     Diterima{" "}
@@ -154,6 +160,9 @@ export function ReceiptsView({ data }: { data: ReceiptList }) {
                                 <td className="px-4 py-2.5 text-slate-600">
                                     {r.warehouse}
                                 </td>
+                                <td className="px-4 py-2.5">
+                                    <DocItemsCell summary={r.items} />
+                                </td>
                                 <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">
                                     {num(r.received)}
                                 </td>
@@ -194,7 +203,7 @@ export function ReceiptsView({ data }: { data: ReceiptList }) {
                         ))}
                         {data.rows.length === 0 && (
                             <EmptyState
-                                colSpan={9}
+                                colSpan={10}
                                 icon={InboxArrowDownIcon}
                                 title="Belum ada penerimaan barang"
                                 description="Catat barang yang datang dari supplier di sini."

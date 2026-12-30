@@ -19,7 +19,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AppLink } from "@/components/ui/app-link";
 import { ListFilters, ListFooter } from "@/components/master/list-tools";
-import { DocStatusBadge } from "../doc-shared";
+import { DocItemsCell, DocStatusBadge } from "../doc-shared";
 import { SelectInput } from "@/components/ui/select-input";
 import { DateInput } from "@/components/ui/date-input";
 
@@ -364,6 +364,12 @@ export function TransfersView({ data }: { data: TransferList }) {
                                 <th className={th}>Tanggal Kirim</th>
                                 <th className={th}>Dari</th>
                                 <th className={th}>Ke</th>
+                                <th className={th}>
+                                    <span className="whitespace-nowrap">
+                                        Barang{" "}
+                                        <Hint text="SKU yang dikirim beserta jumlahnya (pcs), urut jumlah terbesar. Arahkan kursor untuk nama produk dan daftar lengkap." />
+                                    </span>
+                                </th>
                                 <th className={`${th} text-right`}>
                                     Total{" "}
                                     <span className="whitespace-nowrap">
@@ -423,6 +429,9 @@ export function TransfersView({ data }: { data: TransferList }) {
                                     <td className="px-4 py-2.5 text-slate-700">
                                         {r.to ?? "—"}
                                     </td>
+                                    <td className="px-4 py-2.5">
+                                        <DocItemsCell summary={r.items} />
+                                    </td>
                                     <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">
                                         {num(r.qty)}
                                     </td>
@@ -466,7 +475,7 @@ export function TransfersView({ data }: { data: TransferList }) {
                             ))}
                             {data.rows.length === 0 && (
                                 <EmptyState
-                                    colSpan={8}
+                                    colSpan={9}
                                     icon={ArrowsRightLeftIcon}
                                     title="Belum ada transfer"
                                     description="Kirim stok dari satu gudang ke gudang lain dengan surat jalan."

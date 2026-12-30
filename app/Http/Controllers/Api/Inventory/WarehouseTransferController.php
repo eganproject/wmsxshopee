@@ -15,6 +15,7 @@ use App\Support\Frontend;
 use App\Support\Inventory\Cartons;
 use App\Support\Inventory\Putaway;
 use App\Support\Inventory\StockRequests;
+use App\Support\Inventory\ItemSummary;
 use App\Support\Inventory\Transfers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +31,7 @@ class WarehouseTransferController extends Controller
         $user = $request->user();
         $requestNumbers = Transfers::requestNumbers($rows->getCollection());
         $canReceive = $user->can('inventory.create');
+        $items = ItemSummary::for($rows->getCollection()->pluck('id'), 'warehouse_transfer_items', 'warehouse_transfer_id', 'qty');
 
         return response()->json([
             'query' => $this->query($request),
@@ -70,6 +72,7 @@ class WarehouseTransferController extends Controller
                 'from' => $t->fromWarehouse?->code,
                 'to' => $t->toWarehouse?->code,
                 'qty' => (int) $t->items_sum_qty,
+                'items' => $items[$t->id] ?? ['items' => [], 'count' => 0, 'more' => 0],
                 'status' => $this->status($t),
                 'creator' => $t->creator?->name,
                 'requests' => $requestNumbers[$t->id] ?? [],

@@ -1478,6 +1478,14 @@ export type LocationOption = {
     active?: boolean;
 };
 
+/** Ringkasan barang sebuah dokumen untuk kolom "Barang" di daftar: SKU digabung per varian, urut qty terbesar. */
+export type DocItemsSummary = {
+    items: { sku: string; name: string; qty: number }[];
+    /** Jumlah SKU berbeda di dokumen. */
+    count: number;
+    /** SKU yang tidak ikut dikirim API karena melewati batas. */
+    more: number;
+};
 export type ReceiptRow = {
     id: number;
     number: string;
@@ -1487,6 +1495,7 @@ export type ReceiptRow = {
     warehouse: string | null;
     received: number;
     damaged: number;
+    items: DocItemsSummary;
     status: DocStatus;
     is_draft: boolean;
     url: string;
@@ -1764,6 +1773,7 @@ export type TransferRow = {
     from: string | null;
     to: string | null;
     qty: number;
+    items: DocItemsSummary;
     status: DocStatus;
     creator: string | null;
     /** Nomor Permintaan Barang yang dipenuhi transfer ini. */ requests: string[];
@@ -3840,6 +3850,7 @@ export type StockRequestRow = {
     received: number;
     /** Pcs di transfer Dalam Perjalanan untuk PB ini (dikirim, belum sampai). */
     in_transit: number;
+    items: DocItemsSummary;
     remaining: number;
     status: DocStatus;
     can_send: boolean;

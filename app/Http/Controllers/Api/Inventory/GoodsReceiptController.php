@@ -15,6 +15,7 @@ use App\Support\DocumentNumber;
 use App\Support\Frontend;
 use App\Support\Inventory\Cartons;
 use App\Support\Inventory\GoodsReceipts;
+use App\Support\Inventory\ItemSummary;
 use App\Support\Inventory\Putaway;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +31,8 @@ class GoodsReceiptController extends Controller
     {
         $rows = GoodsReceipts::query($request)->paginate(GoodsReceipts::PER_PAGE)->withQueryString();
         $user = $request->user();
+        // Draft belum punya jumlah diterima: pakai jumlah dipesan sebagai gambaran isi dokumen.
+        $items = ItemSummary::for($rows->getCollection()->pluck('id'), 'goods_receipt_items', 'goods_receipt_id', 'CASE WHEN qty_received + qty_damaged > 0 THEN qty_received + qty_damaged ELSE qty_ordered END');
 
         return response()->json([
             'query' => $this->query($request),
@@ -48,6 +51,7 @@ class GoodsReceiptController extends Controller
                 'warehouse' => $r->warehouse?->code,
                 'received' => (int) $r->items_sum_qty_received,
                 'damaged' => (int) $r->items_sum_qty_damaged,
+                'items' => $items[$r->id] ?? ['items' => [], 'count' => 0, 'more' => 0],
                 'status' => $this->status($r),
                 'is_draft' => $r->isDraft(),
                 'url' => Frontend::url('inventory.receipts.show', $r),

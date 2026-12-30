@@ -168,6 +168,12 @@ class StockRequestTest extends TestCase
         $rows = collect($this->getJson('/api/inventory/requests')->assertOk()->json('rows'))->keyBy('number');
         $this->assertSame(22, $rows[$pb1->number]['in_transit']);
         $this->assertSame(36, $rows[$pb2->number]['in_transit']);
+        // Kolom Barang: SKU + qty diminta per varian, urut jumlah terbesar.
+        $this->assertSame([['KAOS-M', 24], ['KAOS-L', 10]], collect($rows[$pb1->number]['items']['items'])->map(fn ($i) => [$i['sku'], $i['qty']])->all());
+        $this->assertSame(2, $rows[$pb1->number]['items']['count']);
+        $tRow = collect($this->getJson('/api/inventory/transfers')->json('rows'))->firstWhere('number', $transfer->number);
+        $this->assertSame([['KAOS-M', 48], ['KAOS-L', 15]], collect($tRow['items']['items'])->map(fn ($i) => [$i['sku'], $i['qty']])->all());
+        $this->assertSame(0, $tRow['items']['more']);
         $this->assertTrue($detail->json('can.send'));
         $this->assertFalse($detail->json('can.edit'));
         $this->assertStringContainsString("request={$pb1->id}", $detail->json('urls.send'));

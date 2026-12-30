@@ -24,7 +24,7 @@ import {
     SelectCell,
     useSelection,
 } from "@/components/master/list-tools";
-import { DocStatusBadge } from "../doc-shared";
+import { DocItemsCell, DocStatusBadge } from "../doc-shared";
 
 const PATH = "/inventori/permintaan";
 const th = "h-8 px-4 py-0 font-normal";
@@ -232,6 +232,12 @@ export function StockRequestsView({ data }: { data: StockRequestList }) {
                                     <Hint text="Gudang pemasok mengirim barang ke gudang peminta." />
                                 </span>
                             </th>
+                            <th className={th}>
+                                <span className="whitespace-nowrap">
+                                    Barang{" "}
+                                    <Hint text="SKU yang diminta beserta jumlahnya (pcs), urut jumlah terbesar. Arahkan kursor untuk nama produk dan daftar lengkap." />
+                                </span>
+                            </th>
                             <th className={`${th} text-right`}>Diminta</th>
                             <th className={`${th} text-right`}>
                                 <span className="whitespace-nowrap">
@@ -315,6 +321,9 @@ export function StockRequestsView({ data }: { data: StockRequestList }) {
                                     <span className="text-slate-400">→</span>{" "}
                                     {r.to.code ?? "—"}
                                 </td>
+                                <td className="px-4 py-2.5">
+                                    <DocItemsCell summary={r.items} />
+                                </td>
                                 <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">
                                     {num(r.requested)}
                                 </td>
@@ -382,7 +391,7 @@ export function StockRequestsView({ data }: { data: StockRequestList }) {
                         ))}
                         {data.rows.length === 0 && (
                             <EmptyState
-                                colSpan={11}
+                                colSpan={12}
                                 icon={ClipboardDocumentListIcon}
                                 title="Belum ada permintaan barang"
                                 description="Gudang peminta mencatat kebutuhannya di sini; gudang pemasok mengirimnya lewat Transfer Antar Gudang."
