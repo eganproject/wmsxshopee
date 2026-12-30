@@ -13,6 +13,7 @@ use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Support\Activity;
 use App\Support\ActivityHistory;
+use App\Support\DocumentNumber;
 use App\Support\Frontend;
 use App\Support\Inventory\Cartons;
 use App\Support\Inventory\GoodsReceipts;
@@ -84,7 +85,7 @@ class GoodsReceiptController extends Controller
             'record' => [
                 'id' => $receipt?->id,
                 'number' => $receipt?->number,
-                'example_number' => GoodsReceipt::PREFIX.now()->format('ym').'-001',
+                'example_number' => DocumentNumber::example(GoodsReceipt::PREFIX),
                 'supplier_id' => $receipt?->supplier_id,
                 'warehouse_id' => $receipt?->warehouse_id ?? ($warehouses->count() === 1 ? $warehouses->first()->id : null),
                 'receipt_date' => ($receipt?->receipt_date ?? now())->toDateString(),

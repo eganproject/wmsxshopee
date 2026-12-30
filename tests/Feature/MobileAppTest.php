@@ -367,7 +367,7 @@ class MobileAppTest extends TestCase
             ->assertJsonPath('putaway.0.location', 'A01-01-01');
 
         $receipt = GoodsReceipt::firstOrFail();
-        $this->assertSame('received', $receipt->status);
+        $this->assertSame('completed', $receipt->status);
         $this->assertSame(25, (int) Stock::where('product_variant_id', $this->kaosL->id)->whereNull('warehouse_location_id')->value('qty'));
         $this->assertSame(23, (int) Stock::where('product_variant_id', $this->kaosM->id)->where('warehouse_location_id', $this->bin->id)->value('qty'));
         $this->get("/m/receipts/{$receipt->id}")->assertOk()->assertSee('Tanpa bin');

@@ -220,6 +220,19 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                   </p>
                 </div>
               )}
+              {data.sku_excess && data.sku_excess.length > 0 && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" data-testid="sku-excess">
+                  <p className="font-medium">Sebagian jumlah tidak ikut karena melebihi sisa permintaan:</p>
+                  <ul className="mt-1 list-disc pl-5">
+                    {data.sku_excess.map((x) => (
+                      <li key={x.variant_id}>
+                        <span className="font-mono">{x.sku}</span>: diminta kirim {x.qty + x.allocated}, sisa PB hanya {x.allocated}, kelebihan {x.qty} pcs tidak dibuat barisnya. Kalau memang mau
+                        mengirim lebih, tambahkan sebagai baris baru di luar permintaan.
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {data.request_invalid && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" data-testid="request-invalid">
                   Permintaan yang dipilih tidak bisa digabung: pastikan semuanya masih terbuka, gudang pemasok dan peminta sama, dan Anda punya akses ke gudang pemasok.

@@ -243,9 +243,9 @@ class GoodsReceipts
     }
 
     /**
-     * Ubah status jadi Diterima dan catat Barang Masuk untuk qty kondisi baik;
-     * barang rusak masuk Stok Rusak gudang. Gudang putaway terpisah: stok masuk
-     * Area Terima dan status jadi Menunggu Putaway.
+     * Catat Barang Masuk untuk qty kondisi baik (barang rusak masuk Stok Rusak gudang)
+     * dan tandai dokumen Selesai. Gudang putaway terpisah: stok masuk Area Terima dan
+     * status jadi Menunggu Putaway dulu; Selesai setelah semua naik rak.
      *
      * @throws ValidationException
      */
@@ -296,11 +296,15 @@ class GoodsReceipts
                     'notes' => "Rusak saat diterima dari {$receipt->supplier->name}",
                 ])->values()->all(), $userId);
 
+            // Satu status akhir untuk semua gudang: Selesai. Gudang naik rak langsung selesai saat
+            // diterima; gudang putaway terpisah lewat Menunggu Putaway dulu sampai semua naik rak.
+            $staged = $area && $lines->isNotEmpty();
             $receipt->update([
-                'status' => $area && $lines->isNotEmpty() ? 'putaway' : 'received',
+                'status' => $staged ? 'putaway' : 'completed',
                 'stock_movement_id' => $movement?->id,
                 'received_by' => $userId,
                 'received_at' => now(),
+                'completed_at' => $staged ? null : now(),
             ]);
 
             // Gudang koli berlabel: satu baris koli per koli fisik (kode QR, isi, rak).

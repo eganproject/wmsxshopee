@@ -116,9 +116,7 @@ class ShipmentHandover extends Model
     /** Nomor per bulan, cth. ST2610-001. Panggil di dalam transaksi. */
     public static function nextNumber(): string
     {
-        $prefix = self::PREFIX.now()->format('ym').'-';
-
-        return DocumentNumber::next(self::withoutGlobalScope('warehouse_access'), $prefix, 3);
+        return DocumentNumber::nextMonthly(self::withoutGlobalScope('warehouse_access'), self::PREFIX);
     }
 
     public function activityModule(): string

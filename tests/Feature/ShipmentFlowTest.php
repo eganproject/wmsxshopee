@@ -14,6 +14,8 @@ use App\Models\Stock;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\AlertService;
+use App\Services\SalesOrderService;
 use App\Services\StockService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -606,7 +608,7 @@ class ShipmentFlowTest extends TestCase
         $shopee = $this->shopeeOrder('H1', ['tracking_number' => 'SPX-S', 'courier_id' => $spx->id]);
         foreach ([$a, $b, $shopee] as $order) {
             $this->pick($order);
-            app(\App\Services\SalesOrderService::class)->pack($order);
+            app(SalesOrderService::class)->pack($order);
         }
 
         $this->get('/sales/handovers')->assertOk()->assertSeeText('Scan Resi / No. Pesanan');
@@ -647,7 +649,7 @@ class ShipmentFlowTest extends TestCase
         $spx = Courier::where('code', 'SPX')->firstOrFail();
         $shopee = $this->shopeeOrder('M1', ['tracking_number' => 'SPX-M', 'courier_id' => $spx->id]);
         $this->pick($shopee);
-        app(\App\Services\SalesOrderService::class)->pack($shopee);
+        app(SalesOrderService::class)->pack($shopee);
         $ship = fn () => $this->post("/sales/orders/{$shopee->id}/ship", ['courier_id' => $spx->id, 'tracking_number' => 'SPX-M']);
 
         $ship()->assertSessionHasErrors(['code' => "{$shopee->number}: pengiriman belum diatur di Shopee. Atur pickup / drop off dulu."]);
@@ -674,7 +676,7 @@ class ShipmentFlowTest extends TestCase
 
         $packed = $this->shopeeOrder('C2', ['tracking_number' => 'SPX-C2']);
         $this->pick($packed);
-        app(\App\Services\SalesOrderService::class)->pack($packed);
+        app(SalesOrderService::class)->pack($packed);
         $packed->update(['shopee_order_status' => 'IN_CANCEL']);
 
         $this->assertSame('Pembeli minta batal: tahan paket, jangan serahkan ke kurir', $packed->fresh()->syncIssue());
@@ -686,7 +688,7 @@ class ShipmentFlowTest extends TestCase
             ->assertSee('2 pesanan diajukan batal oleh pembeli, 1 sudah dikemas')
             ->assertSee($packed->number)->assertSee($picking->number);
 
-        $groups = app(\App\Services\AlertService::class)->groups($this->admin);
+        $groups = app(AlertService::class)->groups($this->admin);
         $this->assertSame(2, $groups['cancel_requests']['count']);
         $this->get('/notifications')->assertOk()->assertSee('Pembeli minta batal')->assertSee('Sudah dikemas: tahan paket');
 

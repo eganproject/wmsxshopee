@@ -107,7 +107,7 @@ class StockAdjustmentTest extends TestCase
         $adjustment = StockAdjustment::sole();
 
         $this->assertSame('draft', $adjustment->status);
-        $this->assertMatchesRegularExpression('/^PNY\d{4}-001$/', $adjustment->number);
+        $this->assertMatchesRegularExpression('/^PNY-\d{6}-0001$/', $adjustment->number);
         $this->assertSame(10, $this->qty());
         $this->assertSame(1, StockMovement::count());
 

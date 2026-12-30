@@ -1227,6 +1227,8 @@ export type TransferForm = {
   request_invalid: boolean;
   /** Baris diisi dari tampilan Permintaan per SKU (jumlah pilihan petugas dibagi otomatis ke PB). */
   request_by_sku?: boolean;
+  /** Jumlah per SKU dari tampilan Per SKU yang melebihi sisa PB dan tidak ikut jadi baris. */
+  sku_excess?: { variant_id: number; sku: string; qty: number; allocated: number }[];
   options: {
     sources: { id: number; label: string }[];
     destinations: { id: number; label: string }[];

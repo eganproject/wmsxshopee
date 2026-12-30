@@ -100,9 +100,9 @@ class SalesOrderTest extends TestCase
         $this->post('/sales/orders', $this->payload(['action' => 'confirm']))->assertSessionHasNoErrors();
 
         $order = SalesOrder::firstOrFail();
-        $this->assertSame('SO'.now()->format('ym').'-001', $order->number);
+        $this->assertSame('SO-'.now()->format('Ym').'-0001', $order->number);
         $this->assertSame('confirmed', $order->status);
-        $this->get("/sales/orders/{$order->id}")->assertOk()->assertSee('SO'.now()->format('ym').'-001');
+        $this->get("/sales/orders/{$order->id}")->assertOk()->assertSee('SO-'.now()->format('Ym').'-0001');
         $this->get("/sales/orders/{$order->id}/pick-list")->assertOk()->assertSee('A01-01-01');
 
         // Konfirmasi tidak mengubah stok fisik, hanya mencadangkan.

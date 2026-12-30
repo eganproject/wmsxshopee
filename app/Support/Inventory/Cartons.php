@@ -287,7 +287,7 @@ class Cartons
      * Dipakai Transfer Antar Gudang: baris pcs tanpa scan koli hanya boleh mengambil stok
      * lepas; isi koli ber-QR harus dikirim dengan scan QR koli (baris koli utuh).
      *
-     * @return Collection<string, array{variant_id: int, location_id: ?int, stock: int, carton_pcs: int, cartons: int, loose: int}>  kunci "variant:location"
+     * @return Collection<string, array{variant_id: int, location_id: ?int, stock: int, carton_pcs: int, cartons: int, loose: int}> kunci "variant:location"
      */
     public static function looseByLocation(int $warehouseId): Collection
     {

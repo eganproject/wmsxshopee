@@ -88,7 +88,7 @@
                 @if ($order->number)
                     Nomor <span class="font-mono font-medium text-slate-700">{{ $order->number }}</span>
                 @else
-                    Nomor dibuat otomatis saat disimpan, cth. {{ ($outbound ? \App\Models\SalesOrder::OUTBOUND_PREFIX : \App\Models\SalesOrder::PREFIX).now()->format('ym') }}-001.
+                    Nomor dibuat otomatis saat disimpan, cth. {{ \App\Support\DocumentNumber::example($outbound ? \App\Models\SalesOrder::OUTBOUND_PREFIX : \App\Models\SalesOrder::PREFIX) }}.
                 @endif
             </p>
         </div>

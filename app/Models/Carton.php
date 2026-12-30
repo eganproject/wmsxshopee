@@ -132,7 +132,7 @@ class Carton extends Model
         return ScanCode::cartonUrl($this->code);
     }
 
-    /** Kode koli buatan Optima: nomor penerimaan + urutan, cth. GR2612-0012-K03. */
+    /** Kode koli buatan Optima: nomor penerimaan + urutan, cth. GR-202612-0012-K03. */
     public static function makeCode(string $receiptNumber, int $sequence): string
     {
         return sprintf('%s-K%02d', $receiptNumber, $sequence);

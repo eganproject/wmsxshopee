@@ -88,8 +88,8 @@ class ReceivingQueueReport extends Report
         $totals = (clone $base)->reorder()->toBase()
             ->selectRaw("SUM(CASE WHEN goods_receipts.status = 'pending_approval' THEN 1 ELSE 0 END) as approval_docs,
                 SUM(CASE WHEN goods_receipts.status = 'putaway' THEN 1 ELSE 0 END) as putaway_docs,
-                SUM(CASE WHEN goods_receipts.status = 'completed' THEN 1 ELSE 0 END) as completed_docs,
-                SUM(CASE WHEN goods_receipts.status = 'received' THEN 1 ELSE 0 END) as received_docs,
+                SUM(CASE WHEN goods_receipts.status = 'completed' AND goods_receipts.receiving_putaway = 'staged' THEN 1 ELSE 0 END) as completed_docs,
+                SUM(CASE WHEN goods_receipts.status = 'completed' AND COALESCE(goods_receipts.receiving_putaway, 'direct') <> 'staged' THEN 1 ELSE 0 END) as received_docs,
                 MIN(CASE WHEN goods_receipts.status = 'pending_approval' THEN goods_receipts.submitted_at END) as oldest_approval,
                 MIN(CASE WHEN goods_receipts.status = 'putaway' THEN goods_receipts.received_at END) as oldest_putaway")
             ->first();
@@ -104,7 +104,7 @@ class ReceivingQueueReport extends Report
             ->whereIn('goods_receipt_id', (clone $base)->reorder()->select('goods_receipts.id'))->count();
 
         // Lama putaway: diterima ke Area Terima → semua naik rak, dihitung di PHP (SQLite & MySQL beda fungsi tanggal).
-        $completed = (clone $base)->reorder()->where('status', 'completed')->whereNotNull('completed_at')->whereNotNull('received_at')->get(['received_at', 'completed_at']);
+        $completed = (clone $base)->reorder()->where('status', 'completed')->where('receiving_putaway', 'staged')->whereNotNull('completed_at')->whereNotNull('received_at')->get(['received_at', 'completed_at']);
         $totals->avg_putaway_hours = $completed->isEmpty() ? null : $completed->avg(fn ($r) => $r->received_at->diffInMinutes($r->completed_at, true)) / 60;
 
         return $totals;
@@ -125,9 +125,9 @@ class ReceivingQueueReport extends Report
             'putaway' => $receipt->received_at
                 ? ['text' => self::duration($receipt->received_at), 'sub' => 'di Area Terima', 'tone' => $receipt->received_at->lt(now()->subDay()) ? 'rose' : 'amber']
                 : ['text' => null, 'tone' => 'muted'],
-            'completed' => $receipt->received_at && $receipt->completed_at
+            'completed' => $receipt->stagesPutaway() && $receipt->received_at && $receipt->completed_at
                 ? ['text' => self::duration($receipt->received_at, $receipt->completed_at), 'sub' => 'lama putaway', 'tone' => 'emerald']
-                : ['text' => null, 'tone' => 'muted'],
+                : ['text' => 'langsung ke rak', 'tone' => 'muted'],
             default => ['text' => 'langsung ke rak', 'tone' => 'muted'],
         };
     }
@@ -138,7 +138,7 @@ class ReceivingQueueReport extends Report
             ['No. Penerimaan', 'Gudang', 'Supplier', 'Ref. Supplier', 'Status', 'Diajukan', 'Disetujui Oleh', 'Diterima', 'Selesai Putaway', 'Qty Diterima', 'Sisa Putaway', 'Koli Menunggu', 'Lama (jam)'],
             $this->query()->lazy(200)->map(function (GoodsReceipt $r) {
                 $start = $r->status === 'pending_approval' ? $r->submitted_at : $r->received_at;
-                $end = $r->status === 'completed' ? $r->completed_at : ($r->status === 'received' ? $start : now());
+                $end = $r->status === 'completed' ? ($r->stagesPutaway() ? $r->completed_at : $start) : now();
 
                 return [
                     $r->number, $r->warehouse?->code, $r->supplier?->name, $r->supplier_reference ?? '', $r->statusLabel(),

@@ -244,6 +244,11 @@ class StockRequestTest extends TestCase
         $this->assertSame(0, $pb2->fresh()->items->first()->remaining());
         $this->assertSame([590], collect($this->getJson('/api/inventory/requests/sku')->json('rows'))->pluck('remaining')->all());
 
+        // Jumlah melebihi sisa PB tidak jadi baris, tapi diberitahukan (sku_excess) agar tidak diabaikan diam-diam.
+        $form = $this->getJson("/api/inventory/transfers/form?from={$this->bogor->id}&to={$this->jakarta->id}&sku={$this->kaosL->id}:600")->assertOk();
+        $this->assertSame([590], collect($form->json('record.items'))->pluck('qty')->all());
+        $this->assertSame([['variant_id' => $this->kaosL->id, 'sku' => 'KAOS-L', 'qty' => 10, 'allocated' => 590]], $form->json('sku_excess'));
+
         // Parameter sku tanpa alokasi (SKU tidak diminta) → form dianggap tidak valid.
         $this->assertTrue($this->getJson("/api/inventory/transfers/form?from={$this->bogor->id}&to={$this->jakarta->id}&sku={$this->kaosM->id}:5")->json('request_invalid'));
 

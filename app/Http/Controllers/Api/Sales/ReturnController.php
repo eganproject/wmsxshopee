@@ -8,6 +8,7 @@ use App\Models\SalesReturn;
 use App\Models\Warehouse;
 use App\Services\StockService;
 use App\Support\ActivityHistory;
+use App\Support\DocumentNumber;
 use App\Support\Frontend;
 use App\Support\Sales\Returns;
 use Illuminate\Http\JsonResponse;
@@ -119,7 +120,7 @@ class ReturnController extends Controller
                 'locations' => $data['locations'],
                 'variants' => $data['variants'],
                 'today' => now()->toDateString(),
-                'number_example' => SalesReturn::PREFIX.now()->format('ym').'-001',
+                'number_example' => DocumentNumber::example(SalesReturn::PREFIX),
             ],
             'can' => ['receive' => $request->user()->can('returns.receive')],
             'urls' => [

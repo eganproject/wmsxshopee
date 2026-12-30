@@ -10,7 +10,6 @@ use App\Models\SalesOrder;
 use App\Models\Stock;
 use App\Models\WarehouseLocation;
 use App\Support\Barcodes;
-use App\Support\Inventory\Cartons;
 use App\Support\ScanCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
