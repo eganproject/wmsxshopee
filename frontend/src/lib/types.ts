@@ -243,6 +243,8 @@ export type Option = { value: string; label: string };
 export type OrderList = {
     query: Query;
     default_dates: boolean;
+    /** Saklar Semua / Instan / Ekspedisi di atas tab status (param `speed`: '' | fast | regular). */
+    speed_groups: { key: string; label: string; hint: string; total: number }[];
     tabs: {
         key: string;
         label: string;
@@ -339,6 +341,7 @@ export type OrderList = {
         labels: string;
         pick_list_bulk: string;
         invoice: string;
+        pending_tracking: string;
         saved_filter_store: string;
     };
 };
@@ -4033,4 +4036,36 @@ export type StockRequestDetail = {
     can: { send: boolean; edit: boolean; close: boolean; reopen: boolean };
     urls: { list: string; edit: string; send: string; transfers: string };
     history: ActivityHistoryData;
+};
+
+/** Halaman Cek Resi Pending (/pesanan/resi-pending): resi terbit sebelum hari ini yang belum beres. */
+export type PendingTrackingRow = {
+    id: number;
+    number: string;
+    url: string;
+    status: string;
+    status_label: string;
+    customer: string;
+    channel: string;
+    platform: "shopee" | "tiktok" | null;
+    marketplace_status: string | null;
+    warehouse: string | null;
+    courier: string | null;
+    speed: string | null;
+    tracking_number: string | null;
+    label_printed: boolean;
+    since: string | null;
+    since_label: string | null;
+    days: number | null;
+};
+
+export type PendingTracking = {
+    query: Query;
+    before: string;
+    sections: {
+        not_handed: { total: number; orders: PendingTrackingRow[] };
+        not_scanned: { total: number; orders: PendingTrackingRow[] };
+    };
+    warehouses: { id: number; code: string; name: string }[];
+    urls: { orders: string; handovers: string; awaiting_courier_list: string };
 };

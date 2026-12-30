@@ -22,6 +22,7 @@ use App\Support\Sales\OrderDetail;
 use App\Support\Sales\OrderList;
 use App\Support\Sales\OrderRow;
 use App\Support\Sales\Orders;
+use App\Support\Sales\PendingTracking;
 use App\Support\Sales\Picking;
 use App\Support\Sales\SavedFilters;
 use App\Support\SkuTargets;
@@ -98,6 +99,7 @@ class OrderController extends Controller
         return response()->json([
             'query' => collect($request->query())->except('page')->filter(fn ($v) => is_string($v) && $v !== '')->all(),
             'default_dates' => $defaultDates,
+            'speed_groups' => OrderList::speedGroups($request),
             'tabs' => collect(['' => ['label' => 'Semua', 'hint' => 'Seluruh pesanan manual, Shopee dan TikTok sesuai filter yang sedang dipakai, dari Draft sampai Batal.', 'next' => null]] + SalesOrder::LIST_TABS)
                 ->map(fn (array $meta, string $key) => [
                     'key' => $key,
@@ -202,9 +204,16 @@ class OrderController extends Controller
                 'labels' => route('sales.orders.shipping-labels'),
                 'pick_list_bulk' => route('sales.orders.pick-list.bulk'),
                 'invoice' => route('sales.orders.invoice'),
+                'pending_tracking' => Frontend::url('sales.orders.pending-tracking'),
                 'saved_filter_store' => route('api.sales.orders.saved-filters.store'),
             ],
         ]);
+    }
+
+    /** Halaman "Cek Resi Pending": resi terbit sebelum hari ini yang belum diserahkan / belum discan kurir. */
+    public function pendingTracking(Request $request): JsonResponse
+    {
+        return response()->json(PendingTracking::payload($request));
     }
 
     /** Isi modal "Catatan Pembeli": pesanan Dikonfirmasi yang punya catatan, ikut filter daftar. */

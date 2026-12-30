@@ -398,6 +398,7 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('orders/buyer-notes', [SalesOrderController::class, 'buyerNotes'])->middleware('can:sales.view')->name('orders.buyer-notes');
         Route::get('orders/pick-list', [SalesOrderController::class, 'pickListBulk'])->middleware('can:sales.view')->name('orders.pick-list.bulk');
         Route::get('orders/manual', [SalesOrderController::class, 'manual'])->middleware('can:sales.view')->name('orders.manual');
+        Route::get('orders/pending-tracking', [SalesOrderController::class, 'pendingTracking'])->middleware('can:sales.view')->name('orders.pending-tracking');
         Route::get('orders/invoice', [SalesOrderController::class, 'invoice'])->middleware('can:sales.view')->name('orders.invoice');
         Route::get('orders/shipping-labels/part', [ShipmentController::class, 'labelPart'])->middleware('can:sales.fulfill')->name('orders.shipping-labels.part');
         Route::get('orders/{order}', [SalesOrderController::class, 'show'])->middleware('can:sales.view')->name('orders.show');

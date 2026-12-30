@@ -192,6 +192,18 @@ class SalesOrder extends Model
     ];
 
     /**
+     * Saklar Instan / Ekspedisi di atas daftar pesanan (gudang memproses keduanya di meja terpisah).
+     * 'fast' = gabungan Same Day + Instan + Instan Prioritas; 'regular' = ekspedisi biasa (sama dengan chip Reguler).
+     */
+    public const SPEED_GROUPS = [
+        'fast' => ['label' => 'Instan', 'hint' => 'Semua pesanan layanan cepat: Same Day, Instan dan Instan Prioritas. Harus diserahkan ke kurir hari itu juga.'],
+        'regular' => ['label' => 'Ekspedisi', 'hint' => 'Pesanan dikirim kurir dengan layanan biasa (bukan Instant / Same Day), termasuk yang kurirnya belum diatur. Pesanan diambil pembeli tidak termasuk.'],
+    ];
+
+    /** Kunci chip ekspedisi yang termasuk kelompok Instan (saklar 'fast'). */
+    public const FAST_SPEEDS = ['same_day', 'instant', 'instant_priority'];
+
+    /**
      * Chip filter ekspedisi di daftar pesanan, sesuai urutan tampil. Diambil pembeli tidak masuk mana pun.
      */
     public const EXPEDITION_FILTERS = [
@@ -959,8 +971,21 @@ class SalesOrder extends Model
             'same_day' => $query->where($has('same_day'))->whereNot($has('priority')),
             'instant' => $query->where($has('instant'))->whereNot($has('same_day'))->whereNot($has('priority')),
             'regular' => $query->where('delivery_type', 'courier')->whereNot($fast),
+            'fast' => $query->where($fast),
             default => null,
         };
+    }
+
+    /** Nilai parameter `speed` yang dikenal: chip ekspedisi atau saklar Instan / Ekspedisi. */
+    public static function isSpeedFilter(?string $speed): bool
+    {
+        return isset(self::EXPEDITION_FILTERS[(string) $speed]) || isset(self::SPEED_GROUPS[(string) $speed]);
+    }
+
+    /** Label filter `speed` untuk ringkasan ekspor / judul. */
+    public static function speedLabel(?string $speed): ?string
+    {
+        return self::EXPEDITION_FILTERS[(string) $speed]['label'] ?? self::SPEED_GROUPS[(string) $speed]['label'] ?? null;
     }
 
     /** Pesanan dengan layanan Instant / Same Day / Instan Prioritas (bukan reguler). */

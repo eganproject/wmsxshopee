@@ -1,0 +1,125 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Courier;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\SalesOrder;
+use App\Models\ShopeeShop;
+use App\Models\Unit;
+use App\Models\User;
+use App\Models\Warehouse;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** Saklar Instan / Ekspedisi (speed=fast|regular) dan halaman Cek Resi Pending. */
+class ApiPendingTrackingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected $seed = true;
+
+    private Warehouse $warehouse;
+
+    private ProductVariant $variant;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->warehouse = Warehouse::create(['code' => 'JKT01', 'name' => 'Gudang Jakarta', 'is_active' => true]);
+        $product = Product::create(['sku' => 'KAOS', 'name' => 'Kaos Polos', 'unit_id' => Unit::where('code', 'PCS')->value('id'), 'has_variants' => true, 'is_active' => true]);
+        $this->variant = $product->variants()->create(['sku' => 'KAOS-M', 'name' => 'M', 'is_active' => true]);
+
+        $this->actingAs(User::where('username', 'superadmin')->first());
+    }
+
+    private function order(string $number, array $attributes = []): SalesOrder
+    {
+        $order = SalesOrder::create([
+            'number' => $number, 'status' => 'confirmed', 'warehouse_id' => $this->warehouse->id,
+            'order_date' => now()->toDateString(), 'customer_name' => 'Pembeli '.$number, 'delivery_type' => 'courier',
+            'created_by' => auth()->id(),
+        ]);
+        $order->forceFill($attributes)->save();
+        $order->items()->create(['product_variant_id' => $this->variant->id, 'qty' => 1, 'price' => 10000]);
+
+        return $order;
+    }
+
+    public function test_speed_switch_groups_instant_and_regular(): void
+    {
+        $jne = Courier::firstOrCreate(['code' => 'JNE'], ['name' => 'JNE', 'is_active' => true]);
+        $this->order('SO-SD', ['courier_id' => $jne->id, 'courier_service' => 'SPX Sameday']);
+        $this->order('SO-IN', ['courier_id' => $jne->id, 'courier_service' => 'GoSend Instant']);
+        $this->order('SO-PR', ['courier_id' => $jne->id, 'courier_service' => 'Instan Prioritas']);
+        $this->order('SO-RG', ['courier_id' => $jne->id, 'courier_service' => 'JNE REG']);
+        $this->order('SO-PU', ['delivery_type' => 'self_pickup']);
+
+        $all = $this->getJson('/api/sales/orders')->assertOk();
+        $groups = collect($all->json('speed_groups'))->keyBy('key');
+        $this->assertSame([5, 3, 1], [$groups['']['total'], $groups['fast']['total'], $groups['regular']['total']]);
+
+        $fast = $this->getJson('/api/sales/orders?speed=fast')->assertOk();
+        $this->assertEqualsCanonicalizing(['SO-SD', 'SO-IN', 'SO-PR'], collect($fast->json('orders'))->pluck('number')->all());
+        // Jumlah saklar tidak terpengaruh pilihan saklar itu sendiri.
+        $this->assertSame(3, collect($fast->json('speed_groups'))->firstWhere('key', 'fast')['total']);
+
+        $regular = $this->getJson('/api/sales/orders?speed=regular')->assertOk();
+        $this->assertSame(['SO-RG'], collect($regular->json('orders'))->pluck('number')->all());
+
+        // Halaman Blade & ekspor juga menerima speed=fast.
+        auth()->forgetGuards();
+        auth()->shouldUse('web');
+        $this->actingAs(User::where('username', 'superadmin')->first());
+        $this->get('/sales/orders?speed=fast')->assertOk()->assertSee('SO-SD')->assertDontSee('SO-RG');
+    }
+
+    public function test_pending_tracking_lists_unhanded_and_unscanned_orders_before_today(): void
+    {
+        $shop = ShopeeShop::create(['environment' => 'test', 'shop_id' => 777, 'shop_name' => 'Toko Oranye', 'warehouse_id' => $this->warehouse->id, 'status' => 'connected']);
+        $jne = Courier::firstOrCreate(['code' => 'JNE'], ['name' => 'JNE', 'is_active' => true]);
+
+        // A: resi terbit kemarin, masih Dikemas → belum diserahkan.
+        $this->order('SO-A1', ['status' => 'packed', 'courier_id' => $jne->id, 'tracking_number' => 'RESI-A1', 'shipment_arranged_at' => now()->subDay()]);
+        // Resi terbit hari ini → belum dianggap pending.
+        $this->order('SO-A2', ['status' => 'packed', 'courier_id' => $jne->id, 'tracking_number' => 'RESI-A2', 'shipment_arranged_at' => now()]);
+        // Belum ada resi sama sekali → bukan urusan halaman ini.
+        $this->order('SO-A3', ['status' => 'confirmed']);
+        // Resi dari sinkronisasi (tanpa shipment_arranged_at) tapi pesanan dibuat 2 hari lalu.
+        $old = $this->order('SO-A4', ['status' => 'confirmed', 'tracking_number' => 'RESI-A4', 'shopee_shop_id' => $shop->id, 'shopee_order_status' => 'READY_TO_SHIP']);
+        SalesOrder::whereKey($old->id)->update(['created_at' => now()->subDays(2)]);
+
+        // B: diserahkan kemarin, Shopee masih PROCESSED → belum discan kurir.
+        $this->order('SO-B1', ['status' => 'shipped', 'shipped_at' => now()->subDay(), 'shopee_shop_id' => $shop->id, 'shopee_order_status' => 'PROCESSED', 'tracking_number' => 'RESI-B1']);
+        // Diserahkan kemarin dan sudah discan kurir → beres.
+        $this->order('SO-B2', ['status' => 'shipped', 'shipped_at' => now()->subDay(), 'shopee_shop_id' => $shop->id, 'shopee_order_status' => 'SHIPPED', 'shopee_shipped_at' => now()->subDay(), 'tracking_number' => 'RESI-B2']);
+        // Diserahkan hari ini → belum dianggap pending.
+        $this->order('SO-B3', ['status' => 'shipped', 'shipped_at' => now(), 'shopee_shop_id' => $shop->id, 'shopee_order_status' => 'PROCESSED', 'tracking_number' => 'RESI-B3']);
+
+        $response = $this->getJson('/api/sales/orders/pending-tracking')->assertOk();
+        $this->assertSame(['SO-A4', 'SO-A1'], collect($response->json('sections.not_handed.orders'))->pluck('number')->all());
+        $this->assertSame(2, $response->json('sections.not_handed.total'));
+        $this->assertSame(['SO-B1'], collect($response->json('sections.not_scanned.orders'))->pluck('number')->all());
+        $this->assertSame(1, $response->json('sections.not_scanned.orders.0.days'));
+        $this->assertSame('RESI-B1', $response->json('sections.not_scanned.orders.0.tracking_number'));
+
+        // Filter gudang lain → kosong.
+        $other = Warehouse::create(['code' => 'BDG01', 'name' => 'Gudang Bandung', 'is_active' => true]);
+        $empty = $this->getJson('/api/sales/orders/pending-tracking?warehouse='.$other->id)->assertOk();
+        $this->assertSame([0, 0], [$empty->json('sections.not_handed.total'), $empty->json('sections.not_scanned.total')]);
+
+        // Halaman web mengarah ke daftar Dikirim yang belum discan kurir bila Next tidak aktif.
+        auth()->forgetGuards();
+        auth()->shouldUse('web');
+        $this->actingAs(User::where('username', 'superadmin')->first());
+        $this->get('/sales/orders/pending-tracking')->assertRedirect(route('sales.orders.index', ['status' => 'shipped', 'shopee' => 'courier_pending', 'dates' => 'all']));
+    }
+
+    public function test_pending_tracking_requires_sales_view(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->getJson('/api/sales/orders/pending-tracking')->assertForbidden();
+    }
+}

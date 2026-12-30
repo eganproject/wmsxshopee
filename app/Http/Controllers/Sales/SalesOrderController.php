@@ -330,6 +330,18 @@ class SalesOrderController extends Controller
     }
 
     /**
+     * Halaman "Cek Resi Pending": ada di Next.js; tanpa Next diarahkan ke daftar Dikirim yang belum discan kurir.
+     */
+    public function pendingTracking(Request $request): RedirectResponse
+    {
+        if ($next = Frontend::pathFor('sales.orders.pending-tracking', $request->query())) {
+            return redirect($next);
+        }
+
+        return redirect()->route('sales.orders.index', ['status' => 'shipped', 'shopee' => 'courier_pending', 'dates' => 'all']);
+    }
+
+    /**
      * Nota penjualan / surat jalan untuk pesanan manual (bukan Shopee / TikTok), satu halaman per pesanan.
      * Pesanan marketplace dilewati karena dokumennya sudah dari marketplace (resi).
      */
@@ -699,7 +711,7 @@ class SalesOrderController extends Controller
         $shipment = (string) $request->input('shipment');
         $add('Pengiriman', $shipment === 'unarranged' ? 'Belum diatur' : (SalesOrder::SHIPPING_METHODS[$shipment]['label'] ?? null));
         $speed = (string) $request->input('speed');
-        $add('Ekspedisi', SalesOrder::EXPEDITION_FILTERS[$speed]['label'] ?? null);
+        $add('Ekspedisi', SalesOrder::speedLabel($speed));
         $add('Cetak resi', ['printed' => 'Sudah cetak resi', 'unprinted' => 'Belum cetak resi'][(string) $request->input('label')] ?? null);
         $add('QC', ['skipped' => 'Terlewat QC', 'unchecked' => 'Terlewat QC, belum dicek', 'checked' => 'Terlewat QC, sudah dicek'][(string) $request->input('qc')] ?? null);
         if ($request->filled('from') || $request->filled('to')) {

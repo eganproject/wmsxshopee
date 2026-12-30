@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "@/lib/use-router";
 import Link from "next/link";
-import { ArrowDownTrayIcon, ArrowUpTrayIcon, BanknotesIcon, ChatBubbleLeftEllipsisIcon, InformationCircleIcon, PlusIcon, ShoppingCartIcon } from "@heroicons/react/24/outline";
+import { ArrowDownTrayIcon, ArrowUpTrayIcon, BanknotesIcon, ChatBubbleLeftEllipsisIcon, ClockIcon, InformationCircleIcon, PlusIcon, ShoppingCartIcon } from "@heroicons/react/24/outline";
 import type { ActionResult, OrderList, OrderRow as Row } from "@/lib/types";
 import { withQuery } from "@/lib/query";
 import { num } from "@/lib/format";
@@ -14,6 +14,7 @@ import { ConfirmDialog, type ConfirmOptions } from "@/components/ui/confirm-dial
 import { AppLink } from "@/components/ui/app-link";
 import { Pagination } from "@/components/ui/pagination";
 import { StatusTabs } from "./tabs";
+import { SpeedSwitch } from "./speed-switch";
 import { MarketplaceChips } from "./marketplace-chips";
 import { Banners } from "./banners";
 import { FilterChips } from "./filter-chips";
@@ -135,6 +136,15 @@ export function OrdersView({ data }: { data: OrderList }) {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!manual && (
+            <AppLink
+              href={urls.pending_tracking}
+              className="btn-secondary"
+              title="Resi yang terbit sebelum hari ini tapi belum diserahkan ke kurir, dan paket yang sudah diserahkan tapi belum discan kurir."
+            >
+              <ClockIcon className="size-5" /> Cek Resi Pending
+            </AppLink>
+          )}
           <a
             href={urls.export}
             className="btn-secondary"
@@ -159,6 +169,7 @@ export function OrdersView({ data }: { data: OrderList }) {
         </div>
       </div>
 
+      <SpeedSwitch data={data} />
       <StatusTabs data={data} />
       {!manual && <MarketplaceChips data={data} />}
       <Banners data={data} />

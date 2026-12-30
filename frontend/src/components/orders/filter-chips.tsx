@@ -12,6 +12,8 @@ import { Chip, ChipRow } from "./chip";
 import { SavedFilters } from "./saved-filters";
 
 const SHOP_LIMIT = 12;
+/** Chip ekspedisi yang termasuk kelompok Instan (SalesOrder::FAST_SPEEDS). */
+const FAST_SPEEDS = ["same_day", "instant", "instant_priority"];
 
 /** Filter ala Ginee: jenis, tujuan, platform, toko, kurir, ekspedisi dan pencarian tersimpan. */
 export function FilterChips({ data }: { data: OrderList }) {
@@ -23,6 +25,7 @@ export function FilterChips({ data }: { data: OrderList }) {
   const channel = query.channel ?? "";
   const courier = query.courier ?? "";
   const speed = query.speed ?? "";
+  const fastGroup = speed === "fast" || FAST_SPEEDS.includes(speed);
   const purpose = query.purpose ?? "";
 
   return (
@@ -109,26 +112,31 @@ export function FilterChips({ data }: { data: OrderList }) {
         </ChipRow>
       )}
 
-      <ChipRow label="Ekspedisi" testId="expedition-chips">
-        <Chip href={`${base}${withQuery(query, { speed: null })}`} active={speed === ""}>
-          Semua
-        </Chip>
-        {chips.expeditions.map((item) => (
-          <Chip key={item.value} href={`${base}${withQuery(query, { speed: item.value })}`} active={speed === item.value} title={item.hint}>
-            {item.value === "regular" ? (
-              <TruckIcon className="size-3.5" />
-            ) : item.value === "instant_priority" ? (
-              <BoltSolidIcon className="size-3.5 text-rose-600" />
-            ) : (
-              <BoltIcon className="size-3.5 text-rose-500" />
-            )}
-            <span>{item.label}</span>
-            <span className="opacity-60" data-count={item.value}>
-              {num(item.count)}
-            </span>
+      {/* Saklar di atas tab: Instan (fast) = rincian Same Day / Instan / Prioritas; Ekspedisi (regular) tidak punya rincian. */}
+      {speed !== "regular" && (
+        <ChipRow label="Ekspedisi" testId="expedition-chips">
+          <Chip href={`${base}${withQuery(query, { speed: fastGroup ? "fast" : null })}`} active={speed === "" || speed === "fast"}>
+            {fastGroup ? "Semua instan" : "Semua"}
           </Chip>
-        ))}
-      </ChipRow>
+          {chips.expeditions
+            .filter((item) => !fastGroup || FAST_SPEEDS.includes(item.value))
+            .map((item) => (
+              <Chip key={item.value} href={`${base}${withQuery(query, { speed: item.value })}`} active={speed === item.value} title={item.hint}>
+                {item.value === "regular" ? (
+                  <TruckIcon className="size-3.5" />
+                ) : item.value === "instant_priority" ? (
+                  <BoltSolidIcon className="size-3.5 text-rose-600" />
+                ) : (
+                  <BoltIcon className="size-3.5 text-rose-500" />
+                )}
+                <span>{item.label}</span>
+                <span className="opacity-60" data-count={item.value}>
+                  {num(item.count)}
+                </span>
+              </Chip>
+            ))}
+        </ChipRow>
+      )}
 
       <SavedFilters data={data} />
     </div>

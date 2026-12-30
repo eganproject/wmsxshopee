@@ -117,6 +117,7 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
     Route::prefix('sales')->name('sales.')->group(function () {
         Route::get('orders', [OrderController::class, 'index'])->middleware('can:sales.view')->name('orders.index');
         Route::get('orders/buyer-notes', [OrderController::class, 'buyerNotes'])->middleware('can:sales.view')->name('orders.buyer-notes');
+        Route::get('orders/pending-tracking', [OrderController::class, 'pendingTracking'])->middleware('can:sales.view')->name('orders.pending-tracking');
         Route::get('orders/form', [OrderController::class, 'form'])->middleware('can:sales.create')->name('orders.form');
         Route::post('orders', [OrderController::class, 'store'])->middleware('can:sales.create')->name('orders.store');
         Route::post('orders/pick', [OrderController::class, 'bulkPick'])->middleware('can:sales.fulfill')->name('orders.pick.bulk');
