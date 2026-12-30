@@ -38,7 +38,9 @@ class Transfers
             // Sumber: transfer yang memenuhi Permintaan Barang vs transfer manual (tanpa PB).
             ->when($request->input('source') === 'request', fn ($q) => $q->whereHas('items', fn ($i) => $i->whereNotNull('stock_request_item_id')))
             ->when($request->input('source') === 'manual', fn ($q) => $q->whereDoesntHave('items', fn ($i) => $i->whereNotNull('stock_request_item_id')))
+            // Cari nomor transfer, nomor surat jalan (SJ-… dipetakan ke TAG-…), referensi, catatan, SKU atau nama produk.
             ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('number', 'like', '%'.$request->string('search').'%')
+                ->orWhere('number', 'like', '%'.WarehouseTransfer::numberFromDeliveryNote($request->string('search')).'%')
                 ->orWhere('reference', 'like', '%'.$request->string('search').'%')
                 ->orWhere('notes', 'like', '%'.$request->string('search').'%')
                 ->orWhereHas('items.variant', fn ($v) => $v->where('sku', 'like', '%'.$request->string('search').'%')

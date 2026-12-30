@@ -115,8 +115,12 @@
                     @endforeach
                 </x-select>
                 <x-input name="transfer_date" type="date" label="Tanggal Kirim" :value="now()->toDateString()" :max="now()->toDateString()" required />
-                <x-input name="reference" label="Referensi" tip="Nomor acuan, misalnya nomor surat jalan antar gudang." placeholder="cth. no. surat jalan" />
+                <x-input name="reference" label="Referensi" tip="Nomor surat jalan dibuat otomatis (SJ-…). Isi referensi lain bila perlu: resi ekspedisi / plat truk." placeholder="cth. resi / B 1234 XY" />
                 <x-textarea name="notes" label="Catatan" rows="2" class="sm:col-span-2 lg:col-span-4" />
+                <label class="flex items-start gap-2 text-sm text-slate-700 sm:col-span-2 lg:col-span-4">
+                    <input type="checkbox" name="print_delivery_note" value="1" class="form-checkbox mt-0.5" checked>
+                    <span>Cetak surat jalan otomatis setelah dikirim <span class="text-slate-500">· dialog cetak langsung terbuka di halaman detail; nomor surat jalan (SJ-…) selalu dibuat otomatis.</span></span>
+                </label>
             </div>
         </div>
 

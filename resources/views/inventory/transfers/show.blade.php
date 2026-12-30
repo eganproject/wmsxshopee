@@ -11,6 +11,10 @@
     <x-page-header :title="$transfer->number" :description="$transfer->fromWarehouse->code.' → '.$transfer->toWarehouse->code" icon="heroicon-o-truck">
         <a href="{{ route('inventory.transfers.index') }}" class="btn-secondary"><x-heroicon-o-arrow-left class="size-5" /> Kembali</a>
         <a href="{{ route('inventory.transfers.delivery-note', $transfer) }}" target="_blank" class="btn-secondary"><x-heroicon-o-printer class="size-5" /> Cetak Surat Jalan</a>
+        @if (request()->boolean('cetak'))
+            {{-- Dibuka setelah Kirim Transfer: surat jalan langsung membuka dialog cetak dari iframe tersembunyi. --}}
+            <iframe src="{{ route('inventory.transfers.delivery-note', ['transfer' => $transfer, 'print' => 1]) }}" title="Surat Jalan {{ $transfer->deliveryNoteNumber() }}" class="hidden" aria-hidden="true"></iframe>
+        @endif
         @if ($transfer->isSent() && $canCancel)
             @can('inventory.create')
                 <button type="button" class="btn-secondary text-rose-600" @click="$dispatch('cancel-transfer')"><x-heroicon-o-x-circle class="size-5" /> Batalkan</button>
@@ -34,6 +38,10 @@
         <div>
             <p class="text-xs font-medium tracking-wider text-slate-500 uppercase">Tanggal Kirim</p>
             <p class="mt-1 text-sm font-medium text-slate-900">{{ $transfer->transfer_date->translatedFormat('d F Y') }}</p>
+        </div>
+        <div>
+            <p class="text-xs font-medium tracking-wider text-slate-500 uppercase">No. Surat Jalan</p>
+            <p class="mt-1 font-mono text-sm font-medium text-slate-900">{{ $transfer->deliveryNoteNumber() }}</p>
         </div>
         <div>
             <p class="text-xs font-medium tracking-wider text-slate-500 uppercase">Referensi</p>
