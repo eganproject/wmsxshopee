@@ -7,6 +7,7 @@ use App\Models\StockRequestItem;
 use App\Models\WarehouseTransfer;
 use App\Models\WarehouseTransferItem;
 use App\Support\DocumentNumber;
+use App\Support\Inventory\StockRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -149,6 +150,74 @@ class StockRequestService
         foreach (StockRequest::withoutGlobalScope('warehouse_access')->whereIn('id', $ids)->get() as $request) {
             $this->refresh($request);
         }
+    }
+
+    /**
+     * Tautkan baris transfer yang belum menunjuk PB ke baris Permintaan Barang terbuka rute
+     * pemasok → peminta ini untuk SKU yang sama, urut prioritas (dibutuhkan paling dekat, lalu
+     * PB terlama). Satu aturan untuk semua jalan masuk ke Transfer (manual, saran isi ulang,
+     * pesanan tertahan): kiriman SKU yang sedang diminta selalu dihitung memenuhi PB-nya.
+     *
+     * Baris pcs dipecah bila sisanya tersebar di beberapa PB (sisa di luar PB jadi baris bebas);
+     * baris koli utuh tidak dipecah, hanya ditautkan bila sisa satu baris PB mencukupi.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    public function linkOpenRequests(int $from, int $to, array $items): array
+    {
+        $open = StockRequests::openItems($from, $to);
+        if ($open->isEmpty()) {
+            return array_values($items);
+        }
+
+        // Sisa tiap baris PB setelah dikurangi baris transfer yang sudah menunjuknya (dari form PB).
+        $left = $open->mapWithKeys(fn (StockRequestItem $item) => [$item->id => $item->remaining()])->all();
+        foreach ($items as $row) {
+            if (! empty($row['stock_request_item_id']) && isset($left[$row['stock_request_item_id']])) {
+                $left[$row['stock_request_item_id']] = max(0, $left[$row['stock_request_item_id']] - (int) $row['qty']);
+            }
+        }
+        $byVariant = $open->groupBy('product_variant_id');
+
+        $out = [];
+        foreach ($items as $row) {
+            if (! empty($row['stock_request_item_id']) || empty($byVariant[$row['product_variant_id']])) {
+                $out[] = $row;
+
+                continue;
+            }
+
+            $qty = (int) $row['qty'];
+            if (! empty($row['carton_id'])) {
+                $fit = $byVariant[$row['product_variant_id']]->first(fn ($item) => $left[$item->id] >= $qty);
+                if ($fit) {
+                    $left[$fit->id] -= $qty;
+                    $row['stock_request_item_id'] = $fit->id;
+                }
+                $out[] = $row;
+
+                continue;
+            }
+
+            foreach ($byVariant[$row['product_variant_id']] as $item) {
+                if ($qty <= 0) {
+                    break;
+                }
+                $take = min($qty, $left[$item->id]);
+                if ($take <= 0) {
+                    continue;
+                }
+                $left[$item->id] -= $take;
+                $qty -= $take;
+                $out[] = [...$row, 'qty' => $take, 'stock_request_item_id' => $item->id];
+            }
+            if ($qty > 0) {
+                $out[] = [...$row, 'qty' => $qty, 'stock_request_item_id' => null];
+            }
+        }
+
+        return $out;
     }
 
     private function lock(StockRequest $request): StockRequest

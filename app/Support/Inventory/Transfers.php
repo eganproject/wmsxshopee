@@ -178,8 +178,10 @@ class Transfers
             'from' => $from,
             'to' => $to,
             'prefill' => $items,
+            // Bin tujuan yang bisa dipilih: bukan Area Terima (transfer tidak lewat antrean putaway).
             'locations' => WarehouseLocation::withoutGlobalScope('warehouse_access')
                 ->whereIn('warehouse_id', $destinations->pluck('id'))
+                ->where('is_receiving', false)
                 ->orderBy('code')
                 ->get(['id', 'warehouse_id', 'code', 'type', 'is_active'])
                 ->map(fn ($l) => ['id' => $l->id, 'warehouse_id' => $l->warehouse_id, 'code' => $l->code, 'active' => $l->is_active])
@@ -206,11 +208,17 @@ class Transfers
         return $ids === null || in_array($transfer->from_warehouse_id, $ids, true);
     }
 
-    /** Bin aktif gudang tujuan untuk pilihan saat menerima. */
+    /** Bin simpan aktif gudang tujuan (tanpa Area Terima) untuk pilihan saat menerima. */
     public static function receiveLocations(WarehouseTransfer $transfer): Collection
     {
         return WarehouseLocation::withoutGlobalScope('warehouse_access')->where('warehouse_id', $transfer->to_warehouse_id)
-            ->where('is_active', true)->orderBy('code')->get(['id', 'code']);
+            ->storable()->orderBy('code')->get(['id', 'code']);
+    }
+
+    /** Gudang tujuan mewajibkan bin untuk setiap barang yang diterima (setelan "Lokasi bin wajib diisi"). */
+    public static function binRequiredOnReceive(WarehouseTransfer $transfer): bool
+    {
+        return (bool) $transfer->toWarehouse()->withoutGlobalScope('warehouse_access')->value('receiving_bin_required');
     }
 
     public static function loadDetail(WarehouseTransfer $transfer): WarehouseTransfer

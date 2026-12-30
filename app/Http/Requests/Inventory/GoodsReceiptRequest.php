@@ -97,7 +97,7 @@ class GoodsReceiptRequest extends FormRequest
             'items' => ['required', 'array', 'min:1', 'max:200'],
             'items.*.product_variant_id' => ['required', 'integer', Rule::exists('product_variants', 'id')],
             // Bin wajib hanya berlaku bila barang langsung naik rak saat Terima; putaway terpisah mengisi rak saat scan.
-            'items.*.warehouse_location_id' => [$this->targetWarehouse()?->receiving_bin_required && ! $this->targetWarehouse()?->stagesPutaway() ? 'required' : 'nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $warehouseId)->where('is_active', true)],
+            'items.*.warehouse_location_id' => [$this->targetWarehouse()?->receiving_bin_required && ! $this->targetWarehouse()?->stagesPutaway() ? 'required' : 'nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $warehouseId)->where('is_active', true)->where('is_receiving', 0)],
             'items.*.carton_qtys' => ['nullable', 'array', 'max:500'],
             'items.*.carton_qtys.*' => ['required', 'integer', 'min:0', 'max:100000'],
             'items.*.carton_codes' => ['nullable', 'array', 'max:500'],
@@ -116,7 +116,7 @@ class GoodsReceiptRequest extends FormRequest
         return [
             'items.required' => 'Tambahkan minimal satu barang.',
             'receipt_date.before_or_equal' => 'Tanggal terima tidak boleh di masa depan.',
-            'items.*.warehouse_location_id.exists' => 'Lokasi bin harus lokasi aktif di gudang yang dipilih.',
+            'items.*.warehouse_location_id.exists' => 'Lokasi bin harus bin simpan aktif di gudang yang dipilih (bukan Area Terima).',
             'items.*.warehouse_location_id.required' => 'Gudang ini mewajibkan lokasi bin di setiap baris.',
             'items.*.carton_qtys.*.required' => 'Isi tiap koli harus diisi.',
             'items.*.carton_codes.*.required' => 'Gudang ini scan QR koli: setiap koli harus punya kode. Scan label koli satu per satu.',

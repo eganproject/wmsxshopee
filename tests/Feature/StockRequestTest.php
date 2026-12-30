@@ -325,13 +325,13 @@ class StockRequestTest extends TestCase
         $this->assertSame(['overdue', 'today', 'week', 'none'], collect($list['options']['due'])->pluck('value')->all());
         $this->assertTrue($this->getJson('/api/inventory/requests?due=overdue')->json('filtered'));
 
-        // Transfer: satu dari PB, satu manual ke Surabaya kemarin.
+        // Transfer: satu dari PB, satu manual ke Surabaya kemarin (KAOS-M tidak diminta di rute itu, jadi tidak ditautkan otomatis ke PB).
         $this->postJson('/api/inventory/transfers', ['from_warehouse_id' => $this->bogor->id, 'to_warehouse_id' => $this->jakarta->id, 'transfer_date' => now()->toDateString(), 'reference' => 'SJ-PB', 'items' => [
             ['product_variant_id' => $this->kaosM->id, 'from_location_id' => $this->binBgr->id, 'to_location_id' => $this->binJkt->id, 'qty' => 12, 'stock_request_item_id' => $late->items->first()->id],
         ]])->assertOk()->assertJsonPath('type', 'success');
         $binSby = $this->bin($sby, 'S01-01-01');
         $this->postJson('/api/inventory/transfers', ['from_warehouse_id' => $this->bogor->id, 'to_warehouse_id' => $sby->id, 'transfer_date' => now()->subDay()->toDateString(), 'items' => [
-            ['product_variant_id' => $this->kaosL->id, 'from_location_id' => $this->binBgr->id, 'to_location_id' => $binSby->id, 'qty' => 3],
+            ['product_variant_id' => $this->kaosM->id, 'from_location_id' => $this->binBgr->id, 'to_location_id' => $binSby->id, 'qty' => 3],
         ]])->assertOk()->assertJsonPath('type', 'success');
         [$manual, $fromPb] = WarehouseTransfer::orderBy('id')->get()->sortByDesc('id')->values()->pipe(fn ($c) => [$c[0], $c[1]]);
 
@@ -344,13 +344,51 @@ class StockRequestTest extends TestCase
         $this->assertSame([], $tids("from={$this->jakarta->id}"));
         $this->assertSame([$fromPb->id], $tids('date_from='.now()->toDateString()));
         $this->assertSame([$manual->id], $tids('date_to='.now()->subDay()->toDateString()));
-        $this->assertSame([$manual->id], $tids('search=KAOS-L'));
+        $this->assertSame([$fromPb->id, $manual->id], $tids('search=KAOS-M'));
+        $this->assertSame([], $tids('search=KAOS-L'));
         $this->assertSame([$fromPb->id], $tids('search=SJ-PB'));
         $this->assertSame([$fromPb->id, $manual->id], $tids('creator='.auth()->id()));
         $options = $this->getJson('/api/inventory/transfers')->json('options');
         $this->assertSame(['request', 'manual'], collect($options['sources'])->pluck('value')->all());
         $this->assertSame([auth()->id()], collect($options['creators'])->pluck('id')->all());
         $this->assertTrue($this->getJson('/api/inventory/transfers?source=manual')->json('filtered'));
+    }
+
+    public function test_manual_transfer_on_a_route_with_open_requests_fulfils_them_automatically(): void
+    {
+        // Dua PB terbuka Bogor → Jakarta: KAOS-M 30 (dibutuhkan besok) dan KAOS-M 20 (tanpa tanggal).
+        $urgent = $this->createRequest([['product_variant_id' => $this->kaosM->id, 'qty_requested' => 30]], ['needed_by' => now()->addDay()->toDateString()]);
+        $later = $this->createRequest([['product_variant_id' => $this->kaosM->id, 'qty_requested' => 20]]);
+
+        // Transfer manual (mis. dari saran isi ulang) 60 KAOS-M + 5 KAOS-L, tanpa menunjuk PB.
+        $this->postJson('/api/inventory/transfers', [
+            'from_warehouse_id' => $this->bogor->id, 'to_warehouse_id' => $this->jakarta->id, 'transfer_date' => now()->toDateString(),
+            'items' => [
+                ['product_variant_id' => $this->kaosM->id, 'from_location_id' => $this->binBgr->id, 'to_location_id' => $this->binJkt->id, 'qty' => 60],
+                ['product_variant_id' => $this->kaosL->id, 'from_location_id' => $this->binBgr->id, 'to_location_id' => $this->binJkt->id, 'qty' => 5],
+            ],
+        ])->assertOk()->assertJsonPath('type', 'success');
+
+        $transfer = WarehouseTransfer::withoutGlobalScope('warehouse_access')->latest('id')->firstOrFail();
+        $rows = $transfer->items->map(fn ($i) => [$i->product_variant_id, $i->qty, $i->stock_request_item_id])->all();
+        // 60 dipecah: 30 untuk PB mendesak, 20 untuk PB berikutnya, 10 baris bebas; KAOS-L tidak diminta → bebas.
+        $this->assertSame([
+            [$this->kaosM->id, 30, $urgent->items->first()->id],
+            [$this->kaosM->id, 20, $later->items->first()->id],
+            [$this->kaosM->id, 10, null],
+            [$this->kaosL->id, 5, null],
+        ], $rows);
+        $this->assertSame(['partial', 30, 'partial', 20], [$urgent->fresh()->status, (int) $urgent->items()->sum('qty_sent'), $later->fresh()->status, (int) $later->items()->sum('qty_sent')]);
+        $this->assertSame([440, 495], [$this->stockAt($this->binBgr, $this->kaosM), $this->stockAt($this->binBgr, $this->kaosL)]);
+        $this->assertSame([$urgent->number, $later->number], collect($this->getJson("/api/inventory/transfers/{$transfer->id}")->json('requests'))->pluck('number')->all());
+
+        // Transfer berikutnya di rute yang sama tidak menautkan apa pun: sisa PB sudah 0.
+        $this->postJson('/api/inventory/transfers', [
+            'from_warehouse_id' => $this->bogor->id, 'to_warehouse_id' => $this->jakarta->id, 'transfer_date' => now()->toDateString(),
+            'items' => [['product_variant_id' => $this->kaosM->id, 'from_location_id' => $this->binBgr->id, 'to_location_id' => $this->binJkt->id, 'qty' => 7]],
+        ])->assertOk();
+        $this->assertNull(WarehouseTransfer::withoutGlobalScope('warehouse_access')->latest('id')->firstOrFail()->items->first()->stock_request_item_id);
+        $this->assertSame(1, $this->getJson("/api/inventory/transfers?request={$urgent->number}")->json('pagination.total'));
     }
 
     public function test_permissions_and_warehouse_scope(): void

@@ -1276,6 +1276,8 @@ export type TransferDetail = {
     lost_url: string | null;
   }[];
   receiving: boolean;
+  /** Gudang tujuan mewajibkan bin untuk setiap baris yang diterima (setelan "Lokasi bin wajib diisi"). */
+  bin_required: boolean;
   locations: { id: number; code: string }[];
   /** Ringkasan permintaan yang dipenuhi transfer ini ("Memenuhi PB-..."). */
   requests: { id: number; number: string; url: string }[];

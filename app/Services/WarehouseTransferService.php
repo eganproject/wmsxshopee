@@ -34,6 +34,9 @@ class WarehouseTransferService
                 'status' => 'sent',
                 'created_by' => $userId,
             ]);
+            // Baris tanpa PB otomatis memenuhi Permintaan Barang terbuka rute ini untuk SKU yang sama,
+            // supaya satu kebutuhan tidak dikirim dua kali (sekali lewat PB, sekali manual / saran isi ulang).
+            $items = $this->requests->linkOpenRequests((int) $transfer->from_warehouse_id, (int) $transfer->to_warehouse_id, $items);
             $transfer->items()->createMany($items);
             $this->shipCartons($transfer, $userId);
 
@@ -182,8 +185,11 @@ class WarehouseTransferService
     }
 
     /**
-     * Koli tiba di gudang tujuan: pindah gudang, lalu status mengikuti setelan gudang tujuan.
-     * Mengembalikan lokasi tempat stoknya dicatat (Area Terima bila putaway terpisah).
+     * Koli tiba di gudang tujuan: pindah gudang ke bin yang dipilih penerima saat Terima.
+     * Transfer antar gudang TIDAK lewat Area Terima / antrean Putaway (itu hanya untuk
+     * Penerimaan dari supplier): bin tujuan sudah ditentukan di form Terima, jadi koli
+     * langsung Di rak (gudang simpan koli utuh) atau Dipecah jadi pcs (gudang simpan pcs).
+     * Mengembalikan lokasi tempat stoknya dicatat.
      */
     private function arriveCarton(WarehouseTransfer $transfer, WarehouseTransferItem $item, int $received, ?int $userId): ?int
     {
@@ -199,16 +205,12 @@ class WarehouseTransferService
             return null;
         }
 
-        [$location, $status] = match (true) {
-            $to->stagesPutaway() => [$to->receivingArea()->id, 'pending'],
-            $to->storesWholeCartons() => [$item->to_location_id, 'stored'],
-            default => [$item->to_location_id, 'broken_down'],
-        };
+        $location = $item->to_location_id;
+        $status = $to->storesWholeCartons() ? 'stored' : 'broken_down';
 
-        $carton->update(['warehouse_id' => $to->id, 'warehouse_location_id' => $location, 'qty_current' => $received, 'status' => $status, 'warehouse_transfer_id' => null]);
+        $carton->update(['warehouse_id' => $to->id, 'warehouse_location_id' => $location, 'qty_current' => $status === 'stored' ? $received : 0, 'status' => $status, 'warehouse_transfer_id' => null]);
         Cartons::event($carton, 'arrived', $received - $item->qty, $from, $location, $transfer->number, match ($status) {
-            'pending' => 'Tiba di Area Terima, menunggu putaway',
-            'stored' => 'Tiba, koli utuh di rak',
+            'stored' => $location ? 'Tiba, koli utuh di rak' : 'Tiba, koli utuh (Tanpa bin)',
             default => 'Tiba, dipecah jadi stok pcs',
         }.($received < $item->qty ? ' · kurang '.($item->qty - $received) : ''), $userId);
 
