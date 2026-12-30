@@ -1,12 +1,16 @@
+"use client";
+
 import Link from "next/link";
 import clsx from "clsx";
 import { HandRaisedIcon, ShieldExclamationIcon } from "@heroicons/react/24/outline";
 import type { OrderList } from "@/lib/types";
 import { withQuery } from "@/lib/query";
+import { useOrdersScope } from "./scope";
 import { MarketplaceLogo } from "@/components/ui/marketplace-logo";
 
 /** Peringatan di atas daftar: pembeli minta batal (selalu tampil) dan Terlewat QC belum dicek. */
 export function Banners({ data }: { data: OrderList }) {
+  const { base } = useOrdersScope();
   const { cancel_requests: cancel, qc, query } = data;
 
   return (
@@ -24,7 +28,8 @@ export function Banners({ data }: { data: OrderList }) {
                 {cancel.total} pesanan diajukan batal oleh pembeli{cancel.packed ? `, ${cancel.packed} sudah dikemas` : ""}. Tahan paketnya.
               </p>
               <p className="mt-0.5 text-rose-700 dark:text-rose-300">
-                Jangan dikemas atau diserahkan ke kurir. Terima atau tolak pembatalannya di Seller Center Shopee / TikTok; Optima mengikuti otomatis saat sinkron. Kalau disetujui setelah dikemas, bongkar paket dan kembalikan barang ke bin asal.
+                Jangan dikemas atau diserahkan ke kurir. Terima atau tolak pembatalannya di Seller Center Shopee / TikTok; Optima mengikuti otomatis saat sinkron. Kalau disetujui setelah dikemas,
+                bongkar paket dan kembalikan barang ke bin asal.
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {cancel.items.map((item) => (
@@ -43,7 +48,7 @@ export function Banners({ data }: { data: OrderList }) {
               </div>
             </div>
             {cancel.show_all && (
-              <Link href="/pesanan?mp=cancel_requested&dates=all" className="btn-secondary shrink-0 border-rose-300 text-rose-700 dark:border-rose-800 dark:text-rose-300">
+              <Link href={`${base}?mp=cancel_requested&dates=all`} className="btn-secondary shrink-0 border-rose-300 text-rose-700 dark:border-rose-800 dark:text-rose-300">
                 Lihat semua
               </Link>
             )}
@@ -64,7 +69,7 @@ export function Banners({ data }: { data: OrderList }) {
               Kurir mengambil paketnya sebelum QC kemas / serah terima, jadi isi paket dan bin yang dipakai belum diperiksa. Barisnya ditandai kuning di bawah.
             </p>
           </div>
-          <Link href={`/pesanan${withQuery(query, { qc: "unchecked" })}`} className="btn-secondary shrink-0 border-amber-300 text-amber-800 dark:border-amber-800 dark:text-amber-200">
+          <Link href={`${base}${withQuery(query, { qc: "unchecked" })}`} className="btn-secondary shrink-0 border-amber-300 text-amber-800 dark:border-amber-800 dark:text-amber-200">
             Tampilkan saja yang terlewat QC
           </Link>
         </div>

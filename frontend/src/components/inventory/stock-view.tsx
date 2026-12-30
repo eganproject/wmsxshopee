@@ -5,7 +5,7 @@ import { useRouter } from "@/lib/use-router";
 import Link from "next/link";
 import clsx from "clsx";
 import { ArchiveBoxIcon, DocumentChartBarIcon, GiftIcon, InformationCircleIcon, MagnifyingGlassIcon, MapPinIcon, PencilSquareIcon, SparklesIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import type { StockBundleRow, StockList, StockLocationRow, StockVariantRow } from "@/lib/types";
+import type { StockBundleRow, StockCartonInfo, StockList, StockLocationRow, StockVariantRow } from "@/lib/types";
 import { withQuery } from "@/lib/query";
 import { num } from "@/lib/format";
 import { useMe } from "@/lib/me-context";
@@ -225,6 +225,31 @@ function SearchForm({ data }: { data: StockList }) {
   );
 }
 
+/**
+ * Info koli di bawah angka stok: koli nyata dari tabel Koli (tautan ke daftar Koli),
+ * atau perkiraan dari Isi per Koli master produk (diawali ≈) bila belum ada koli nyata.
+ */
+function CartonInfo({ info }: { info: StockCartonInfo | null }) {
+  if (!info) return null;
+  if (info.count === 0) {
+    return (
+      <p className="text-xs font-normal text-slate-500" title="Perkiraan dari Isi per Koli di master produk; belum ada koli nyata" data-testid="carton-estimate">
+        {info.text}
+      </p>
+    );
+  }
+  const title = `${num(info.count)} koli nyata berisi ${num(info.pcs)} pcs · ${num(info.loose)} pcs di luar koli`;
+  return info.url ? (
+    <a href={info.url} className="block text-xs font-normal text-slate-600 hover:text-brand-700 hover:underline" title={`${title}. Buka daftar Koli`} data-testid="carton-info">
+      {info.text}
+    </a>
+  ) : (
+    <p className="text-xs font-normal text-slate-700" title={title} data-testid="carton-info">
+      {info.text}
+    </p>
+  );
+}
+
 const th = "px-4 py-2.5 font-medium";
 const td = "px-4 py-3";
 
@@ -304,6 +329,7 @@ function VariantTable({ data, rows }: { data: StockList; rows: StockVariantRow[]
               <a href={row.location_url} className="block text-xs text-slate-500 hover:text-brand-700 hover:underline" title="Lihat rincian per lokasi bin">
                 {num(row.location_count)} lokasi
               </a>
+              <CartonInfo info={row.carton} />
             </td>
             <td className={clsx(td, "text-right whitespace-nowrap tabular-nums")}>
               {row.reserved > 0 ? (
@@ -318,7 +344,6 @@ function VariantTable({ data, rows }: { data: StockList; rows: StockVariantRow[]
             <td className={clsx(td, "text-right whitespace-nowrap tabular-nums")}>
               <span className={clsx("text-base font-semibold", row.available > 0 ? "text-slate-900" : "text-rose-600")}>{num(row.available)}</span>{" "}
               <span className="text-xs text-slate-500">{row.unit}</span>
-              {row.cartons && <p className="text-xs text-slate-500">{row.cartons}</p>}
             </td>
             <td className={clsx(td, "text-right whitespace-nowrap tabular-nums")}>
               {row.held > 0 ? link(row.drafts_url, row.held, "text-amber-700", "Pesanan draft") : <span className="text-slate-400">0</span>}
@@ -398,7 +423,7 @@ function LocationTable({ rows }: { rows: StockLocationRow[] }) {
             <td className={clsx("px-4 py-3 whitespace-nowrap", s.location ? "font-mono text-slate-700" : "text-slate-400")}>{s.location ?? "Tanpa bin"}</td>
             <td className={clsx("px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums", s.qty > 0 ? "text-slate-900" : "text-slate-400")}>
               {num(s.qty)} <span className="text-xs font-normal text-slate-500">{s.unit}</span>
-              {s.cartons && <p className="text-xs font-normal text-slate-500">{s.cartons}</p>}
+              <CartonInfo info={s.carton} />
             </td>
             <td className={clsx("px-4 py-3 text-right tabular-nums", s.picked > 0 ? "text-sky-700" : "text-slate-400")}>{num(s.picked)}</td>
             <td className={clsx("px-4 py-3 text-right font-semibold tabular-nums", s.free > 0 ? "text-slate-900" : s.free === 0 ? "text-slate-400" : "text-rose-600")}>{num(s.free)}</td>

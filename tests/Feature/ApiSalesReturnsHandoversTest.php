@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Courier;
+use App\Models\DamagedStock;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SalesOrder;
@@ -45,7 +46,7 @@ class ApiSalesReturnsHandoversTest extends TestCase
 
         config(['frontend.enabled' => true, 'frontend.pages' => [
             'sales.orders.show' => '/pesanan/{order}',
-            'sales.returns.index' => '/retur', 'sales.returns.create' => '/retur/baru', 'sales.returns.show' => '/retur/{return}', 'sales.returns.edit' => '/retur/{return}/edit',
+            'sales.returns.index' => '/retur', 'sales.returns.create' => '/retur/baru', 'sales.returns.show' => '/retur/{return}', 'sales.returns.edit' => '/retur/{return}/edit', 'sales.returns.inspect' => '/retur/{return}/inspeksi',
             'sales.handovers.index' => '/serah-terima', 'sales.handovers.show' => '/serah-terima/{handover}',
         ]]);
 
@@ -88,7 +89,7 @@ class ApiSalesReturnsHandoversTest extends TestCase
         $this->assertFalse($form['locked']);
         $this->assertSame(['order', $this->warehouse->id, $this->order->id], [$form['record']['source'], $form['record']['warehouse_id'], $form['order']['id']]);
         $this->assertSame('/app/retur', $form['urls']['back']);
-        $this->assertTrue($form['can']['receive']);
+        $this->assertSame(['arrival', true, true], [$form['stage'], $form['can']['inspect'], $form['can']['finalize']]);
         $this->assertSame('KAOS-L', $form['options']['variants'][0]['sku'], 'urut SKU');
 
         $manual = $this->getJson('/api/sales/returns/form?source=manual')->assertOk()->json();
@@ -137,11 +138,11 @@ class ApiSalesReturnsHandoversTest extends TestCase
             ],
         ], ['Accept' => 'application/json'])->assertOk()->json();
         $this->assertSame('success', $res['type']);
-        $this->assertStringContainsString('diterima', $res['message']);
+        $this->assertStringContainsString('difinalisasi', $res['message']);
         $this->assertSame(2, (int) Stock::where('product_variant_id', $this->variant->id)->where('warehouse_location_id', $this->bin->id)->value('qty'));
 
         $show = $this->getJson("/api/sales/returns/{$return->id}")->assertOk()->json();
-        $this->assertSame(['received', false, ['good' => 2, 'damaged' => 1, 'missing' => 0]], [$show['return']['status']['key'], $show['return']['is_draft'], $show['return']['totals']]);
+        $this->assertSame(['received', false, true, ['received' => 3, 'good' => 2, 'packaging_damaged' => 0, 'damaged' => 1, 'missing' => 0]], [$show['return']['status']['key'], $show['return']['is_draft'], $show['return']['is_final'], $show['return']['totals']]);
         $this->assertSame('/app/pesanan/'.$this->order->id, $show['return']['order']['url']);
         $this->assertNotNull($show['return']['movement']['number']);
         $this->assertSame(['A01-01-01', null], [$show['items'][0]['location'], $show['items'][1]['location']]);
@@ -195,6 +196,67 @@ class ApiSalesReturnsHandoversTest extends TestCase
         $show = $this->getJson("/api/sales/handovers/{$handover->id}")->assertOk()->json();
         $this->assertSame(['JNE Express', 1, 'JNE-A'], [$show['handover']['courier'], $show['handover']['orders_count'], $show['orders'][0]['code']]);
         $this->assertStringContainsString("/sales/handovers/{$handover->id}/manifest", $show['urls']['manifest']);
+    }
+
+    /** Alur 3 tahap: Barang Datang (jumlah) → Inspeksi (kondisi, termasuk kemasan rusak) → Finalisasi massal dari daftar. */
+    public function test_three_stage_return_flow_with_packaging_damage_and_bulk_finalize(): void
+    {
+        $line = $this->order->items()->where('product_variant_id', $this->variant->id)->value('id');
+
+        // Tahap 1: hanya jumlah datang; kondisi & alasan belum perlu.
+        $res = $this->postJson('/api/sales/returns', [
+            'source' => 'order', 'sales_order_id' => $this->order->id, 'warehouse_id' => $this->warehouse->id, 'return_date' => now()->toDateString(), 'stage' => 'arrival',
+            'items' => [['sales_order_item_id' => $line, 'qty_received' => 3]],
+        ])->assertOk()->json();
+        $this->assertSame('success', $res['type']);
+        $return = SalesReturn::sole();
+        $this->assertSame(['draft', 3, 0, null], [$return->status, $return->items->sum('qty_received'), $return->items->sum('qty_good'), $return->items->first()->reason]);
+
+        $list = $this->getJson('/api/sales/returns')->assertOk()->json();
+        $this->assertSame([3, 1, false, "/app/retur/{$return->id}/inspeksi"], [$list['rows'][0]['received'], $list['rows'][0]['stage'], $list['rows'][0]['is_inspected'], $list['rows'][0]['inspect_url']]);
+        $this->assertSame(['draft', 'inspected', 'received'], array_column($list['stages'], 'key'));
+
+        // Tahap 2: form inspeksi; jumlah kondisi harus sama dengan jumlah datang.
+        $form = $this->getJson("/api/sales/returns/{$return->id}/form?stage=inspection")->assertOk()->json();
+        $this->assertSame(['inspection', 3], [$form['stage'], $form['record']['items'][0]['qty_received']]);
+
+        $payload = fn (array $item, string $action = 'inspect') => [
+            'source' => 'order', 'sales_order_id' => $this->order->id, 'warehouse_id' => $this->warehouse->id, 'return_date' => now()->toDateString(), 'stage' => 'inspection', 'action' => $action,
+            'items' => [['sales_order_item_id' => $line, 'qty_received' => 3, 'reason' => 'damaged', 'warehouse_location_id' => $this->bin->id, ...$item]],
+        ];
+        $this->putJson("/api/sales/returns/{$return->id}/inspect", $payload(['qty_good' => 1, 'qty_packaging_damaged' => 1]))->assertUnprocessable()->assertJsonValidationErrors(['items.0.qty_good']);
+
+        $res = $this->putJson("/api/sales/returns/{$return->id}/inspect", $payload(['qty_good' => 1, 'qty_packaging_damaged' => 1, 'qty_damaged' => 1]))->assertOk()->json();
+        $this->assertSame(['success', "/app/retur/{$return->id}"], [$res['type'], $res['redirect']]);
+        $return->refresh();
+        $this->assertSame(['inspected', 1, 1, 1], [$return->status, $return->items()->sum('qty_good'), $return->items()->sum('qty_packaging_damaged'), $return->items()->sum('qty_damaged')]);
+        $this->assertNotNull($return->inspected_at);
+        $this->assertSame(0, (int) Stock::where('product_variant_id', $this->variant->id)->sum('qty'), 'stok belum berubah sebelum finalisasi');
+
+        // Form tahap 1 terkunci setelah dicek: arahkan ke Inspeksi.
+        $this->getJson("/api/sales/returns/{$return->id}/form")->assertOk()->assertJsonPath('locked', true)->assertJsonPath('redirect', "/app/retur/{$return->id}/inspeksi");
+        $show = $this->getJson("/api/sales/returns/{$return->id}")->assertOk()->json();
+        $this->assertSame([2, true, true, false], [$show['return']['stage'], $show['can']['inspect'], $show['can']['finalize'], $show['can']['edit']]);
+        $this->assertTrue($show['items'][0]['checked']);
+
+        // Staf dengan izin inspeksi tapi tanpa izin finalisasi: boleh inspeksi, tidak boleh finalisasi.
+        $staff = User::create(['name' => 'Staf', 'username' => 'staf', 'email' => 'staf@example.com', 'password' => 'password', 'is_active' => true]);
+        $staff->givePermissionTo(['returns.view', 'returns.create', 'returns.receive']);
+        $this->actingAs($staff)->postJson("/api/sales/returns/{$return->id}/finalize")->assertForbidden();
+        $this->postJson('/api/sales/returns/finalize', ['returns' => [$return->id]])->assertForbidden();
+        $this->putJson("/api/sales/returns/{$return->id}/inspect", $payload(['qty_good' => 1, 'qty_packaging_damaged' => 1, 'qty_damaged' => 1], 'finalize'))->assertForbidden();
+        $this->assertSame('inspected', $return->fresh()->status);
+
+        // Tahap 3: finalisasi massal oleh admin; layak jual ke bin, kemasan rusak + rusak ke Stok Rusak.
+        $this->actingAs($this->admin);
+        $other = SalesReturn::create(['number' => 'RT-LAIN', 'status' => 'draft', 'source' => 'manual', 'warehouse_id' => $this->warehouse->id, 'return_date' => now()->toDateString(), 'sender_name' => 'Ani']);
+        $res = $this->postJson('/api/sales/returns/finalize', ['returns' => [$return->id, $other->id]])->assertOk()->json();
+        $this->assertSame(['warning', ['RT-LAIN' => 'belum diinspeksi']], [$res['type'], $res['failures']], 'yang belum diinspeksi dilewati');
+        $return->refresh();
+        $this->assertSame(['received', true], [$return->status, $return->isFinal()]);
+        $this->assertSame(1, (int) Stock::where('product_variant_id', $this->variant->id)->where('warehouse_location_id', $this->bin->id)->value('qty'));
+        $this->assertSame(2, (int) DamagedStock::where('product_variant_id', $this->variant->id)->sum('qty'), 'kemasan rusak ikut ke Stok Rusak');
+        $this->postJson('/api/sales/returns/finalize', ['returns' => [$return->id]])->assertOk()->assertJsonPath('type', 'error');
     }
 
     public function test_permissions_are_enforced(): void

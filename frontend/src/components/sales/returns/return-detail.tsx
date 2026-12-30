@@ -1,7 +1,17 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowLeftIcon, CheckIcon, ExclamationTriangleIcon, InformationCircleIcon, LockClosedIcon, PencilSquareIcon, PhotoIcon, TrashIcon } from "@heroicons/react/24/outline";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  ClipboardDocumentCheckIcon,
+  ExclamationTriangleIcon,
+  InformationCircleIcon,
+  LockClosedIcon,
+  PencilSquareIcon,
+  PhotoIcon,
+  TrashIcon,
+} from "@heroicons/react/24/outline";
 import type { ReturnDetail } from "@/lib/types";
 import { num } from "@/lib/format";
 import { Hint } from "@/components/ui/hint";
@@ -11,13 +21,43 @@ import { DocAction, DocStatusBadge, InfoCell } from "@/components/inventory/doc-
 
 const th = "h-8 px-4 py-0 font-normal";
 
+/** Penunjuk tahap retur: Barang Datang → Sudah Dicek → Selesai. */
+function StageSteps({ stages, current }: { stages: ReturnDetail["stages"]; current: number }) {
+  return (
+    <ol className="flex flex-wrap items-center gap-1 text-xs" data-testid="stage-steps">
+      {stages.map((stage, i) => {
+        const n = i + 1;
+        const done = n < current;
+        const active = n === current;
+        return (
+          <li key={stage.key} className="flex items-center gap-1" title={stage.hint}>
+            <span
+              className={clsx(
+                "flex size-5 items-center justify-center rounded-full text-[11px] font-semibold",
+                done ? "bg-emerald-500 text-white" : active ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-400",
+              )}
+            >
+              {done ? <CheckIcon className="size-3" /> : n}
+            </span>
+            <span className={clsx("whitespace-nowrap", active ? "font-medium text-slate-900" : "text-slate-500")}>{stage.label}</span>
+            {n < stages.length && <span className="mx-1 h-px w-5 bg-slate-300" />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /** Detail Retur Penjualan (padanan sales/returns/show.blade.php). */
 export function ReturnDetailView({ data }: { data: ReturnDetail }) {
   const { return: r, items, can } = data;
   const base = `/api/sales/returns/${r.id}`;
   const t = r.totals;
+  const damagedAll = t.damaged + t.packaging_damaged;
+  const unchecked = items.filter((item) => !item.checked).length;
   const confirmMessage =
     `${t.good} barang layak jual akan masuk stok` +
+    (t.packaging_damaged ? `, ${t.packaging_damaged} kemasan rusak masuk Stok Rusak` : "") +
     (t.damaged ? `, ${t.damaged} barang rusak masuk Stok Rusak` : "") +
     (t.missing ? `, ${t.missing} barang hilang dicatat tanpa menambah stok` : "") +
     ". Setelah ini dokumen tidak bisa diubah.";
@@ -32,6 +72,9 @@ export function ReturnDetailView({ data }: { data: ReturnDetail }) {
           <p className="mt-0.5 text-sm text-slate-500">
             Retur dari {r.sender} · {r.order ? r.order.number : "tanpa pesanan"}
           </p>
+          <div className="mt-2">
+            <StageSteps stages={data.stages} current={r.stage} />
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <AppLink href={data.urls.list} className="btn-secondary">
@@ -51,18 +94,25 @@ export function ReturnDetailView({ data }: { data: ReturnDetail }) {
             />
           )}
           {can.edit && (
-            <AppLink href={data.urls.edit} className="btn-secondary">
+            <AppLink href={data.urls.edit} className="btn-secondary" title="Ubah barang yang datang (tahap 1)">
               <PencilSquareIcon className="size-5" /> Edit
             </AppLink>
           )}
-          {can.receive && (
+          {can.inspect && (
+            <AppLink href={data.urls.inspect} className={r.is_draft ? "btn-primary" : "btn-secondary"} data-testid="inspect-link">
+              <ClipboardDocumentCheckIcon className="size-5" /> {r.is_draft ? "Inspeksi" : "Ubah Inspeksi"}
+            </AppLink>
+          )}
+          {can.finalize && (
             <DocAction
-              url={`${base}/receive`}
+              url={`${base}/finalize`}
               className="btn-primary"
-              confirm={{ title: "Terima retur?", message: confirmMessage, confirmText: "Terima", variant: "primary" }}
+              disabled={unchecked > 0}
+              title={unchecked > 0 ? `${unchecked} barang kondisinya belum lengkap` : undefined}
+              confirm={{ title: "Finalisasi retur?", message: confirmMessage, confirmText: "Finalisasi", variant: "primary" }}
               label={
                 <>
-                  <CheckIcon className="size-5" /> Terima
+                  <CheckIcon className="size-5" /> Finalisasi
                 </>
               }
             />
@@ -70,7 +120,17 @@ export function ReturnDetailView({ data }: { data: ReturnDetail }) {
         </div>
       </div>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="card p-4">
+          <p className="text-xs text-slate-500">
+            <span className="whitespace-nowrap">
+              Datang <Hint text="Jumlah barang yang ada di paket retur, dihitung saat barang datang." />
+            </span>
+          </p>
+          <p className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums" data-testid="total-received">
+            {num(t.received)}
+          </p>
+        </div>
         <div className="card p-4">
           <p className="text-xs text-slate-500">
             Layak Jual (masuk{" "}
@@ -86,10 +146,11 @@ export function ReturnDetailView({ data }: { data: ReturnDetail }) {
           <p className="text-xs text-slate-500">
             Rusak (masuk Stok{" "}
             <span className="whitespace-nowrap">
-              Rusak) <Hint text="Barang rusak / cacat. Masuk ke Stok Rusak gudang dan tidak ikut dijual." />
+              Rusak) <Hint text="Barang rusak / cacat dan barang yang kemasannya rusak. Masuk ke Stok Rusak gudang dan tidak ikut dijual." />
             </span>
           </p>
-          <p className={clsx("mt-1 text-2xl font-semibold tabular-nums", t.damaged > 0 ? "text-rose-600" : "text-slate-400")}>{num(t.damaged)}</p>
+          <p className={clsx("mt-1 text-2xl font-semibold tabular-nums", damagedAll > 0 ? "text-rose-600" : "text-slate-400")}>{num(damagedAll)}</p>
+          {t.packaging_damaged > 0 && <p className="text-xs text-slate-500">termasuk {num(t.packaging_damaged)} kemasan rusak</p>}
           {r.damaged_url && (
             <AppLink href={r.damaged_url} className="text-xs text-brand-600 hover:underline">
               Lihat Stok Rusak
@@ -109,7 +170,7 @@ export function ReturnDetailView({ data }: { data: ReturnDetail }) {
           <p className="text-xs text-slate-500">
             Mutasi{" "}
             <span className="whitespace-nowrap">
-              Stok <Hint text="Dokumen Barang Masuk yang tercatat saat retur diterima." />
+              Stok <Hint text="Dokumen Barang Masuk yang tercatat saat retur difinalisasi." />
             </span>
           </p>
           {r.movement ? (
@@ -121,7 +182,7 @@ export function ReturnDetailView({ data }: { data: ReturnDetail }) {
               <p className="mt-1 font-mono text-lg font-semibold text-slate-900">{r.movement.number}</p>
             )
           ) : (
-            <p className="mt-1 text-sm text-slate-400">{r.is_draft ? "Dibuat saat retur diterima" : "Tidak ada (tidak ada yang layak jual)"}</p>
+            <p className="mt-1 text-sm text-slate-400">{r.is_final ? "Tidak ada (tidak ada yang layak jual)" : "Dibuat saat finalisasi"}</p>
           )}
         </div>
       </div>
@@ -177,8 +238,11 @@ export function ReturnDetailView({ data }: { data: ReturnDetail }) {
         <InfoCell label="Dibuat oleh" muted>
           {r.creator ?? "—"} · {r.created_at}
         </InfoCell>
-        <InfoCell label="Diterima oleh" muted>
-          {r.received_at ? `${r.receiver ?? "—"} · ${r.received_at}` : <span className="text-slate-400">Belum diterima</span>}
+        <InfoCell label="Diinspeksi oleh" muted>
+          {r.inspected_at ? `${r.inspector ?? "—"} · ${r.inspected_at}` : <span className="text-slate-400">Belum diinspeksi</span>}
+        </InfoCell>
+        <InfoCell label="Difinalisasi oleh" muted>
+          {r.received_at ? `${r.receiver ?? "—"} · ${r.received_at}` : <span className="text-slate-400">Belum difinalisasi</span>}
         </InfoCell>
         {r.notes && (
           <InfoCell label="Catatan" className="sm:col-span-2 lg:col-span-4" muted>
@@ -197,9 +261,20 @@ export function ReturnDetailView({ data }: { data: ReturnDetail }) {
                 <th className={th}>SKU</th>
                 <th className={th}>Produk / Varian</th>
                 <th className={`${th} text-right`}>
+                  <span className="whitespace-nowrap">
+                    Datang <Hint text="Jumlah yang ada di paket (tahap Barang Datang)." />
+                  </span>
+                </th>
+                <th className={`${th} text-right`}>
                   Layak{" "}
                   <span className="whitespace-nowrap">
                     Jual <Hint text="Barang dalam kondisi baik yang masuk lagi ke stok jual di lokasi bin." />
+                  </span>
+                </th>
+                <th className={`${th} text-right`}>
+                  Kemasan{" "}
+                  <span className="whitespace-nowrap">
+                    Rusak <Hint text="Barang baik tapi kemasannya rusak. Masuk ke Stok Rusak gudang." />
                   </span>
                 </th>
                 <th className={`${th} text-right`}>
@@ -249,13 +324,16 @@ export function ReturnDetailView({ data }: { data: ReturnDetail }) {
                       </p>
                     )}
                   </td>
-                  <td className={clsx("px-4 py-2.5 text-right tabular-nums", item.good > 0 ? "font-semibold text-slate-900" : "text-slate-400")}>
-                    {num(item.good)} <span className="text-xs font-normal text-slate-500">{item.unit}</span>
+                  <td className="px-4 py-2.5 text-right font-semibold text-slate-900 tabular-nums">
+                    {num(item.received)} <span className="text-xs font-normal text-slate-500">{item.unit}</span>
+                    {!item.checked && !r.is_final && <p className="text-[11px] font-normal whitespace-nowrap text-amber-600">belum dicek</p>}
                   </td>
+                  <td className={clsx("px-4 py-2.5 text-right tabular-nums", item.good > 0 ? "font-semibold text-slate-900" : "text-slate-400")}>{num(item.good)}</td>
+                  <td className={clsx("px-4 py-2.5 text-right tabular-nums", item.packaging_damaged > 0 ? "font-semibold text-orange-600" : "text-slate-400")}>{num(item.packaging_damaged)}</td>
                   <td className={clsx("px-4 py-2.5 text-right tabular-nums", item.damaged > 0 ? "font-semibold text-rose-600" : "text-slate-400")}>{num(item.damaged)}</td>
                   <td className={clsx("px-4 py-2.5 text-right tabular-nums", item.missing > 0 ? "font-semibold text-amber-600" : "text-slate-400")}>{num(item.missing)}</td>
                   <td className={clsx("px-4 py-2.5", item.location ? "font-mono text-slate-700" : "text-slate-400")}>{item.location ?? "—"}</td>
-                  <td className="px-4 py-2.5 text-slate-700">{item.reason}</td>
+                  <td className={clsx("px-4 py-2.5", item.reason ? "text-slate-700" : "text-slate-400")}>{item.reason ?? "—"}</td>
                   <td className="cell-wrap px-4 py-2.5 text-slate-600">{item.notes ?? "—"}</td>
                 </tr>
               ))}
@@ -265,7 +343,9 @@ export function ReturnDetailView({ data }: { data: ReturnDetail }) {
                 <td colSpan={4} className="px-4 py-2 text-right text-slate-500">
                   Total
                 </td>
-                <td className="px-4 py-2 text-right font-semibold text-slate-900 tabular-nums">{num(t.good)}</td>
+                <td className="px-4 py-2 text-right font-semibold text-slate-900 tabular-nums">{num(t.received)}</td>
+                <td className="px-4 py-2 text-right font-semibold text-emerald-700 tabular-nums">{num(t.good)}</td>
+                <td className="px-4 py-2 text-right font-semibold text-orange-600 tabular-nums">{num(t.packaging_damaged)}</td>
                 <td className="px-4 py-2 text-right font-semibold text-rose-600 tabular-nums">{num(t.damaged)}</td>
                 <td className="px-4 py-2 text-right font-semibold text-amber-600 tabular-nums">{num(t.missing)}</td>
                 <td colSpan={3} />
@@ -278,11 +358,15 @@ export function ReturnDetailView({ data }: { data: ReturnDetail }) {
       <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
         {r.is_draft ? (
           <>
-            <InformationCircleIcon className="size-4" /> Stok belum bertambah. Klik Terima setelah barang dicek dan barang layak jual ditaruh di lokasi bin.
+            <InformationCircleIcon className="size-4" /> Barang di meja retur, stok belum berubah. Klik Inspeksi untuk mengisi kondisi tiap barang.
+          </>
+        ) : r.is_inspected ? (
+          <>
+            <InformationCircleIcon className="size-4" /> Barang sudah dicek dan ada di rak retur, stok belum berubah. Klik Finalisasi agar layak jual masuk stok dan rusak masuk Stok Rusak.
           </>
         ) : (
           <>
-            <LockClosedIcon className="size-4" /> Retur yang sudah diterima tidak bisa diubah. Untuk koreksi, catat penyesuaian stok.
+            <LockClosedIcon className="size-4" /> Retur yang sudah difinalisasi tidak bisa diubah. Untuk koreksi, catat penyesuaian stok.
           </>
         )}
       </p>

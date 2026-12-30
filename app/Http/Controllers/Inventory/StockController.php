@@ -85,10 +85,13 @@ class StockController extends Controller
         }
 
         $stocks = $query->paginate($list->perPage())->withQueryString();
+        $cartons = $list->cartonsByVariant($stocks->pluck('id')->all());
+        $canViewCartons = $list->canViewCartons();
 
         return view('inventory.stocks.index', [
             'searchTerms' => count($list->terms),
             'stocks' => $stocks,
+            'cartonInfo' => $stocks->getCollection()->mapWithKeys(fn ($v) => [$v->id => StockList::cartonInfo($cartons[$v->id] ?? null, (int) $v->on_hand, $v->on_hand > 0 ? $v->cartonLabel((int) $v->on_hand) : null, StockList::cartonsUrl($canViewCartons, $v->id, $list->warehouseId))]),
             'mode' => 'variant',
             'warehouses' => $list->warehouses(),
             'totals' => $totals,
@@ -114,10 +117,17 @@ class StockController extends Controller
         }
 
         $stocks = $query->paginate($list->perPage())->withQueryString();
+        $cartons = $list->cartonsByStock($stocks->getCollection());
+        $canViewCartons = $list->canViewCartons();
 
         return view('inventory.stocks.index', [
             'searchTerms' => count($list->terms),
             'stocks' => $stocks,
+            'cartonInfo' => $stocks->getCollection()->mapWithKeys(fn ($s) => [$s->id => StockList::cartonInfo(
+                $cartons[StockList::stockKey($s->product_variant_id, $s->warehouse_id, $s->warehouse_location_id)] ?? null,
+                (int) $s->qty, $s->variant->cartonLabel((int) $s->qty),
+                StockList::cartonsUrl($canViewCartons, $s->product_variant_id, $s->warehouse_id, $s->warehouse_location_id),
+            )]),
             'mode' => 'location',
             'warehouses' => $list->warehouses(),
             'totalQty' => $totalQty,

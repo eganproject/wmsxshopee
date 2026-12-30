@@ -914,7 +914,7 @@ class TiktokIntegrationTest extends TestCase
 
         $return = SalesReturn::where('external_return_number', 'R1')->firstOrFail();
         $this->assertSame(['draft', $order->id, $shop->id, 'AWAITING_BUYER_SHIP', 'RET-9'], [$return->status, $return->sales_order_id, $return->tiktok_shop_id, $return->tiktok_return_status, $return->tracking_number]);
-        $this->assertSame(1 + 2, (int) $return->items()->sum('qty_good'), '1 kaos M + paket dipecah jadi 2 komponen.');
+        $this->assertSame(1 + 2, (int) $return->items()->sum('qty_received'), '1 kaos M + paket dipecah jadi 2 komponen; jumlah datang, kondisi diisi saat inspeksi.');
         $this->assertSame('damaged', $return->items()->value('reason'));
         $this->assertSame(1, SalesReturn::count(), 'Refund tanpa barang & pesanan di luar Optima dilewati.');
         $this->assertNotNull($shop->fresh()->returns_synced_until);

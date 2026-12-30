@@ -397,6 +397,9 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::match(['get', 'post'], 'orders/shipping-labels', [ShipmentController::class, 'bulkLabel'])->middleware('can:sales.fulfill')->name('orders.shipping-labels');
         Route::get('orders/buyer-notes', [SalesOrderController::class, 'buyerNotes'])->middleware('can:sales.view')->name('orders.buyer-notes');
         Route::get('orders/pick-list', [SalesOrderController::class, 'pickListBulk'])->middleware('can:sales.view')->name('orders.pick-list.bulk');
+        Route::get('orders/manual', [SalesOrderController::class, 'manual'])->middleware('can:sales.view')->name('orders.manual');
+        Route::get('orders/pending-tracking', [SalesOrderController::class, 'pendingTracking'])->middleware('can:sales.view')->name('orders.pending-tracking');
+        Route::get('orders/invoice', [SalesOrderController::class, 'invoice'])->middleware('can:sales.view')->name('orders.invoice');
         Route::get('orders/shipping-labels/part', [ShipmentController::class, 'labelPart'])->middleware('can:sales.fulfill')->name('orders.shipping-labels.part');
         Route::get('orders/{order}', [SalesOrderController::class, 'show'])->middleware('can:sales.view')->name('orders.show');
         Route::get('orders/{order}/edit', [SalesOrderController::class, 'edit'])->middleware('can:sales.create')->name('orders.edit');
@@ -425,11 +428,17 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('returns', [SalesReturnController::class, 'index'])->middleware('can:returns.view')->name('returns.index');
         Route::get('returns/create', [SalesReturnController::class, 'create'])->middleware('can:returns.create')->name('returns.create');
         Route::get('returns/lookup', [SalesReturnController::class, 'lookup'])->middleware('can:returns.create')->name('returns.lookup');
+        // Daftar retur untuk dicetak (bawaan: retur hari ini) sebagai dokumen pengecekan fisik barang retur.
+        Route::get('returns/print', [SalesReturnController::class, 'print'])->middleware('can:returns.view')->name('returns.print');
         Route::post('returns', [SalesReturnController::class, 'store'])->middleware('can:returns.create')->name('returns.store');
         Route::get('returns/{return}', [SalesReturnController::class, 'show'])->middleware('can:returns.view')->name('returns.show');
         Route::get('returns/{return}/edit', [SalesReturnController::class, 'edit'])->middleware('can:returns.create')->name('returns.edit');
         Route::put('returns/{return}', [SalesReturnController::class, 'update'])->middleware('can:returns.create')->name('returns.update');
-        Route::post('returns/{return}/receive', [SalesReturnController::class, 'receive'])->middleware('can:returns.receive')->name('returns.receive');
+        Route::post('returns/finalize', [SalesReturnController::class, 'finalizeMany'])->middleware('can:returns.finalize')->name('returns.finalize.bulk');
+        Route::put('returns/{return}/inspect', [SalesReturnController::class, 'inspect'])->middleware('can:returns.receive')->name('returns.inspect');
+        Route::post('returns/{return}/finalize', [SalesReturnController::class, 'finalize'])->middleware('can:returns.finalize')->name('returns.finalize');
+        // Tombol "Terima" lama = finalisasi langsung (Blade / Android).
+        Route::post('returns/{return}/receive', [SalesReturnController::class, 'receive'])->middleware('can:returns.finalize')->name('returns.receive');
         Route::delete('returns/{return}', [SalesReturnController::class, 'destroy'])->middleware('can:returns.delete')->name('returns.destroy');
     });
 

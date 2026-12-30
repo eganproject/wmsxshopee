@@ -30,6 +30,32 @@ class SalesReturnController extends Controller
         ]);
     }
 
+    /**
+     * Cetak daftar retur sebagai dokumen pengecekan barang retur (kolom cek + catatan kosong).
+     * Tanpa filter tanggal, yang dicetak adalah retur hari ini; filter lain (status, gudang, cari) ikut daftar.
+     */
+    public function print(Request $request): View
+    {
+        if (! $request->hasAny(['from', 'to'])) {
+            $request->merge(['from' => now()->toDateString(), 'to' => now()->toDateString()]);
+        }
+
+        $returns = Returns::query($request)
+            ->with(['items.variant.product', 'items.location', 'creator', 'receiver'])
+            ->oldest('return_date')->oldest('id')
+            ->limit(500)
+            ->get();
+
+        return view('sales.returns.print', [
+            'returns' => $returns,
+            'from' => $request->date('from'),
+            'to' => $request->date('to'),
+            'warehouse' => $request->filled('warehouse') ? Warehouse::find($request->integer('warehouse')) : null,
+            'status' => $request->filled('status') ? (SalesReturn::STATUSES[$request->input('status')]['label'] ?? $request->input('status')) : null,
+            'printedBy' => $request->user()?->name,
+        ]);
+    }
+
     public function create(Request $request): View
     {
         // Dari tombol "Buat Retur" di pesanan, atau isian lama setelah validasi gagal.
@@ -60,7 +86,7 @@ class SalesReturnController extends Controller
     public function edit(Request $request, SalesReturn $return): View|RedirectResponse
     {
         if (! $return->isDraft()) {
-            return redirect()->route('sales.returns.show', $return)->with('error', "{$return->number} sudah diterima dan tidak bisa diubah.");
+            return redirect()->route('sales.returns.show', $return)->with('error', "{$return->number} sudah ".($return->isFinal() ? 'difinalisasi' : 'dicek').' dan tidak bisa diubah lewat form ini.');
         }
 
         $return->load(['items', 'order']);
@@ -78,11 +104,31 @@ class SalesReturnController extends Controller
         return $this->afterSave($this->returns()->update($request, $return, $stock));
     }
 
-    public function receive(Request $request, SalesReturn $return, StockService $stock): RedirectResponse
+    /** Tahap 2 (Blade memakai form satu langkah; route ini dipakai bila form mengirim stage=inspection). */
+    public function inspect(Request $request, SalesReturn $return, StockService $stock): RedirectResponse
+    {
+        return $this->afterSave($this->returns()->inspect($request, $return, $stock));
+    }
+
+    /** Tahap 3: finalisasi (stok berubah). Tombol "Terima" lama juga ke sini. */
+    public function finalize(Request $request, SalesReturn $return, StockService $stock): RedirectResponse
     {
         $this->post($request, $return, $stock);
 
         return redirect()->route('sales.returns.show', $return)->with('success', $this->receivedMessage($return));
+    }
+
+    public function receive(Request $request, SalesReturn $return, StockService $stock): RedirectResponse
+    {
+        return $this->finalize($request, $return, $stock);
+    }
+
+    public function finalizeMany(Request $request, StockService $stock): RedirectResponse
+    {
+        $data = $request->validate(['returns' => ['required', 'array', 'max:100'], 'returns.*' => ['integer', 'distinct']]);
+        $result = $this->returns()->finalizeMany($request, $data['returns'], $stock);
+
+        return redirect()->route('sales.returns.index')->with($result['type'] === 'error' ? 'error' : 'success', $result['message']);
     }
 
     public function destroy(SalesReturn $return): RedirectResponse

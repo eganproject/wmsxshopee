@@ -9,7 +9,7 @@ import { AppLink } from "@/components/ui/app-link";
 import { Hint } from "@/components/ui/hint";
 import { LocalSelect } from "@/components/ui/local-select";
 import { ResourceForm, Input, Select, Textarea } from "@/components/forms/resource-form";
-import { findVariant, ItemsError, reportScanMiss, RowError, ScanBox } from "../doc-shared";
+import { ConfirmSubmit, findVariant, ItemsError, reportScanMiss, RowError, ScanBox } from "../doc-shared";
 import { SelectInput } from "@/components/ui/select-input";
 
 type Row = DamagedItemInput & { key: number };
@@ -324,9 +324,21 @@ export function DamagedDocumentFormView({ data }: { data: DamagedDocumentForm })
               <DocumentIcon className="size-5" /> {busy ? "Menyimpan..." : "Simpan Draft"}
             </button>
             {data.can.approve && (
-              <button type="submit" name="action" value="approve" className="btn-primary" disabled={busy} title="Simpan lalu langsung setujui: stok berubah sekarang">
+              <ConfirmSubmit
+                name="action"
+                value="approve"
+                disabled={busy}
+                title="Simpan lalu langsung setujui: stok berubah sekarang"
+                testId="submit-approve"
+                confirm={{
+                  title: `Simpan & setujui ${data.meta.label.toLowerCase()}?`,
+                  message: "Dokumen langsung disetujui dan stok berubah sekarang (tidak bisa diubah lagi). Pastikan barang, jumlah dan lokasinya sudah benar.",
+                  confirmText: "Simpan & Setujui",
+                  variant: "primary",
+                }}
+              >
                 <CheckIcon className="size-5" /> {busy ? "Menyimpan..." : "Simpan & Setujui"}
-              </button>
+              </ConfirmSubmit>
             )}
           </div>
         </div>

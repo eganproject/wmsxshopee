@@ -75,6 +75,7 @@ class OrderRow
                 'reprint' => $order->hasShippingLabel() && $order->isLabelPrinted(),
                 'pick' => $order->canBulkPick(),
                 'picklist' => $order->hasStatus(...SalesOrder::RESERVING),
+                'invoice' => ! $order->isMarketplace() && ! $order->hasStatus('cancelled'),
                 'qc' => $qcUnchecked,
             ],
             'actions' => [

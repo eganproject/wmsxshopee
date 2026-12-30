@@ -25,7 +25,7 @@
                                     <div class="t mono" style="font-size:13px">{{ $r->number }}</div>
                                     <div class="m truncate">{{ $r->tracking_number ?: '-' }} · {{ (int) $r->items_sum_qty_good }} baik · {{ (int) $r->items_sum_qty_damaged }} rusak</div>
                                 </div>
-                                <span @class(['chip', 'ok' => ! $r->isDraft(), 'warn' => $r->isDraft()])>{{ $r->statusLabel() }}</span>
+                                <span @class(['chip', 'ok' => $r->isFinal(), 'warn' => ! $r->isFinal()])>{{ $r->statusLabel() }}</span>
                             </div>
                         @endforeach
                     </div>
@@ -96,7 +96,7 @@
 
                 <div class="bar">
                     <button type="button" class="btn s" :class="busy && 'is-busy'" @click="submit('save')">Simpan draft</button>
-                    @can('returns.receive')
+                    @can('returns.finalize')
                         <button type="button" class="btn p" :class="busy && 'is-busy'" :disabled="!ready" @click="submit('receive')"><x-m-icon name="check" />Terima retur</button>
                     @endcan
                 </div>

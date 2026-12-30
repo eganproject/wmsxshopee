@@ -106,6 +106,13 @@ export function CartonsView({ data }: { data: CartonList }) {
                             value={query.variant}
                         />
                     )}
+                    {query.location && (
+                        <input
+                            type="hidden"
+                            name="location"
+                            value={query.location}
+                        />
+                    )}
                 </ListFilters>
                 <div className="overflow-x-auto">
                     <table className="min-w-full text-sm">

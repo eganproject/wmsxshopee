@@ -225,6 +225,7 @@ export type OrderRow = {
         reprint: boolean;
         pick: boolean;
         picklist: boolean;
+        invoice: boolean;
         qc: boolean;
     };
     actions: {
@@ -242,6 +243,8 @@ export type Option = { value: string; label: string };
 export type OrderList = {
     query: Query;
     default_dates: boolean;
+    /** Saklar Semua / Instan / Ekspedisi di atas tab status (param `speed`: '' | fast | regular). */
+    speed_groups: { key: string; label: string; hint: string; total: number }[];
     tabs: {
         key: string;
         label: string;
@@ -337,6 +340,8 @@ export type OrderList = {
         bulk_qc_check: string;
         labels: string;
         pick_list_bulk: string;
+        invoice: string;
+        pending_tracking: string;
         saved_filter_store: string;
     };
 };
@@ -429,6 +434,7 @@ export type OrderDetail = {
         confirm: string | null;
         reopen: string | null;
         pick_list: string | null;
+        invoice: string | null;
         shipping_label: string | null;
         shipment: { url: string; label: string; primary: boolean } | null;
         next:
@@ -814,6 +820,14 @@ export type StockStatus = {
     hint: string;
 };
 
+export type StockCartonInfo = {
+    count: number;
+    pcs: number;
+    loose: number;
+    text: string;
+    url: string | null;
+};
+
 export type StockVariantRow = {
     id: number;
     sku: string;
@@ -826,7 +840,8 @@ export type StockVariantRow = {
     reserved_waiting: number;
     reserved_picked: number;
     available: number;
-    cartons: string | null;
+    /** Koli nyata (tabel Koli) atau perkiraan dari Isi per Koli (count 0, text diawali ≈). */
+    carton: StockCartonInfo | null;
     held: number;
     sellable: number | null;
     minimum: number | null;
@@ -846,7 +861,7 @@ export type StockLocationRow = {
     warehouse: string;
     location: string | null;
     qty: number;
-    cartons: string | null;
+    carton: StockCartonInfo | null;
     picked: number;
     free: number;
     card_url: string;
@@ -3250,13 +3265,17 @@ export type ReturnRow = {
     sender: string;
     tracking: string | null;
     warehouse: string;
+    received: number;
     good: number;
     damaged: number;
     missing: number;
     status: DocStatus;
+    stage: number;
     is_draft: boolean;
+    is_inspected: boolean;
     url: string;
     edit_url: string;
+    inspect_url: string;
 };
 
 export type ReturnList = {
@@ -3269,9 +3288,19 @@ export type ReturnList = {
     };
     rows: ReturnRow[];
     pagination: Pagination;
-    urls: { create: string; create_manual: string; export: string };
-    can: { create: boolean };
+    urls: {
+        create: string;
+        create_manual: string;
+        export: string;
+        print: string;
+        print_today: string;
+    };
+    can: { create: boolean; inspect: boolean; finalize: boolean };
+    stages: { key: ReturnStage; label: string; hint: string }[];
+    finalize_url: string;
 };
+/** Tahap retur: draft = Barang Datang, inspected = Sudah Dicek, received = Selesai (stok berubah). */
+export type ReturnStage = "draft" | "inspected" | "received";
 
 export type ReturnOrderLine = {
     id: number;
@@ -3304,7 +3333,9 @@ export type ReturnLookup = { matched_tracking: boolean; orders: ReturnOrder[] };
 export type ReturnItemInput = {
     sales_order_item_id: string;
     product_variant_id: string;
+    qty_received: string | number;
     qty_good: string | number;
+    qty_packaging_damaged: string | number;
     qty_damaged: string | number;
     qty_missing: string | number;
     warehouse_location_id: string;
@@ -3318,8 +3349,11 @@ export type ReturnForm = {
     locked: boolean;
     message?: string;
     redirect?: string;
+    /** arrival = tahap 1 (jumlah datang), inspection = tahap 2 (kondisi per barang). */
+    stage: "arrival" | "inspection";
     record: {
         id: number | null;
+        status: ReturnStage;
         number: string | null;
         source: "order" | "manual";
         warehouse_id: number | null;
@@ -3338,11 +3372,13 @@ export type ReturnForm = {
         reasons: Option[];
         locations: LocationOption[];
         variants: VariantOption[];
+        /** Lokasi tetap SKU per gudang: [[gudang, varian, [[lokasi, sisaRuang|null], ...]], ...] (lihat lib/fixed-bins). */
+        defaults: [number, number, [number, number | null][]][];
         today: string;
         number_example: string;
     };
-    can: { receive: boolean };
-    urls: { back: string };
+    can: { inspect: boolean; finalize: boolean };
+    urls: { back: string; inspect: string | null };
 };
 
 export type ReturnDetail = {
@@ -3350,7 +3386,10 @@ export type ReturnDetail = {
         id: number;
         number: string;
         status: DocStatus;
+        stage: number;
         is_draft: boolean;
+        is_inspected: boolean;
+        is_final: boolean;
         date: string;
         source: "order" | "manual";
         sender: string;
@@ -3365,9 +3404,17 @@ export type ReturnDetail = {
         damaged_url: string | null;
         creator: string | null;
         created_at: string;
+        inspector: string | null;
+        inspected_at: string | null;
         receiver: string | null;
         received_at: string | null;
-        totals: { good: number; damaged: number; missing: number };
+        totals: {
+            received: number;
+            good: number;
+            packaging_damaged: number;
+            damaged: number;
+            missing: number;
+        };
     };
     items: {
         no: number;
@@ -3378,15 +3425,25 @@ export type ReturnDetail = {
         unit: string | null;
         bundle: string | null;
         outside_order: boolean;
+        received: number;
         good: number;
+        packaging_damaged: number;
         damaged: number;
         missing: number;
+        /** Kondisi sudah lengkap (jumlah cocok & alasan terisi). */
+        checked: boolean;
         location: string | null;
-        reason: string;
+        reason: string | null;
         notes: string | null;
     }[];
-    can: { edit: boolean; delete: boolean; receive: boolean };
-    urls: { list: string; edit: string };
+    can: {
+        edit: boolean;
+        delete: boolean;
+        inspect: boolean;
+        finalize: boolean;
+    };
+    stages: { key: ReturnStage; label: string; hint: string }[];
+    urls: { list: string; edit: string; inspect: string; finalize: string };
     history: ActivityHistoryData;
 };
 
@@ -4030,4 +4087,36 @@ export type StockRequestDetail = {
     can: { send: boolean; edit: boolean; close: boolean; reopen: boolean };
     urls: { list: string; edit: string; send: string; transfers: string };
     history: ActivityHistoryData;
+};
+
+/** Halaman Cek Resi Pending (/pesanan/resi-pending): resi terbit sebelum hari ini yang belum beres. */
+export type PendingTrackingRow = {
+    id: number;
+    number: string;
+    url: string;
+    status: string;
+    status_label: string;
+    customer: string;
+    channel: string;
+    platform: "shopee" | "tiktok" | null;
+    marketplace_status: string | null;
+    warehouse: string | null;
+    courier: string | null;
+    speed: string | null;
+    tracking_number: string | null;
+    label_printed: boolean;
+    since: string | null;
+    since_label: string | null;
+    days: number | null;
+};
+
+export type PendingTracking = {
+    query: Query;
+    before: string;
+    sections: {
+        not_handed: { total: number; orders: PendingTrackingRow[] };
+        not_scanned: { total: number; orders: PendingTrackingRow[] };
+    };
+    warehouses: { id: number; code: string; name: string }[];
+    urls: { orders: string; handovers: string; awaiting_courier_list: string };
 };

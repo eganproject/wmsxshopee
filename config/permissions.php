@@ -164,8 +164,9 @@ return [
             'icon' => 'heroicon-o-arrow-uturn-left',
             'actions' => [
                 'view' => 'Lihat retur penjualan',
-                'create' => 'Buat & ubah draft retur',
-                'receive' => 'Terima retur (barang layak jual masuk stok)',
+                'create' => 'Catat barang retur datang & ubah draft (tahap 1)',
+                'receive' => 'Inspeksi retur: isi kondisi barang layak jual / kemasan rusak / rusak / hilang (tahap 2)',
+                'finalize' => 'Finalisasi retur: layak jual masuk stok, rusak masuk Stok Rusak (tahap 3)',
                 'delete' => 'Hapus draft retur',
             ],
         ],

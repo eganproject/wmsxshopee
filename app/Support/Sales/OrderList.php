@@ -66,7 +66,7 @@ class OrderList
                 ->whereNull('shipment_arranged_at')
                 ->where(fn ($q) => $q->whereNull('shopee_shop_id')->orWhere('shopee_order_status', 'READY_TO_SHIP'))
                 ->where(fn ($q) => $q->whereNull('tiktok_shop_id')->orWhere('tiktok_order_status', 'AWAITING_SHIPMENT')))
-            ->when(isset(SalesOrder::EXPEDITION_FILTERS[(string) $request->input('speed')]), fn ($query) => $query->deliverySpeed((string) $request->input('speed')))
+            ->when(SalesOrder::isSpeedFilter($request->input('speed')), fn ($query) => $query->deliverySpeed((string) $request->input('speed')))
             ->when($request->filled('shopee'), fn ($query) => $query->shopeeFilter((string) $request->input('shopee')))
             ->when(in_array($request->input('qc'), ['skipped', 'unchecked', 'checked'], true), fn ($query) => $query->qcSkipped($request->input('qc') === 'skipped' ? 'all' : (string) $request->input('qc')))
             ->when(in_array($request->input('label'), ['printed', 'unprinted'], true), fn ($query) => $query->labelPrintFilter((string) $request->input('label')))
@@ -204,6 +204,24 @@ class OrderList
                 ->deliverySpeed($key)
                 ->count(),
         ]);
+    }
+
+    /**
+     * Saklar Semua / Instan / Reguler di atas tab status: jumlah ikut semua filter lain kecuali `speed`.
+     *
+     * @return Collection<int, array{key: string, label: string, hint: string, total: int}>
+     */
+    public static function speedGroups(Request $request): Collection
+    {
+        $others = $request->duplicate(collect($request->query())->except(['speed', 'page'])->all());
+        $count = fn (?string $speed) => self::filtered($others)
+            ->when($request->filled('status'), fn ($query) => $query->inListTab((string) $request->input('status')))
+            ->when($speed !== null, fn ($query) => $query->deliverySpeed($speed))
+            ->count();
+
+        return collect(['' => ['label' => 'Semua', 'hint' => 'Semua pesanan, instan maupun ekspedisi (termasuk diambil pembeli).']] + SalesOrder::SPEED_GROUPS)
+            ->map(fn (array $meta, string $key) => ['key' => $key, 'label' => $meta['label'], 'hint' => $meta['hint'], 'total' => $count($key === '' ? null : $key)])
+            ->values();
     }
 
     /**

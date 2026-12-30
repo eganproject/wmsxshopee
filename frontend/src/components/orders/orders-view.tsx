@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "@/lib/use-router";
 import Link from "next/link";
-import { ArrowDownTrayIcon, ArrowUpTrayIcon, ChatBubbleLeftEllipsisIcon, InformationCircleIcon, PlusIcon, ShoppingCartIcon } from "@heroicons/react/24/outline";
+import { ArrowDownTrayIcon, ArrowUpTrayIcon, BanknotesIcon, ChatBubbleLeftEllipsisIcon, ClockIcon, InformationCircleIcon, PlusIcon, ShoppingCartIcon } from "@heroicons/react/24/outline";
 import type { ActionResult, OrderList, OrderRow as Row } from "@/lib/types";
 import { withQuery } from "@/lib/query";
 import { num } from "@/lib/format";
@@ -14,6 +14,7 @@ import { ConfirmDialog, type ConfirmOptions } from "@/components/ui/confirm-dial
 import { AppLink } from "@/components/ui/app-link";
 import { Pagination } from "@/components/ui/pagination";
 import { StatusTabs } from "./tabs";
+import { SpeedSwitch } from "./speed-switch";
 import { MarketplaceChips } from "./marketplace-chips";
 import { Banners } from "./banners";
 import { FilterChips } from "./filter-chips";
@@ -22,12 +23,14 @@ import { OrderRow } from "./order-row";
 import { BulkBar, type BulkAction } from "./bulk-bar";
 import { HistoryDrawer } from "./history-drawer";
 import { BuyerNotesModal } from "./buyer-notes-modal";
+import { useOrdersScope } from "./scope";
 
 type Pending = { options: ConfirmOptions; run: () => Promise<ActionResult> };
 
 /** Halaman Pesanan: tab, chip filter, pencarian, tabel dua baris per pesanan, aksi massal, panel riwayat. */
 export function OrdersView({ data }: { data: OrderList }) {
   const router = useRouter();
+  const { base, manual } = useOrdersScope();
   const csrfToken = useMe().csrf_token;
   const toast = useToast();
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -114,23 +117,34 @@ export function OrdersView({ data }: { data: OrderList }) {
   };
 
   const { pagination, urls, can } = data;
-  const pageHref = (page: number) => `/pesanan${withQuery(data.query, page > 1 ? { page: String(page) } : {})}`;
+  const pageHref = (page: number) => `${base}${withQuery(data.query, page > 1 ? { page: String(page) } : {})}`;
 
   return (
     <>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
-            <ShoppingCartIcon className="size-5" />
+            {manual ? <BanknotesIcon className="size-5" /> : <ShoppingCartIcon className="size-5" />}
           </span>
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">Pesanan</h1>
+            <h1 className="text-xl font-semibold text-slate-900">{manual ? "Penjualan Manual" : "Pesanan"}</h1>
             <p className="mt-1 max-w-3xl text-sm text-slate-500">
-              Pesanan manual, Shopee dan TikTok, juga barang keluar manual (sampel, endorse, kirim ke kantor). Konfirmasi untuk mencadangkan stok, lalu atur pengiriman, picking, kemas dan kirim.
+              {manual
+                ? "Penjualan di luar marketplace: WhatsApp, toko offline, reseller. Alurnya sama dengan pesanan lain (konfirmasi, picking, kemas, kirim), dan notanya bisa dicetak dari sini atau dari halaman pesanan."
+                : "Pesanan manual, Shopee dan TikTok, juga barang keluar manual (sampel, endorse, kirim ke kantor). Konfirmasi untuk mencadangkan stok, lalu atur pengiriman, picking, kemas dan kirim."}
             </p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!manual && (
+            <AppLink
+              href={urls.pending_tracking}
+              className="btn-secondary"
+              title="Resi yang terbit sebelum hari ini tapi belum diserahkan ke kurir, dan paket yang sudah diserahkan tapi belum discan kurir."
+            >
+              <ClockIcon className="size-5" /> Cek Resi Pending
+            </AppLink>
+          )}
           <a
             href={urls.export}
             className="btn-secondary"
@@ -155,8 +169,9 @@ export function OrdersView({ data }: { data: OrderList }) {
         </div>
       </div>
 
+      <SpeedSwitch data={data} />
       <StatusTabs data={data} />
-      <MarketplaceChips data={data} />
+      {!manual && <MarketplaceChips data={data} />}
       <Banners data={data} />
 
       <div className="card">

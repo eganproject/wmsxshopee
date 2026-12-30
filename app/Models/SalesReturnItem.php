@@ -11,7 +11,9 @@ class SalesReturnItem extends Model
         'sales_return_id',
         'sales_order_item_id',
         'product_variant_id',
+        'qty_received',
         'qty_good',
+        'qty_packaging_damaged',
         'qty_damaged',
         'qty_missing',
         'warehouse_location_id',
@@ -23,7 +25,9 @@ class SalesReturnItem extends Model
     protected function casts(): array
     {
         return [
+            'qty_received' => 'integer',
             'qty_good' => 'integer',
+            'qty_packaging_damaged' => 'integer',
             'qty_damaged' => 'integer',
             'qty_missing' => 'integer',
         ];
@@ -62,6 +66,6 @@ class SalesReturnItem extends Model
 
     public function qty(): int
     {
-        return $this->qty_good + $this->qty_damaged + $this->qty_missing;
+        return ($this->qty_received ?: $this->qty_good + $this->qty_packaging_damaged + $this->qty_damaged) + $this->qty_missing;
     }
 }

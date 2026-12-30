@@ -6,6 +6,7 @@ import {
   BuildingStorefrontIcon,
   CheckBadgeIcon,
   ClipboardDocumentListIcon,
+  DocumentTextIcon,
   ExclamationTriangleIcon,
   HandRaisedIcon,
   InformationCircleIcon,
@@ -15,10 +16,7 @@ import {
 } from "@heroicons/react/24/outline";
 import type { OrderList, OrderRow } from "@/lib/types";
 
-export type BulkAction =
-  | { kind: "shipment"; method: string; label: string; ids: number[] }
-  | { kind: "pick"; ids: number[] }
-  | { kind: "qc"; ids: number[]; note: string };
+export type BulkAction = { kind: "shipment"; method: string; label: string; ids: number[] } | { kind: "pick"; ids: number[] } | { kind: "qc"; ids: number[]; note: string };
 
 type Props = {
   data: OrderList;
@@ -60,12 +58,7 @@ export function BulkBar({ data, selected, csrfToken, qcNote, onQcNote, onAction,
           <div className="flex flex-wrap items-center gap-2">
             {count("arrange") > 0 &&
               data.options.shipping_methods.map((method) => (
-                <button
-                  key={method.value}
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => onAction({ kind: "shipment", method: method.value, label: method.label, ids: ids("arrange") })}
-                >
+                <button key={method.value} type="button" className="btn-secondary" onClick={() => onAction({ kind: "shipment", method: method.value, label: method.label, ids: ids("arrange") })}>
                   {method.value === "pickup" ? <TruckIcon className="size-5" /> : <BuildingStorefrontIcon className="size-5" />} Atur {method.label}{" "}
                   <span className="text-slate-500">({count("arrange")})</span>
                 </button>
@@ -87,12 +80,32 @@ export function BulkBar({ data, selected, csrfToken, qcNote, onQcNote, onAction,
               </span>
             )}
             {count("picklist") > 0 && (
-              <form method="GET" action={data.urls.pick_list_bulk} target="_blank" title="Satu picking list untuk semua pesanan yang dicentang: urut zona → rak → level → posisi, total qty per SKU per bin">
+              <form
+                method="GET"
+                action={data.urls.pick_list_bulk}
+                target="_blank"
+                title="Satu picking list untuk semua pesanan yang dicentang: urut zona → rak → level → posisi, total qty per SKU per bin"
+              >
                 {ids("picklist").map((id) => (
                   <input key={id} type="hidden" name="orders[]" value={id} />
                 ))}
                 <button type="submit" className="btn-secondary">
                   <ClipboardDocumentListIcon className="size-5" /> Picking List Gabungan <span className="text-slate-500">({count("picklist")})</span>
+                </button>
+              </form>
+            )}
+            {count("invoice") > 0 && (
+              <form
+                method="GET"
+                action={data.urls.invoice}
+                target="_blank"
+                title="Nota penjualan (A5) untuk pesanan manual yang dicentang; barang keluar manual dicetak sebagai surat jalan. Pesanan Shopee / TikTok dilewati."
+              >
+                {ids("invoice").map((id) => (
+                  <input key={id} type="hidden" name="orders[]" value={id} />
+                ))}
+                <button type="submit" className="btn-secondary" data-testid="bulk-invoice">
+                  <DocumentTextIcon className="size-5" /> Cetak Nota <span className="text-slate-500">({count("invoice")})</span>
                 </button>
               </form>
             )}

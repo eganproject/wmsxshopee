@@ -314,6 +314,58 @@ class SalesOrderController extends Controller
      * dan rincian pesanan mana saja. Pesanan Dikonfirmasi memakai usulan bin bersama,
      * yang sudah diambil / dikemas memakai bin hasil picking-nya.
      */
+    /**
+     * Halaman "Penjualan Manual": daftar Pesanan yang dikunci ke penjualan non-marketplace
+     * (platform=manual, jenis penjualan). Di Next.js punya halaman sendiri; di Blade memakai filter.
+     */
+    public function manual(Request $request): RedirectResponse
+    {
+        $query = ['platform' => 'manual', 'kind' => 'sale', ...$request->except(['platform', 'kind'])];
+
+        if ($next = Frontend::pathFor('sales.orders.manual', $request->query())) {
+            return redirect($next);
+        }
+
+        return redirect()->route('sales.orders.index', $query);
+    }
+
+    /**
+     * Halaman "Cek Resi Pending": ada di Next.js; tanpa Next diarahkan ke daftar Dikirim yang belum discan kurir.
+     */
+    public function pendingTracking(Request $request): RedirectResponse
+    {
+        if ($next = Frontend::pathFor('sales.orders.pending-tracking', $request->query())) {
+            return redirect($next);
+        }
+
+        return redirect()->route('sales.orders.index', ['status' => 'shipped', 'shopee' => 'courier_pending', 'dates' => 'all']);
+    }
+
+    /**
+     * Nota penjualan / surat jalan untuk pesanan manual (bukan Shopee / TikTok), satu halaman per pesanan.
+     * Pesanan marketplace dilewati karena dokumennya sudah dari marketplace (resi).
+     */
+    public function invoice(Request $request): View
+    {
+        $data = $request->validate([
+            'orders' => ['required', 'array', 'max:50'],
+            'orders.*' => ['integer', 'distinct'],
+        ], ['orders.required' => 'Pilih pesanan yang akan dicetak notanya.', 'orders.max' => 'Maksimal :max pesanan sekali cetak.']);
+
+        $orders = SalesOrder::with(['warehouse', 'courier', 'looseItems.variant.product.unit', 'bundles.bundle', 'items', 'creator'])
+            ->whereKey($data['orders'])
+            ->get();
+        $skipped = $orders->filter(fn (SalesOrder $order) => $order->isMarketplace() || $order->hasStatus('cancelled'))->values();
+        $orders = $orders->reject(fn (SalesOrder $order) => $order->isMarketplace() || $order->hasStatus('cancelled'))->sortBy('number')->values();
+        abort_if($orders->isEmpty(), 404, 'Tidak ada pesanan manual yang bisa dicetak notanya.');
+
+        return view('sales.orders.invoice', [
+            'orders' => $orders,
+            'skipped' => $skipped,
+            'printedBy' => $request->user()?->name,
+        ]);
+    }
+
     public function pickListBulk(Request $request, PickWave $wave): View
     {
         $data = $request->validate([
@@ -659,7 +711,7 @@ class SalesOrderController extends Controller
         $shipment = (string) $request->input('shipment');
         $add('Pengiriman', $shipment === 'unarranged' ? 'Belum diatur' : (SalesOrder::SHIPPING_METHODS[$shipment]['label'] ?? null));
         $speed = (string) $request->input('speed');
-        $add('Ekspedisi', SalesOrder::EXPEDITION_FILTERS[$speed]['label'] ?? null);
+        $add('Ekspedisi', SalesOrder::speedLabel($speed));
         $add('Cetak resi', ['printed' => 'Sudah cetak resi', 'unprinted' => 'Belum cetak resi'][(string) $request->input('label')] ?? null);
         $add('QC', ['skipped' => 'Terlewat QC', 'unchecked' => 'Terlewat QC, belum dicek', 'checked' => 'Terlewat QC, sudah dicek'][(string) $request->input('qc')] ?? null);
         if ($request->filled('from') || $request->filled('to')) {

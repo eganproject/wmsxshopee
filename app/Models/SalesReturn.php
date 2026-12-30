@@ -16,12 +16,21 @@ class SalesReturn extends Model
 
     public const PREFIX = 'RT';
 
+    /**
+     * Tiga tahap retur (alur operasional gudang): barang datang → inspeksi kondisi → finalisasi.
+     * Kunci 'draft' dan 'received' dipertahankan untuk kompatibilitas (sinkron marketplace, Android, Blade).
+     */
     public const STATUSES = [
-        'draft' => ['label' => 'Draft', 'color' => 'slate',
-            'hint' => 'Retur sudah dicatat tapi barangnya belum dikonfirmasi diterima. Stok belum bertambah dan dokumen masih bisa diubah.'],
-        'received' => ['label' => 'Diterima', 'color' => 'emerald',
-            'hint' => 'Barang retur sudah diterima: barang baik kembali ke stok, barang rusak masuk Stok Rusak. Dokumen terkunci.'],
+        'draft' => ['label' => 'Barang Datang', 'color' => 'amber',
+            'hint' => 'Paket retur dicatat dan jumlah barang yang datang diisi (scan). Barang di meja retur menunggu inspeksi. Stok belum berubah, dokumen masih bisa diubah.'],
+        'inspected' => ['label' => 'Sudah Dicek', 'color' => 'sky',
+            'hint' => 'Kondisi tiap barang sudah diisi (layak jual / kemasan rusak / rusak / hilang) dan barang disimpan di rak retur. Stok belum berubah sampai difinalisasi.'],
+        'received' => ['label' => 'Selesai', 'color' => 'emerald',
+            'hint' => 'Sudah difinalisasi: barang layak jual masuk stok di bin, barang rusak & kemasan rusak masuk Stok Rusak, barang hilang dicatat. Dokumen terkunci.'],
     ];
+
+    /** Urutan tahap untuk penunjuk langkah di halaman detail. */
+    public const STAGES = ['draft' => 1, 'inspected' => 2, 'received' => 3];
 
     public const SOURCES = [
         'order' => 'Dari pesanan',
@@ -62,6 +71,8 @@ class SalesReturn extends Model
         'created_by',
         'received_by',
         'received_at',
+        'inspected_by',
+        'inspected_at',
     ];
 
     protected function casts(): array
@@ -69,6 +80,7 @@ class SalesReturn extends Model
         return [
             'return_date' => 'date',
             'received_at' => 'datetime',
+            'inspected_at' => 'datetime',
         ];
     }
 
@@ -110,14 +122,43 @@ class SalesReturn extends Model
         return $this->belongsTo(User::class, 'received_by');
     }
 
+    public function inspector(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'inspected_by');
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(SalesReturnItem::class)->orderBy('id');
     }
 
+    /** Tahap 1: barang datang, belum diinspeksi. */
     public function isDraft(): bool
     {
         return $this->status === 'draft';
+    }
+
+    /** Tahap 2: kondisi sudah diisi, menunggu finalisasi. */
+    public function isInspected(): bool
+    {
+        return $this->status === 'inspected';
+    }
+
+    /** Tahap 3: sudah difinalisasi (stok berubah, dokumen terkunci). */
+    public function isFinal(): bool
+    {
+        return $this->status === 'received';
+    }
+
+    /** Masih bisa diinspeksi / diubah kondisinya (belum final). */
+    public function isOpen(): bool
+    {
+        return ! $this->isFinal();
+    }
+
+    public function stage(): int
+    {
+        return self::STAGES[$this->status] ?? 0;
     }
 
     public function isFromOrder(): bool
@@ -162,7 +203,8 @@ class SalesReturn extends Model
             ->when($exceptReturnId, fn ($q) => $q->where('sales_return_id', '!=', $exceptReturnId))
             ->when($receivedOnly, fn ($q) => $q->whereHas('salesReturn', fn ($r) => $r->withoutGlobalScopes()->where('status', 'received')))
             ->groupBy('sales_order_item_id')
-            ->selectRaw('sales_order_item_id, SUM(qty_good + qty_damaged + qty_missing) as total')
+            // Baris lama (sebelum ada tahap Barang Datang) tidak punya jumlah datang: pakai jumlah kondisinya.
+            ->selectRaw('sales_order_item_id, SUM(CASE WHEN qty_received > 0 THEN qty_received ELSE qty_good + qty_packaging_damaged + qty_damaged END + qty_missing) as total')
             ->pluck('total', 'sales_order_item_id')
             ->map(fn ($total) => (int) $total)
             ->all();
@@ -190,7 +232,7 @@ class SalesReturn extends Model
                 break;
             }
             $take = min($qty, (int) $item->qty);
-            $rows[] = ['sales_order_item_id' => $item->id, 'product_variant_id' => $item->product_variant_id, 'qty_good' => $take, 'reason' => $reason];
+            $rows[] = ['sales_order_item_id' => $item->id, 'product_variant_id' => $item->product_variant_id, 'qty_received' => $take, 'reason' => $reason];
             $qty -= $take;
         }
 
@@ -218,7 +260,7 @@ class SalesReturn extends Model
         $take = function (SalesOrderItem $item, int $units) use (&$rows, &$budget, $reason) {
             $units = min($units, (int) $item->qty, $budget);
             if ($units > 0) {
-                $rows[] = ['sales_order_item_id' => $item->id, 'product_variant_id' => $item->product_variant_id, 'qty_good' => $units, 'reason' => $reason];
+                $rows[] = ['sales_order_item_id' => $item->id, 'product_variant_id' => $item->product_variant_id, 'qty_received' => $units, 'reason' => $reason];
                 $budget -= $units;
             }
         };
@@ -250,11 +292,12 @@ class SalesReturn extends Model
         foreach ($rows as $row) {
             $id = $row['sales_order_item_id'];
             $left = ($orderedQty[$id] ?? 0) - ($returned[$id] ?? 0);
-            $qty = min((int) $row['qty_good'], max($left, 0));
+            // Draft otomatis marketplace: jumlah yang diharapkan datang (tahap Barang Datang); kondisi diisi saat inspeksi.
+            $qty = min((int) ($row['qty_received'] ?? $row['qty_good'] ?? 0), max($left, 0));
 
             if ($qty > 0) {
                 $returned[$id] = ($returned[$id] ?? 0) + $qty;
-                $result[] = [...$row, 'qty_good' => $qty];
+                $result[] = [...$row, 'qty_received' => $qty, 'qty_good' => 0];
             }
         }
 

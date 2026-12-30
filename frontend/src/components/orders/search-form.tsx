@@ -7,6 +7,7 @@ import clsx from "clsx";
 import { FunnelIcon, InformationCircleIcon, MagnifyingGlassIcon, QueueListIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { OrderList } from "@/lib/types";
 import { withQuery } from "@/lib/query";
+import { useOrdersScope } from "./scope";
 import { num } from "@/lib/format";
 import { pill, pillOff, pillOn } from "./chip";
 import { SelectInput } from "@/components/ui/select-input";
@@ -16,6 +17,7 @@ const KEEP = ["kind", "purpose", "status", "mp", "shopee", "platform", "channel"
 
 /** Kotak cari (satu / banyak nomor), gudang, pengiriman, cetak resi, tanggal, per halaman dan urutan. */
 export function SearchForm({ data }: { data: OrderList }) {
+  const { base } = useOrdersScope();
   const router = useRouter();
   const { query, options } = data;
   const [multi, setMulti] = useState(data.search_terms > 1 && /[\r\n]/.test(query.search ?? ""));
@@ -33,7 +35,7 @@ export function SearchForm({ data }: { data: OrderList }) {
       if (typeof value === "string" && value.trim() !== "") params.set(key, value);
     }
     const qs = params.toString();
-    router.push(`/pesanan${qs ? `?${qs}` : ""}`);
+    router.push(`${base}${qs ? `?${qs}` : ""}`);
   };
 
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -165,9 +167,25 @@ export function SearchForm({ data }: { data: OrderList }) {
               </option>
             ))}
           </SelectInput>
-          <DateInput type="date" name="from" value={dates.from} onChange={(e) => setDates((d) => ({ ...d, from: e.target.value }))} className="form-input w-40" title="Dari tanggal" aria-label="Dari tanggal" />
+          <DateInput
+            type="date"
+            name="from"
+            value={dates.from}
+            onChange={(e) => setDates((d) => ({ ...d, from: e.target.value }))}
+            className="form-input w-40"
+            title="Dari tanggal"
+            aria-label="Dari tanggal"
+          />
           <span className="text-sm text-slate-500">s/d</span>
-          <DateInput type="date" name="to" value={dates.to} onChange={(e) => setDates((d) => ({ ...d, to: e.target.value }))} className="form-input w-40" title="Sampai tanggal" aria-label="Sampai tanggal" />
+          <DateInput
+            type="date"
+            name="to"
+            value={dates.to}
+            onChange={(e) => setDates((d) => ({ ...d, to: e.target.value }))}
+            className="form-input w-40"
+            title="Sampai tanggal"
+            aria-label="Sampai tanggal"
+          />
           {options.quick_dates.map((q) => {
             const active = from === q.from && to === q.to;
 
@@ -187,7 +205,7 @@ export function SearchForm({ data }: { data: OrderList }) {
             );
           })}
           <Link
-            href={`/pesanan${withQuery(query, { from: null, to: null, dates: "all" })}`}
+            href={`${base}${withQuery(query, { from: null, to: null, dates: "all" })}`}
             title="Bawaan daftar pesanan adalah 30 hari terakhir. Pilih ini untuk melihat pesanan dari semua tanggal."
             className={clsx(pill, "py-1.5", !from && !to ? pillOn : pillOff)}
           >
@@ -226,7 +244,7 @@ export function SearchForm({ data }: { data: OrderList }) {
             <FunnelIcon className="size-5" /> Cari
           </button>
           {resetVisible && (
-            <Link href={`/pesanan${withQuery({}, resetQuery)}`} className="btn-icon" title="Reset filter">
+            <Link href={`${base}${withQuery({}, resetQuery)}`} className="btn-icon" title="Reset filter">
               <XMarkIcon className="size-5" />
             </Link>
           )}

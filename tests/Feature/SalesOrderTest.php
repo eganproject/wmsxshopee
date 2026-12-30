@@ -104,6 +104,9 @@ class SalesOrderTest extends TestCase
         $this->assertSame('confirmed', $order->status);
         $this->get("/sales/orders/{$order->id}")->assertOk()->assertSee('SO-'.now()->format('Ym').'-0001');
         $this->get("/sales/orders/{$order->id}/pick-list")->assertOk()->assertSee('A01-01-01');
+        // Nota penjualan untuk pesanan manual; halaman Penjualan Manual mengarah ke daftar dengan filter terkunci.
+        $this->get('/sales/orders/invoice?orders[]='.$order->id)->assertOk()->assertSee('NOTA PENJUALAN')->assertSee($order->number)->assertSee('KAOS-M');
+        $this->get('/sales/orders/manual')->assertRedirect(route('sales.orders.index', ['platform' => 'manual', 'kind' => 'sale']));
 
         // Konfirmasi tidak mengubah stok fisik, hanya mencadangkan.
         $this->assertSame(6, $this->onHand($this->variant, $this->binA));
