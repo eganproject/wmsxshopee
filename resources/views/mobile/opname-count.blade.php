@@ -94,6 +94,7 @@
                                             <span :style="diff(lastLine) === 0 ? 'color:var(--ok)' : 'color:var(--bad)'" x-text="diff(lastLine) === 0 ? ' · cocok' : ` · selisih ${diff(lastLine) > 0 ? '+' : ''}${diff(lastLine)}`"></span>
                                         </template>
                                         <template x-if="lastLine.found"><span class="chip warn" style="height:20px">baru</span></template>
+                                        <template x-if="!blind && pulled(lastLine) > 0"><span class="chip info" style="height:20px" x-text="`${pulled(lastLine)} dipindah dari Tanpa bin`"></span></template>
                                     </div>
                                 </div>
                             </div>
@@ -128,6 +129,7 @@
                                         <span :style="diff(row) === 0 ? 'color:var(--ok)' : 'color:var(--bad)'" x-text="diff(row) === 0 ? ' · cocok' : ` · selisih ${diff(row) > 0 ? '+' : ''}${diff(row)}`"></span>
                                     </template>
                                     <template x-if="row.found"><span class="chip warn" style="height:20px">baru</span></template>
+                                    <template x-if="!blind && pulled(row) > 0"><span class="chip info" style="height:20px" x-text="`${pulled(row)} dipindah dari Tanpa bin`"></span></template>
                                 </div>
                             </div>
                             <div class="step" :class="row.dirty && 'active'">
@@ -138,7 +140,7 @@
                         </div>
                     </template>
                 </div>
-                <p class="muted" style="font-size:12px;margin:0 2px">Barang yang ada di rak tapi tidak tercatat: scan saja, otomatis ditambahkan.</p>
+                <p class="muted" style="font-size:12px;margin:0 2px">Barang yang ada di rak tapi tidak tercatat: scan saja, otomatis ditambahkan. Bila stoknya tercatat Tanpa bin, saat posting stok itu dipindah ke rak ini, bukan ditambah.</p>
             </div>
         </template>
 

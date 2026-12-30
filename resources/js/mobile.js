@@ -2796,6 +2796,18 @@ Alpine.data('opnameApp', (config) => ({
         return row.counted_qty === null || row.counted_qty === undefined ? null : row.counted_qty - row.system_qty;
     },
 
+    /**
+     * Kelebihan hitung di bin yang saat posting diambil dari stok Tanpa bin SKU yang sama
+     * (stok pindah ke bin, tidak dobel). Tidak berlaku bila baris Tanpa bin SKU itu ikut dihitung.
+     */
+    pulled(row) {
+        const d = this.diff(row);
+        if (d === null || d <= 0 || row.location_id === null || row.location_id === undefined) return 0;
+        const unbinned = this.lines.find((l) => l.variant_id === row.variant_id && (l.location_id ?? null) === null);
+        if (!unbinned || unbinned.counted_qty !== null && unbinned.counted_qty !== undefined) return 0;
+        return Math.min(d, Math.max(0, unbinned.system_qty));
+    },
+
     async save(action = 'save') {
         const dirty = this.lines.filter((l) => l.dirty);
         const post = action === 'post';
@@ -2857,11 +2869,28 @@ Alpine.data('stockCheckApp', (config) => ({
                 bridge.feedback('error');
                 return toast(`Barang "${code}" tidak dikenal.`, 'bad');
             }
-            this.items.push({ variant_id: variant.id, sku: variant.sku, barcode: variant.barcode, name: variantLabel(variant), system_qty: 0, counted: null, found: true });
+            // Barang tidak tercatat di rak ini. Kalau stoknya tercatat Tanpa bin, kelebihan hitung
+            // nanti dipindah dari sana (bukan ditambah), jadi tampilkan jumlahnya sebagai petunjuk.
+            const unbinned = await this.unbinnedOf(variant.id);
+            this.items.push({ variant_id: variant.id, sku: variant.sku, barcode: variant.barcode, name: variantLabel(variant), system_qty: 0, unbinned, counted: null, found: true });
             row = this.items[this.items.length - 1];
+            if (unbinned > 0) toast(`${variant.sku} tercatat ${unbinned} di Tanpa bin; kelebihan di rak ini akan dipindah dari sana.`, 'info', 3600);
         }
         row.counted = (row.counted ?? 0) + 1;
         bridge.feedback('scan');
+    },
+
+    /** Stok Tanpa bin SKU ini menurut data di HP (0 bila tidak ada). */
+    async unbinnedOf(variantId) {
+        const data = await catalog().catch(() => null);
+        if (!data) return 0;
+        return data.stock.filter(([vid, loc, qty]) => vid === variantId && loc === null && qty > 0).reduce((a, [, , qty]) => a + qty, 0);
+    },
+
+    /** Bagian kelebihan hitung yang akan diambil dari stok Tanpa bin, bukan ditambah. */
+    pulled(row) {
+        const d = this.diff(row);
+        return d === null || d <= 0 ? 0 : Math.min(d, row.unbinned || 0);
     },
 
     async openBin(code, hit) {
