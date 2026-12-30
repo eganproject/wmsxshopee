@@ -3,12 +3,14 @@
 namespace App\Support\Inventory;
 
 use App\Models\Bundle;
+use App\Models\Carton;
 use App\Models\ProductBarcode;
 use App\Models\SalesOrder;
 use App\Models\Stock;
 use App\Models\Warehouse;
 use App\Services\SalesOrderService;
 use App\Services\WarehouseSupply;
+use App\Support\Frontend;
 use App\Support\StockOverview;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -239,6 +241,90 @@ class StockList
     public static function aliasOwners(array $codes): QueryBuilder
     {
         return ProductBarcode::query()->toBase()->whereIn('barcode', $codes)->select('product_variant_id');
+    }
+
+    /**
+     * Koli nyata (tabel cartons, status masih berisi) per varian pada gudang yang dipilih:
+     * jumlah koli dan isi pcs. Beda dengan ProductVariant::cartonLabel() yang hanya
+     * perkiraan dari "Isi per Koli" master produk.
+     *
+     * @param  list<int>  $variantIds
+     * @return Collection<int, array{count: int, pcs: int}>
+     */
+    public function cartonsByVariant(array $variantIds): Collection
+    {
+        if (! $variantIds) {
+            return collect();
+        }
+
+        return Carton::query()
+            ->active()
+            ->whereIn('product_variant_id', $variantIds)
+            ->when($this->warehouseId, fn ($q) => $q->where('warehouse_id', $this->warehouseId))
+            ->groupBy('product_variant_id')
+            ->selectRaw('product_variant_id, COUNT(*) as cartons, SUM(qty_current) as pcs')
+            ->get()
+            ->mapWithKeys(fn ($row) => [(int) $row->product_variant_id => ['count' => (int) $row->cartons, 'pcs' => (int) $row->pcs]]);
+    }
+
+    /**
+     * Koli nyata per baris stok (varian + gudang + bin), untuk tampilan per lokasi.
+     *
+     * @param  Collection<int, Stock>  $stocks
+     * @return Collection<string, array{count: int, pcs: int}> kunci "variant:warehouse:location"
+     */
+    public function cartonsByStock(Collection $stocks): Collection
+    {
+        if ($stocks->isEmpty()) {
+            return collect();
+        }
+
+        return Carton::query()
+            ->active()
+            ->whereIn('product_variant_id', $stocks->pluck('product_variant_id')->unique()->all())
+            ->whereIn('warehouse_id', $stocks->pluck('warehouse_id')->unique()->all())
+            ->groupBy('product_variant_id', 'warehouse_id', 'warehouse_location_id')
+            ->selectRaw('product_variant_id, warehouse_id, warehouse_location_id, COUNT(*) as cartons, SUM(qty_current) as pcs')
+            ->get()
+            ->mapWithKeys(fn ($row) => [
+                self::stockKey((int) $row->product_variant_id, (int) $row->warehouse_id, $row->warehouse_location_id ? (int) $row->warehouse_location_id : null) => ['count' => (int) $row->cartons, 'pcs' => (int) $row->pcs],
+            ]);
+    }
+
+    public function canViewCartons(): bool
+    {
+        return (bool) $this->request->user()?->can('cartons.view');
+    }
+
+    public static function stockKey(int $variantId, int $warehouseId, ?int $locationId): string
+    {
+        return $variantId.':'.$warehouseId.':'.($locationId ?? '');
+    }
+
+    /**
+     * Info koli satu baris: koli nyata bila ada (count, pcs, pcs lepas = stok − isi koli,
+     * tautan ke daftar Koli), kalau tidak ada perkiraan dari Isi per Koli (estimate), atau null.
+     *
+     * @param  array{count: int, pcs: int}|null  $real
+     * @return array{count: int, pcs: int, loose: int, text: string, url: ?string}|null
+     */
+    public static function cartonInfo(?array $real, int $qty, ?string $estimate, ?string $url): ?array
+    {
+        if ($real && $real['count'] > 0) {
+            $loose = max(0, $qty - $real['pcs']);
+            $fmt = fn (int $n) => number_format($n, 0, ',', '.');
+            $text = $fmt($real['count']).' koli ('.$fmt($real['pcs']).' pcs)'.($loose > 0 ? ' · '.$fmt($loose).' pcs lepas' : '');
+
+            return ['count' => $real['count'], 'pcs' => $real['pcs'], 'loose' => $loose, 'text' => $text, 'url' => $url];
+        }
+
+        return $estimate === null ? null : ['count' => 0, 'pcs' => 0, 'loose' => $qty, 'text' => '≈ '.$estimate, 'url' => null];
+    }
+
+    /** Tautan daftar Koli yang masih berisi untuk satu varian (dan gudang / bin bila dipilih). */
+    public static function cartonsUrl(bool $allowed, int $variantId, ?int $warehouseId, ?int $locationId = null): ?string
+    {
+        return $allowed ? Frontend::url('inventory.cartons.index', array_filter(['variant' => $variantId, 'warehouse' => $warehouseId, 'location' => $locationId, 'status' => 'active'])) : null;
     }
 
     /**

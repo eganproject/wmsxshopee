@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Bundle;
+use App\Models\Carton;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\SalesOrder;
@@ -96,6 +97,9 @@ class ApiInventoryStockTest extends TestCase
         $this->assertSame(25, $this->getJson('/api/inventory/stocks?per_page=7')->json('pagination.per_page'));
         $this->assertSame(['ordered', 'short', 'low', 'out'], collect($response->json('options.filters'))->pluck('value')->all());
         $this->assertStringContainsString('export=xlsx', $response->json('urls.export'));
+        // Belum ada koli nyata & Isi per Koli kosong → tidak ada info koli.
+        $this->assertNull($rows['KAOS-M']['carton']);
+        $this->assertArrayNotHasKey('cartons', $rows['KAOS-M']);
 
         // Filter cepat + satu gudang → kolom stok jual.
         $short = $this->getJson("/api/inventory/stocks?status=short&warehouse={$this->warehouse->id}")->assertOk();
@@ -109,6 +113,42 @@ class ApiInventoryStockTest extends TestCase
         $multi = $this->getJson('/api/inventory/stocks?search='.urlencode("KAOS-M\nKAOS-L"))->assertOk();
         $this->assertSame(2, $multi->json('search_terms'));
         $this->assertSame(2, $multi->json('pagination.total'));
+    }
+
+    public function test_carton_info_per_sku_and_per_location(): void
+    {
+        // Perkiraan dari Isi per Koli bila belum ada koli nyata: ditandai ≈, tanpa tautan.
+        $this->large->update(['pcs_per_carton' => 2]);
+        $estimate = collect($this->getJson('/api/inventory/stocks')->json('rows'))->firstWhere('sku', 'KAOS-L')['carton'];
+        $this->assertSame([0, 5, '≈ 2 koli + 1 pcs', null], [$estimate['count'], $estimate['loose'], $estimate['text'], $estimate['url']]);
+
+        // Dua koli nyata KAOS-M di bin A (isi 2 + 3 pcs) → 5 pcs dari 10 fisik di luar koli.
+        foreach ([['K-01', 2], ['K-02', 3]] as [$code, $qty]) {
+            Carton::create(['code' => $code, 'warehouse_id' => $this->warehouse->id, 'product_variant_id' => $this->medium->id, 'warehouse_location_id' => $this->binA->id,
+                'qty_initial' => $qty, 'qty_current' => $qty, 'status' => 'stored', 'source' => 'import', 'received_at' => now()]);
+        }
+        // Koli kosong tidak dihitung.
+        Carton::create(['code' => 'K-00', 'warehouse_id' => $this->warehouse->id, 'product_variant_id' => $this->medium->id, 'warehouse_location_id' => $this->binA->id,
+            'qty_initial' => 4, 'qty_current' => 0, 'status' => 'empty', 'source' => 'import', 'received_at' => now()]);
+
+        $row = collect($this->getJson('/api/inventory/stocks')->json('rows'))->firstWhere('sku', 'KAOS-M')['carton'];
+        $this->assertSame([2, 5, 5, '2 koli (5 pcs) · 5 pcs lepas'], [$row['count'], $row['pcs'], $row['loose'], $row['text']]);
+        $this->assertStringContainsString("variant={$this->medium->id}", $row['url']);
+        $this->assertStringContainsString('status=active', $row['url']);
+
+        // Per lokasi: hanya bin A yang berkoli; bin B tetap tanpa info.
+        $rows = collect($this->getJson("/api/inventory/stocks?view=location&warehouse={$this->warehouse->id}")->json('rows'));
+        $binA = $rows->firstWhere('location', 'A01-01-01')['carton'];
+        $this->assertSame([2, 5, 1, '2 koli (5 pcs) · 1 pcs lepas'], [$binA['count'], $binA['pcs'], $binA['loose'], $binA['text']]);
+        $this->assertStringContainsString("location={$this->binA->id}", $binA['url']);
+        $this->assertNull($rows->firstWhere('location', 'A01-01-02')['carton']);
+
+        // Halaman Blade memakai data yang sama.
+        auth()->forgetGuards();
+        auth()->shouldUse('web');
+        $this->actingAs(User::where('username', 'superadmin')->first());
+        $this->get('/inventory/stocks')->assertOk()->assertSee('2 koli (5 pcs) · 5 pcs lepas');
+        $this->get('/inventory/stocks?view=location')->assertOk()->assertSee('2 koli (5 pcs) · 1 pcs lepas');
     }
 
     public function test_stock_per_location_and_bundle(): void
