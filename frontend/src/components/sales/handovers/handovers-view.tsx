@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { CheckCircleIcon, EyeIcon, PaperAirplaneIcon, PrinterIcon, QrCodeIcon, SpeakerWaveIcon, SpeakerXMarkIcon } from "@heroicons/react/24/outline";
 import type { HandoverList, HandoverOrderRow, HandoverScanResult } from "@/lib/types";

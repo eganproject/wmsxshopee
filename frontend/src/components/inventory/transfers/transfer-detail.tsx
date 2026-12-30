@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { ArrowLeftIcon, ClipboardDocumentListIcon, InboxArrowDownIcon, PrinterIcon, XCircleIcon } from "@heroicons/react/24/outline";
 import type { MasterResult, TransferDetail } from "@/lib/types";

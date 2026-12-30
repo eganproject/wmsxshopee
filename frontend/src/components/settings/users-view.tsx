@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { BuildingOffice2Icon, BuildingStorefrontIcon, LockClosedIcon, NoSymbolIcon, PowerIcon, ShieldCheckIcon, UserPlusIcon, UsersIcon } from "@heroicons/react/24/outline";
 import type { MasterResult, UserRow, UsersPage } from "@/lib/types";

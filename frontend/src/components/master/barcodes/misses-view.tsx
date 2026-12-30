@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import { ArrowDownTrayIcon, CheckBadgeIcon, CheckCircleIcon, CheckIcon } from "@heroicons/react/24/outline";
 import type { BarcodeMissList, BarcodeMissRow, Option } from "@/lib/types";
 import { withQuery } from "@/lib/query";

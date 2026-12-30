@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import { AppLink } from "@/components/ui/app-link";
 import clsx from "clsx";
 import { ArrowUpTrayIcon, EyeIcon, PlusCircleIcon, PlusIcon, QrCodeIcon, Squares2X2Icon, TrashIcon } from "@heroicons/react/24/outline";
