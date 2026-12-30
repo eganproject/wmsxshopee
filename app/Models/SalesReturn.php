@@ -203,7 +203,8 @@ class SalesReturn extends Model
             ->when($exceptReturnId, fn ($q) => $q->where('sales_return_id', '!=', $exceptReturnId))
             ->when($receivedOnly, fn ($q) => $q->whereHas('salesReturn', fn ($r) => $r->withoutGlobalScopes()->where('status', 'received')))
             ->groupBy('sales_order_item_id')
-            ->selectRaw('sales_order_item_id, SUM(qty_received + qty_missing) as total')
+            // Baris lama (sebelum ada tahap Barang Datang) tidak punya jumlah datang: pakai jumlah kondisinya.
+            ->selectRaw('sales_order_item_id, SUM(CASE WHEN qty_received > 0 THEN qty_received ELSE qty_good + qty_packaging_damaged + qty_damaged END + qty_missing) as total')
             ->pluck('total', 'sales_order_item_id')
             ->map(fn ($total) => (int) $total)
             ->all();

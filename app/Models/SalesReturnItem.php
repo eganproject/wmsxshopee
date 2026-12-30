@@ -66,6 +66,6 @@ class SalesReturnItem extends Model
 
     public function qty(): int
     {
-        return $this->qty_received + $this->qty_missing;
+        return ($this->qty_received ?: $this->qty_good + $this->qty_packaging_damaged + $this->qty_damaged) + $this->qty_missing;
     }
 }
