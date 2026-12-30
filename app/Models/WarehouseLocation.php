@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\LogsActivity;
 use App\Models\Concerns\ScopedToWarehouse;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -42,6 +43,15 @@ class WarehouseLocation extends Model
             'is_active' => 'boolean',
             'is_receiving' => 'boolean',
         ];
+    }
+
+    /**
+     * Bin yang boleh menjadi tujuan simpan barang: aktif dan bukan Area Terima.
+     * Area Terima hanya diisi sistem (penerimaan putaway terpisah) dan dikosongkan lewat menu Putaway.
+     */
+    public function scopeStorable(Builder $query): Builder
+    {
+        return $query->where($this->qualifyColumn('is_active'), true)->where($this->qualifyColumn('is_receiving'), false);
     }
 
     public function warehouse(): BelongsTo

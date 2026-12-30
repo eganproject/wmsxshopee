@@ -81,9 +81,10 @@ class GoodsReceipts
             // Lokasi tetap SKU per gudang: [gudang, varian, [[lokasi, sisa ruang], ...]] urut prioritas;
             // bin utama diisi otomatis saat memilih barang, kelebihan dibagi ke bin cadangan.
             'defaults' => app(FixedBins::class)->forForm($warehouses->pluck('id')->all()),
+            // Hanya bin simpan: Area Terima diisi sistem saat posting (gudang putaway terpisah), bukan dipilih petugas.
             'locations' => WarehouseLocation::query()
                 ->whereIn('warehouse_id', $warehouses->pluck('id'))
-                ->where('is_active', true)
+                ->storable()
                 ->orderBy('code')
                 ->get(['id', 'warehouse_id', 'code'])
                 ->map(fn ($location) => ['id' => $location->id, 'warehouse_id' => $location->warehouse_id, 'code' => $location->code])

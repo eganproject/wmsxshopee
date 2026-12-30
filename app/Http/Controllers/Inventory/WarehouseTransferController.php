@@ -54,6 +54,7 @@ class WarehouseTransferController extends Controller
             'canReceive' => Transfers::canReceive($transfer),
             'canCancel' => Transfers::canCancel($transfer),
             'locations' => Transfers::receiveLocations($transfer),
+            'binRequired' => Transfers::binRequiredOnReceive($transfer),
         ]);
     }
 
