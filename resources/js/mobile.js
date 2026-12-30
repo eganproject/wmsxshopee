@@ -2183,19 +2183,22 @@ Alpine.data('receiptApp', (config) => ({
             return;
         }
         const per = Number(variant.per) || 0;
+        // Barang yang punya "Isi per Koli" di master langsung jadi baris koli (scan = 1 koli, isi per koli terisi);
+        // barang tanpa isi per koli masuk sebagai pcs (chip Koli untuk mengubahnya).
+        const koli = per > 0;
+        const cartons = koli && !loose ? Array.from({ length: qty }, () => per) : [];
         this.lines.unshift({
             variant_id: variant.id,
             sku: variant.sku,
             name: variantLabel(variant),
-            received: qty,
+            received: koli ? 0 : qty,
             damaged: 0,
-            // Baris koli (tombol Koli): isi per koli dari produk jadi nilai awal tiap koli, bisa diubah per koli.
-            koli: false,
+            koli,
             per,
-            cartons: [],
+            cartons,
             // Mode scan: kode QR tiap koli, sejajar dengan cartons[j].
-            codes: [],
-            loose: 0,
+            codes: cartons.map(() => ''),
+            loose: koli && loose ? qty : 0,
             open: false,
             // Lokasi tetap SKU jadi saran awal; boleh dikosongkan (stok masuk tanpa bin).
             location_id: variant.bins?.[0] ?? '',

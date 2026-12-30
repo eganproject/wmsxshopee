@@ -5,6 +5,7 @@ namespace App\Support\Inventory;
 use App\Models\SalesOrder;
 use App\Models\Stock;
 use App\Models\StockRequest;
+use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Models\WarehouseTransfer;
@@ -29,7 +30,19 @@ class Transfers
             ->withSum('items', 'qty')
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
             ->when($request->filled('warehouse'), fn ($q) => $q->where(fn ($q) => $q->where('from_warehouse_id', $request->integer('warehouse'))->orWhere('to_warehouse_id', $request->integer('warehouse'))))
-            ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('number', 'like', '%'.$request->string('search').'%')->orWhere('reference', 'like', '%'.$request->string('search').'%')))
+            ->when($request->filled('from'), fn ($q) => $q->where('from_warehouse_id', $request->integer('from')))
+            ->when($request->filled('to'), fn ($q) => $q->where('to_warehouse_id', $request->integer('to')))
+            ->when($request->filled('creator'), fn ($q) => $q->where('created_by', $request->integer('creator')))
+            ->when(ListDates::from($request), fn ($q, $date) => $q->whereDate('transfer_date', '>=', $date))
+            ->when(ListDates::to($request), fn ($q, $date) => $q->whereDate('transfer_date', '<=', $date))
+            // Sumber: transfer yang memenuhi Permintaan Barang vs transfer manual (tanpa PB).
+            ->when($request->input('source') === 'request', fn ($q) => $q->whereHas('items', fn ($i) => $i->whereNotNull('stock_request_item_id')))
+            ->when($request->input('source') === 'manual', fn ($q) => $q->whereDoesntHave('items', fn ($i) => $i->whereNotNull('stock_request_item_id')))
+            ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('number', 'like', '%'.$request->string('search').'%')
+                ->orWhere('reference', 'like', '%'.$request->string('search').'%')
+                ->orWhere('notes', 'like', '%'.$request->string('search').'%')
+                ->orWhereHas('items.variant', fn ($v) => $v->where('sku', 'like', '%'.$request->string('search').'%')
+                    ->orWhereHas('product', fn ($p) => $p->where('name', 'like', '%'.$request->string('search').'%')))))
             // Filter per permintaan: id atau nomor PB (cocok sebagian, mis. "PB-202612").
             ->when($request->filled('request'), fn ($q) => $q->whereHas('items.requestItem.request', fn ($r) => is_numeric($request->input('request'))
                 ? $r->where('stock_requests.id', $request->integer('request'))
@@ -39,7 +52,24 @@ class Transfers
 
     public static function filtered(Request $request): bool
     {
-        return $request->hasAny(['search', 'status', 'warehouse', 'request']);
+        return $request->hasAny(['search', 'status', 'warehouse', 'from', 'to', 'creator', 'date_from', 'date_to', 'source', 'request']);
+    }
+
+    /** Pilihan filter "Sumber" di daftar transfer. */
+    public const SOURCE_OPTIONS = [
+        ['value' => 'request', 'label' => 'Dari Permintaan Barang'],
+        ['value' => 'manual', 'label' => 'Manual (tanpa PB)'],
+    ];
+
+    /**
+     * Pengguna yang pernah membuat transfer (dalam gudang yang bisa diakses), untuk filter "Dibuat oleh".
+     *
+     * @return Collection<int, array{id: int, name: string}>
+     */
+    public static function creators(): Collection
+    {
+        return User::whereIn('id', WarehouseTransfer::query()->select('created_by'))->orderBy('name')->get(['id', 'name'])
+            ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name]);
     }
 
     /**
@@ -148,8 +178,10 @@ class Transfers
             'from' => $from,
             'to' => $to,
             'prefill' => $items,
+            // Bin tujuan yang bisa dipilih: bukan Area Terima (transfer tidak lewat antrean putaway).
             'locations' => WarehouseLocation::withoutGlobalScope('warehouse_access')
                 ->whereIn('warehouse_id', $destinations->pluck('id'))
+                ->where('is_receiving', false)
                 ->orderBy('code')
                 ->get(['id', 'warehouse_id', 'code', 'type', 'is_active'])
                 ->map(fn ($l) => ['id' => $l->id, 'warehouse_id' => $l->warehouse_id, 'code' => $l->code, 'active' => $l->is_active])
@@ -176,11 +208,17 @@ class Transfers
         return $ids === null || in_array($transfer->from_warehouse_id, $ids, true);
     }
 
-    /** Bin aktif gudang tujuan untuk pilihan saat menerima. */
+    /** Bin simpan aktif gudang tujuan (tanpa Area Terima) untuk pilihan saat menerima. */
     public static function receiveLocations(WarehouseTransfer $transfer): Collection
     {
         return WarehouseLocation::withoutGlobalScope('warehouse_access')->where('warehouse_id', $transfer->to_warehouse_id)
-            ->where('is_active', true)->orderBy('code')->get(['id', 'code']);
+            ->storable()->orderBy('code')->get(['id', 'code']);
+    }
+
+    /** Gudang tujuan mewajibkan bin untuk setiap barang yang diterima (setelan "Lokasi bin wajib diisi"). */
+    public static function binRequiredOnReceive(WarehouseTransfer $transfer): bool
+    {
+        return (bool) $transfer->toWarehouse()->withoutGlobalScope('warehouse_access')->value('receiving_bin_required');
     }
 
     public static function loadDetail(WarehouseTransfer $transfer): WarehouseTransfer

@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useRef, useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import Link from "next/link";
+import clsx from "clsx";
 import { AppLink } from "@/components/ui/app-link";
 import { FunnelIcon, MagnifyingGlassIcon, PencilSquareIcon, QrCodeIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { MasterResult } from "@/lib/types";
@@ -24,6 +25,7 @@ export function ListFilters({
   children,
   resetHref = path,
   multi = false,
+  wrap = false,
 }: {
   path: string;
   search: string;
@@ -31,7 +33,10 @@ export function ListFilters({
   filtered: boolean;
   children?: ReactNode;
   resetHref?: string;
+  /** Kotak cari banyak baris (tempel banyak SKU sekaligus) untuk daftar yang berhubungan dengan produk. */
   multi?: boolean;
+  /** Banyak kontrol filter: izinkan turun baris di layar lebar (kolom cari tetap minimal ~18rem). */
+  wrap?: boolean;
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -55,13 +60,13 @@ export function ListFilters({
       onChange={(e) => {
         if (e.target instanceof HTMLSelectElement) submit(e.currentTarget);
       }}
-      className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-start"
+      className={clsx("flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-start", wrap && "md:flex-wrap")}
       data-testid="list-filters"
     >
       {multi ? (
-        <MultiSearch defaultValue={search} placeholder={placeholder} compact />
+        <MultiSearch defaultValue={search} placeholder={placeholder} compact className={clsx(wrap && "md:min-w-72")} />
       ) : (
-        <div className="relative flex-1">
+        <div className={clsx("relative flex-1", wrap && "md:min-w-72")}>
           <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
           <input type="search" name="search" defaultValue={search} placeholder={placeholder} className="form-input pl-8" />
         </div>

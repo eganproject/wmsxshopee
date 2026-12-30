@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import Link from "next/link";
 import clsx from "clsx";
 import { CheckCircleIcon, ChevronDownIcon, FunnelIcon, InformationCircleIcon, MagnifyingGlassIcon, PauseCircleIcon, QrCodeIcon, ViewfinderCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";

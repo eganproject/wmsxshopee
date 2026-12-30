@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import Link from "next/link";
 import clsx from "clsx";
 import { ArchiveBoxIcon, DocumentChartBarIcon, GiftIcon, InformationCircleIcon, MagnifyingGlassIcon, MapPinIcon, PencilSquareIcon, SparklesIcon, XMarkIcon } from "@heroicons/react/24/outline";

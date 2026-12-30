@@ -1198,7 +1198,7 @@ export type TransferRow = { id: number; number: string; date: string; from: stri
 export type TransferList = {
   query: Query;
   filtered: boolean;
-  options: { statuses: Option[]; warehouses: { id: number; code: string; name: string }[] };
+  options: { statuses: Option[]; warehouses: WarehouseOption[]; destinations: WarehouseOption[]; sources: Option[]; creators: { id: number; name: string }[] };
   suggestions: { warehouse: { id: number; code: string }; supply: string; create_url: string | null; rows: TransferSuggestionRow[] }[];
   rows: TransferRow[];
   pagination: Pagination;
@@ -1276,6 +1276,8 @@ export type TransferDetail = {
     lost_url: string | null;
   }[];
   receiving: boolean;
+  /** Gudang tujuan mewajibkan bin untuk setiap baris yang diterima (setelan "Lokasi bin wajib diisi"). */
+  bin_required: boolean;
   locations: { id: number; code: string }[];
   /** Ringkasan permintaan yang dipenuhi transfer ini ("Memenuhi PB-..."). */
   requests: { id: number; number: string; url: string }[];
@@ -2718,7 +2720,7 @@ export type StockRequestList = {
   query: Query;
   filtered: boolean;
   counts: Record<string, number>;
-  options: { statuses: Option[]; warehouses: { id: number; code: string; name: string }[] };
+  options: { statuses: Option[]; warehouses: WarehouseOption[]; suppliers: WarehouseOption[]; due: Option[]; creators: { id: number; name: string }[] };
   rows: StockRequestRow[];
   pagination: Pagination;
   urls: { create: string; send: string };

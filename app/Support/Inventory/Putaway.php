@@ -104,7 +104,11 @@ class Putaway
             if ($carton->status !== 'pending') {
                 throw ValidationException::withMessages(['code' => "Koli {$carton->code} tidak menunggu putaway (status {$carton->statusLabel()})."]);
             }
-            $receipt = GoodsReceipt::withoutGlobalScope('warehouse_access')->whereKey($carton->goods_receipt_id)->lockForUpdate()->firstOrFail();
+            $receipt = $carton->goods_receipt_id ? GoodsReceipt::withoutGlobalScope('warehouse_access')->whereKey($carton->goods_receipt_id)->lockForUpdate()->first() : null;
+            if (! $receipt || $receipt->warehouse_id !== $carton->warehouse_id) {
+                // Koli dari impor / gudang lain: tidak ada dokumen penerimaan gudang ini yang menghitung putaway-nya.
+                throw ValidationException::withMessages(['code' => "Koli {$carton->code} bukan dari penerimaan gudang ini; pindahkan lewat menu Koli (Pindah rak)."]);
+            }
             if (! $to && $receipt->rackScanMode() !== 'optional') {
                 throw ValidationException::withMessages(['to_location_id' => 'Koli utuh harus ditaruh di rak: scan atau pilih rak tujuan.']);
             }

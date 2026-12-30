@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import Link from "next/link";
 import { ArrowDownTrayIcon, ArrowUpTrayIcon, ChatBubbleLeftEllipsisIcon, InformationCircleIcon, PlusIcon, ShoppingCartIcon } from "@heroicons/react/24/outline";
 import type { ActionResult, OrderList, OrderRow as Row } from "@/lib/types";

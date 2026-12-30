@@ -66,7 +66,7 @@ class WarehouseTransferRequest extends FormRequest
             'items' => ['required', 'array', 'min:1', 'max:200'],
             'items.*.product_variant_id' => ['required', 'integer', Rule::exists('product_variants', 'id')],
             'items.*.from_location_id' => ['nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $from)],
-            'items.*.to_location_id' => ['nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $to)->where('is_active', true)],
+            'items.*.to_location_id' => ['nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $to)->where('is_active', true)->where('is_receiving', 0)],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:1000000'],
             'items.*.notes' => ['nullable', 'string', 'max:255'],
             'items.*.carton_code' => ['nullable', 'string', 'max:100'],
@@ -83,7 +83,7 @@ class WarehouseTransferRequest extends FormRequest
             'to_warehouse_id.different' => 'Gudang tujuan harus berbeda dari gudang asal.',
             'transfer_date.before_or_equal' => 'Tanggal kirim tidak boleh di masa depan.',
             'items.*.from_location_id.exists' => 'Lokasi asal harus berada di gudang asal.',
-            'items.*.to_location_id.exists' => 'Lokasi tujuan harus lokasi aktif di gudang tujuan.',
+            'items.*.to_location_id.exists' => 'Lokasi tujuan harus bin simpan aktif di gudang tujuan (bukan Area Terima).',
         ];
     }
 

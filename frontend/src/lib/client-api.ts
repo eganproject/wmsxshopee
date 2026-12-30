@@ -1,6 +1,7 @@
 "use client";
 
 import { xsrfToken } from "@/lib/session";
+import { progress } from "@/lib/progress";
 
 export class ClientApiError extends Error {
   constructor(
@@ -17,6 +18,15 @@ export class ClientApiError extends Error {
  * Sesi habis → kembali ke halaman login Laravel. Error validasi (422) dan error lain dilempar sebagai ClientApiError.
  */
 export async function clientApi<T>(url: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  progress.start();
+  try {
+    return await request<T>(url, init);
+  } finally {
+    progress.done();
+  }
+}
+
+async function request<T>(url: string, init: RequestInit & { json?: unknown }): Promise<T> {
   const { json, headers, ...rest } = init;
   const response = await fetch(url, {
     credentials: "same-origin",

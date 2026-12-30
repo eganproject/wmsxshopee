@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { ArrowDownTrayIcon, ArrowPathIcon, CircleStackIcon, CloudArrowUpIcon, ExclamationTriangleIcon, PlusIcon, TrashIcon, XCircleIcon } from "@heroicons/react/24/outline";
 import type { BackupsPage, MasterResult } from "@/lib/types";

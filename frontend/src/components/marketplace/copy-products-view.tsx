@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { ArrowLongRightIcon, BuildingStorefrontIcon, DocumentDuplicateIcon, ExclamationTriangleIcon, FunnelIcon, Squares2X2Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import { ShoppingBagIcon as ShoppingBagSolid } from "@heroicons/react/24/solid";
