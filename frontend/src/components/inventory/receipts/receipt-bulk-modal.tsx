@@ -12,8 +12,25 @@ type PasteRow = { line: number; code: string; variant?: VariantOption; received:
 const num = (c: string | undefined): number | "" => (c === undefined || c === "" ? "" : /^\d+$/.test(c) ? parseInt(c) : NaN);
 const show = (n: number | "") => (n === "" ? "—" : Number.isNaN(n) ? "?" : n);
 
-/** Modal Input Banyak penerimaan barang: pilih banyak barang, atau tempel SKU + jumlah dari Excel. */
-export function BulkModal({ tab: initial, variants, onClose, onApply }: { tab: "pick" | "paste"; variants: VariantOption[]; onClose: () => void; onApply: (entries: BulkEntry[]) => void }) {
+/**
+ * Modal Input Banyak: pilih banyak barang, atau tempel SKU + jumlah dari Excel.
+ * mode "receipt" (bawaan) punya kolom Diterima Baik / Dipesan / Rusak; mode "transfer" hanya satu kolom Jumlah (pcs).
+ */
+export function BulkModal({
+  tab: initial,
+  variants,
+  onClose,
+  onApply,
+  mode = "receipt",
+}: {
+  tab: "pick" | "paste";
+  variants: VariantOption[];
+  onClose: () => void;
+  onApply: (entries: BulkEntry[]) => void;
+  mode?: "receipt" | "transfer";
+}) {
+  const transfer = mode === "transfer";
+  const qtyLabel = transfer ? "Jumlah (pcs)" : "Diterima Baik";
   const [tab, setTab] = useState(initial);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Record<number, string>>({});
@@ -112,7 +129,10 @@ export function BulkModal({ tab: initial, variants, onClose, onApply }: { tab: "
               <h3 id="bulk-title" className="text-base font-semibold text-slate-900">
                 Input Banyak Barang
               </h3>
-              <p className="mt-0.5 text-sm text-slate-500">Barang yang sudah ada di daftar akan ditambah jumlahnya. Lokasi bin otomatis dari lokasi tetap di SKU per Gudang.</p>
+              <p className="mt-0.5 text-sm text-slate-500">
+                Barang yang sudah ada di daftar akan ditambah jumlahnya. {transfer ? "Bin tujuan" : "Lokasi bin"} otomatis dari lokasi tetap di SKU per Gudang.
+                {transfer && " Barang dengan isi per koli dipecah jadi koli utuh + pcs lepas."}
+              </p>
             </div>
             <button type="button" className="btn-icon" title="Tutup" onClick={onClose}>
               <XMarkIcon className="size-5" />
@@ -148,7 +168,7 @@ export function BulkModal({ tab: initial, variants, onClose, onApply }: { tab: "
                   <input ref={queryRef} type="search" value={query} onChange={(e) => setQuery(e.target.value)} className="form-input pl-8" placeholder="Cari SKU, barcode atau nama barang" />
                 </div>
                 <label className="flex items-center gap-2 text-sm whitespace-nowrap text-slate-600">
-                  Diterima semua
+                  {transfer ? "Jumlah semua" : "Diterima semua"}
                   <input
                     type="number"
                     min={0}
@@ -171,7 +191,7 @@ export function BulkModal({ tab: initial, variants, onClose, onApply }: { tab: "
                         <input type="checkbox" className="form-checkbox" title="Pilih semua hasil" checked={allPicked} onChange={pickAll} />
                       </th>
                       <th className="py-2 pr-2 font-normal">Barang</th>
-                      <th className="py-2 pr-5 text-right font-normal">Diterima Baik</th>
+                      <th className="py-2 pr-5 text-right font-normal">{qtyLabel}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -231,8 +251,13 @@ export function BulkModal({ tab: initial, variants, onClose, onApply }: { tab: "
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="px-5 pt-4">
                 <p className="text-sm text-slate-600">
-                  Salin kolom dari Excel lalu tempel. Urutan kolom: <span className="font-medium">SKU / barcode</span>, <span className="font-medium">Diterima Baik</span>,{" "}
-                  <span className="text-slate-500">Dipesan (opsional)</span>, <span className="text-slate-500">Rusak (opsional)</span>. Jumlah kosong dianggap 1.
+                  Salin kolom dari Excel lalu tempel. Urutan kolom: <span className="font-medium">SKU / barcode</span>, <span className="font-medium">{qtyLabel}</span>
+                  {!transfer && (
+                    <>
+                      , <span className="text-slate-500">Dipesan (opsional)</span>, <span className="text-slate-500">Rusak (opsional)</span>
+                    </>
+                  )}
+                  . Jumlah kosong dianggap 1.
                 </p>
                 <textarea
                   ref={textRef}
@@ -240,7 +265,7 @@ export function BulkModal({ tab: initial, variants, onClose, onApply }: { tab: "
                   onChange={(e) => setText(e.target.value)}
                   rows={6}
                   className="form-input mt-2 font-mono text-xs"
-                  placeholder={"KAOS-M\t10\nKAOS-L\t12\t12\n8991003, 5, 6, 1"}
+                  placeholder={transfer ? "KAOS-M\t10\nKAOS-L\t12\n8991003, 5" : "KAOS-M\t10\nKAOS-L\t12\t12\n8991003, 5, 6, 1"}
                   onKeyDown={(e) => {
                     if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && pasteValid.length) {
                       e.preventDefault();
@@ -255,9 +280,9 @@ export function BulkModal({ tab: initial, variants, onClose, onApply }: { tab: "
                     <thead className="sticky top-0 bg-slate-50 text-left text-[13px] text-slate-500">
                       <tr>
                         <th className="py-2 pl-5 font-normal">Barang</th>
-                        <th className="px-2 py-2 text-right font-normal">Diterima</th>
-                        <th className="px-2 py-2 text-right font-normal">Dipesan</th>
-                        <th className="py-2 pr-5 pl-2 text-right font-normal">Rusak</th>
+                        <th className={clsx("px-2 py-2 text-right font-normal", transfer && "pr-5")}>{transfer ? "Jumlah" : "Diterima"}</th>
+                        {!transfer && <th className="px-2 py-2 text-right font-normal">Dipesan</th>}
+                        {!transfer && <th className="py-2 pr-5 pl-2 text-right font-normal">Rusak</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -267,9 +292,9 @@ export function BulkModal({ tab: initial, variants, onClose, onApply }: { tab: "
                             <span className={clsx("font-mono text-xs", row.error ? "text-rose-600" : "text-slate-500")}>{row.code}</span>
                             <span className={clsx("block", row.error ? "text-rose-600" : "text-slate-800")}>{row.error || row.variant?.label}</span>
                           </td>
-                          <td className="px-2 py-2 text-right tabular-nums">{Number.isNaN(row.received) ? "?" : row.received}</td>
-                          <td className="px-2 py-2 text-right tabular-nums text-slate-500">{show(row.ordered)}</td>
-                          <td className="py-2 pr-5 pl-2 text-right tabular-nums text-slate-500">{show(row.damaged)}</td>
+                          <td className={clsx("px-2 py-2 text-right tabular-nums", transfer && "pr-5")}>{Number.isNaN(row.received) ? "?" : row.received}</td>
+                          {!transfer && <td className="px-2 py-2 text-right tabular-nums text-slate-500">{show(row.ordered)}</td>}
+                          {!transfer && <td className="py-2 pr-5 pl-2 text-right tabular-nums text-slate-500">{show(row.damaged)}</td>}
                         </tr>
                       ))}
                     </tbody>
