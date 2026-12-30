@@ -192,12 +192,12 @@ class SalesOrder extends Model
     ];
 
     /**
-     * Saklar Instan / Ekspedisi di atas daftar pesanan (gudang memproses keduanya di meja terpisah).
+     * Saklar Instan / Reguler di atas daftar pesanan (gudang memproses keduanya di meja terpisah).
      * 'fast' = gabungan Same Day + Instan + Instan Prioritas; 'regular' = ekspedisi biasa (sama dengan chip Reguler).
      */
     public const SPEED_GROUPS = [
         'fast' => ['label' => 'Instan', 'hint' => 'Semua pesanan layanan cepat: Same Day, Instan dan Instan Prioritas. Harus diserahkan ke kurir hari itu juga.'],
-        'regular' => ['label' => 'Ekspedisi', 'hint' => 'Pesanan dikirim kurir dengan layanan biasa (bukan Instant / Same Day), termasuk yang kurirnya belum diatur. Pesanan diambil pembeli tidak termasuk.'],
+        'regular' => ['label' => 'Reguler', 'hint' => 'Pesanan dikirim kurir dengan layanan biasa (bukan Instant / Same Day), termasuk yang kurirnya belum diatur. Pesanan diambil pembeli tidak termasuk.'],
     ];
 
     /** Kunci chip ekspedisi yang termasuk kelompok Instan (saklar 'fast'). */
@@ -976,7 +976,7 @@ class SalesOrder extends Model
         };
     }
 
-    /** Nilai parameter `speed` yang dikenal: chip ekspedisi atau saklar Instan / Ekspedisi. */
+    /** Nilai parameter `speed` yang dikenal: chip ekspedisi atau saklar Instan / Reguler. */
     public static function isSpeedFilter(?string $speed): bool
     {
         return isset(self::EXPEDITION_FILTERS[(string) $speed]) || isset(self::SPEED_GROUPS[(string) $speed]);

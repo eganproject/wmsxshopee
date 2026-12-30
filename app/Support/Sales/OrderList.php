@@ -207,7 +207,7 @@ class OrderList
     }
 
     /**
-     * Saklar Semua / Instan / Ekspedisi di atas tab status: jumlah ikut semua filter lain kecuali `speed`.
+     * Saklar Semua / Instan / Reguler di atas tab status: jumlah ikut semua filter lain kecuali `speed`.
      *
      * @return Collection<int, array{key: string, label: string, hint: string, total: int}>
      */
