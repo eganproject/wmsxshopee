@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { CheckBadgeIcon, CheckCircleIcon, ExclamationTriangleIcon, FunnelIcon, MagnifyingGlassIcon, MinusCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { ProductStatusBreakdown, ProductStatusCell, ProductStatusPage } from "@/lib/types";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import { ArrowDownTrayIcon, ArrowUpTrayIcon, PlusIcon, QrCodeIcon } from "@heroicons/react/24/outline";
 import type { BarcodeAliasList } from "@/lib/types";
 import { withQuery } from "@/lib/query";
