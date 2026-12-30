@@ -225,6 +225,7 @@ export type OrderRow = {
         reprint: boolean;
         pick: boolean;
         picklist: boolean;
+        invoice: boolean;
         qc: boolean;
     };
     actions: {
@@ -337,6 +338,7 @@ export type OrderList = {
         bulk_qc_check: string;
         labels: string;
         pick_list_bulk: string;
+        invoice: string;
         saved_filter_store: string;
     };
 };
@@ -429,6 +431,7 @@ export type OrderDetail = {
         confirm: string | null;
         reopen: string | null;
         pick_list: string | null;
+        invoice: string | null;
         shipping_label: string | null;
         shipment: { url: string; label: string; primary: boolean } | null;
         next:

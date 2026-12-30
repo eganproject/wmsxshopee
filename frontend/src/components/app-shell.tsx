@@ -30,12 +30,25 @@ import { useStored } from "@/lib/use-stored";
 type Theme = "light" | "dark" | "system";
 const themeLabels: Record<Theme, string> = { light: "Tema terang", dark: "Tema gelap", system: "Ikuti sistem" };
 
-/** Halaman Next.js yang sedang dibuka cocok dengan item menu ini? (pathname tanpa basePath) */
-function isActive(entry: { app: boolean; url: string }, pathname: string): boolean {
-  if (!entry.app) return false;
-  const path = entry.url.replace(/^\/app/, "") || "/";
+function navPath(entry: { url: string }): string {
+  return entry.url.replace(/^\/app/, "") || "/";
+}
 
+function matches(path: string, pathname: string): boolean {
   return path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(path + "/");
+}
+
+/**
+ * Halaman Next.js yang sedang dibuka cocok dengan item menu ini? (pathname tanpa basePath)
+ * Bila ada item menu lain yang jalurnya lebih spesifik (mis. /pesanan/manual di bawah /pesanan),
+ * hanya item yang paling spesifik yang aktif.
+ */
+function isActive(entry: { app: boolean; url: string }, pathname: string, paths: string[]): boolean {
+  if (!entry.app) return false;
+  const path = navPath(entry);
+  if (!matches(path, pathname)) return false;
+
+  return !paths.some((other) => other.length > path.length && matches(other, pathname));
 }
 
 export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: ReactNode; children: ReactNode }) {
@@ -76,7 +89,12 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
     };
   });
 
-  const activeGroup = me.navigation.find((entry): entry is Extract<NavEntry, { type: "group" }> => entry.type === "group" && entry.items.some((item) => isActive(item, pathname)))?.key;
+  // Semua jalur menu Next.js, untuk memilih item yang paling spesifik.
+  const navPaths = me.navigation
+    .flatMap((entry) => (entry.type === "group" ? entry.items : [entry]))
+    .filter((item) => item.app)
+    .map(navPath);
+  const activeGroup = me.navigation.find((entry): entry is Extract<NavEntry, { type: "group" }> => entry.type === "group" && entry.items.some((item) => isActive(item, pathname, navPaths)))?.key;
 
   function toggleCollapsed() {
     const next = !collapsed;
@@ -129,7 +147,7 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
           <ul className="space-y-px">
             {me.navigation.map((entry) => {
               if (entry.type === "link") {
-                const active = isActive(entry, pathname);
+                const active = isActive(entry, pathname, navPaths);
                 const Tag = entry.app ? Link : "a";
                 const href = entry.app ? entry.url.replace(/^\/app/, "") || "/" : entry.url;
 
@@ -167,7 +185,7 @@ export function AppShell({ me, breadcrumb, children }: { me: Me; breadcrumb?: Re
                   {expanded && (
                     <ul className="my-1 ml-[15px] space-y-px border-l border-slate-200 pl-1.5 lg:collapsed:hidden">
                       {entry.items.map((item) => {
-                        const active = isActive(item, pathname);
+                        const active = isActive(item, pathname, navPaths);
                         const Tag = item.app ? Link : "a";
                         const href = item.app ? item.url.replace(/^\/app/, "") || "/" : item.url;
 

@@ -201,6 +201,7 @@ class OrderController extends Controller
                 'bulk_qc_check' => route('api.sales.orders.qc-skip-check.bulk'),
                 'labels' => route('sales.orders.shipping-labels'),
                 'pick_list_bulk' => route('sales.orders.pick-list.bulk'),
+                'invoice' => route('sales.orders.invoice'),
                 'saved_filter_store' => route('api.sales.orders.saved-filters.store'),
             ],
         ]);

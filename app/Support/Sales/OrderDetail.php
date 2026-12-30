@@ -150,6 +150,7 @@ class OrderDetail
             'confirm' => $order->hasStatus('draft') && $user->can('sales.confirm') ? route('api.sales.orders.confirm', $order) : null,
             'reopen' => $reserving && $user->can('sales.confirm') ? route('api.sales.orders.reopen', $order) : null,
             'pick_list' => $reserving ? route('sales.orders.pick-list', $order) : null,
+            'invoice' => ! $order->isMarketplace() && ! $order->hasStatus('cancelled') ? route('sales.orders.invoice', ['orders' => [$order->id]]) : null,
             'shipping_label' => $fulfill && $order->hasShippingLabel() ? route('sales.orders.shipping-label', $order) : null,
             'shipment' => $fulfill && $order->canArrangeShipment() ? [
                 'url' => Frontend::url('sales.orders.shipment', $order),

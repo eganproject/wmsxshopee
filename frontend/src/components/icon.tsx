@@ -1,6 +1,7 @@
 import type { ComponentType, SVGProps } from "react";
 import {
   AdjustmentsHorizontalIcon,
+  BanknotesIcon,
   ArchiveBoxIcon,
   ArrowPathIcon,
   ArrowUturnLeftIcon,
@@ -67,6 +68,7 @@ type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 const icons: Record<string, IconComponent> = {
   "adjustments-horizontal": AdjustmentsHorizontalIcon,
   "archive-box": ArchiveBoxIcon,
+  banknotes: BanknotesIcon,
   "arrow-path": ArrowPathIcon,
   "arrow-uturn-left": ArrowUturnLeftIcon,
   "arrows-right-left": ArrowsRightLeftIcon,
