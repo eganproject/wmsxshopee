@@ -13,7 +13,7 @@ use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** Saklar Instan / Ekspedisi (speed=fast|regular) dan halaman Cek Resi Pending. */
+/** Saklar Instan / Reguler (speed=fast|regular) dan halaman Cek Resi Pending. */
 class ApiPendingTrackingTest extends TestCase
 {
     use RefreshDatabase;

@@ -25,7 +25,7 @@ export function speedGroupOf(speed: string | undefined): string {
 }
 
 /**
- * Saklar Semua / Instan / Ekspedisi di atas tab status. Pilihan diingat di browser (cookie),
+ * Saklar Semua / Instan / Reguler di atas tab status. Pilihan diingat di browser (cookie),
  * jadi membuka menu Pesanan berikutnya langsung ke kelompok yang terakhir dipilih.
  */
 export function SpeedSwitch({ data }: { data: OrderList }) {

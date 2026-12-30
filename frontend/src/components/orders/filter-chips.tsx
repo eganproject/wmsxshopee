@@ -112,7 +112,7 @@ export function FilterChips({ data }: { data: OrderList }) {
         </ChipRow>
       )}
 
-      {/* Saklar di atas tab: Instan (fast) = rincian Same Day / Instan / Prioritas; Ekspedisi (regular) tidak punya rincian. */}
+      {/* Saklar di atas tab: Instan (fast) = rincian Same Day / Instan / Prioritas; Reguler (regular) tidak punya rincian. */}
       {speed !== "regular" && (
         <ChipRow label="Ekspedisi" testId="expedition-chips">
           <Chip href={`${base}${withQuery(query, { speed: fastGroup ? "fast" : null })}`} active={speed === "" || speed === "fast"}>
