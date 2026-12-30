@@ -131,7 +131,8 @@ class TransferCartonTest extends TestCase
         $this->assertSame($this->jakarta->id, $k1->warehouse_id);
         $this->assertSame('broken_down', $k1->status);
         $this->assertSame($this->binJkt->id, $k1->warehouse_location_id);
-        $this->assertNull($k1->warehouse_transfer_id);
+        // Transfer yang membawanya tetap tercatat di koli (dipakai riwayat & antrean putaway gudang tujuan).
+        $this->assertSame($transfer->id, $k1->warehouse_transfer_id);
         // Dipecah: isinya jadi stok pcs di bin, isi koli 0 (sama seperti koli Dipecah saat penerimaan).
         $this->assertSame(0, $k2->qty_current);
         $this->assertSame('arrived', $k2->events()->first()->type);
@@ -143,11 +144,11 @@ class TransferCartonTest extends TestCase
         $this->getJson('/api/inventory/cartons?warehouse='.$this->bogor->id)->assertOk()->assertJsonCount(0, 'rows');
     }
 
-    public function test_cartons_arrive_whole_on_the_bin_chosen_at_receive_even_when_destination_stages_putaway(): void
+    public function test_cartons_arrive_whole_on_the_bin_chosen_at_receive_in_a_direct_warehouse_and_area_terima_is_never_a_bin_choice(): void
     {
         $k1 = Carton::orderBy('id')->firstOrFail();
 
-        // Tujuan simpan koli utuh, naik rak langsung → koli Di rak tujuan.
+        // Tujuan simpan koli utuh, naik rak langsung → koli Di rak tujuan, transfer langsung Selesai.
         $this->jakarta->update(['carton_storage' => 'whole']);
         $this->send([['carton_code' => $k1->code, 'to_location_id' => $this->binJkt->id]])->assertOk();
         $t1 = WarehouseTransfer::withoutGlobalScope('warehouse_access')->latest('id')->firstOrFail();
@@ -155,21 +156,13 @@ class TransferCartonTest extends TestCase
         $k1->refresh();
         $this->assertSame(['stored', $this->jakarta->id, $this->binJkt->id], [$k1->status, $k1->warehouse_id, $k1->warehouse_location_id]);
         $this->assertSame(24, $this->qty($this->binJkt));
+        $this->assertSame('completed', $t1->fresh()->status);
+        $this->assertNotNull($t1->fresh()->completed_at);
+        $this->assertNull($this->getJson("/api/inventory/transfers/{$t1->id}")->json('putaway'));
 
-        // Tujuan putaway terpisah: transfer TIDAK lewat Area Terima. Bin yang dipilih penerima = tempat koli;
-        // tanpa bin → koli Di rak tanpa lokasi (stok Tanpa bin), bukan Menunggu putaway yang tak punya antrean.
-        $k2 = Carton::orderBy('id')->skip(1)->firstOrFail();
-        $this->jakarta->update(['receiving_putaway' => 'staged']);
-        $this->send([['carton_code' => $k2->code]])->assertOk();
-        $t2 = WarehouseTransfer::withoutGlobalScope('warehouse_access')->latest('id')->firstOrFail();
-        $this->postJson("/api/inventory/transfers/{$t2->id}/receive", ['items' => [$t2->items()->first()->id => ['received_qty' => 18, 'to_location_id' => null]]])->assertOk();
-        $k2->refresh();
-        $area = $this->jakarta->receivingArea();
-        $this->assertSame(['stored', null, 18], [$k2->status, $k2->warehouse_location_id, $k2->qty_current]);
-        $this->assertSame(0, $this->qty($area));
-        $this->assertSame(18, $this->qty(null, $this->jakarta));
-        $this->assertSame('arrived', $k2->events()->first()->type);
         // Area Terima tidak pernah jadi pilihan bin saat menerima maupun saat membuat transfer.
+        $this->jakarta->update(['receiving_putaway' => 'staged']);
+        $area = $this->jakarta->receivingArea();
         $this->assertNotContains($area->id, collect($this->getJson("/api/inventory/transfers/{$t1->id}")->json('locations'))->pluck('id')->all());
         $this->assertNotContains($area->id, collect($this->getJson('/api/inventory/transfers/form')->json('options.locations'))->pluck('id')->all());
         $this->send([['product_variant_id' => $this->variant->id, 'from_location_id' => $this->binBgr->id, 'qty' => 1, 'to_location_id' => $area->id]])
@@ -193,7 +186,7 @@ class TransferCartonTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors(["items.{$itemId}.to_location_id"]);
         // Barang yang tidak sampai (0) tidak butuh bin.
         $this->postJson("/api/inventory/transfers/{$transfer->id}/receive", ['items' => [$itemId => ['received_qty' => 0, 'to_location_id' => null]]])->assertOk();
-        $this->assertSame('received', $transfer->fresh()->status);
+        $this->assertSame('completed', $transfer->fresh()->status);
     }
 
     public function test_putaway_rejects_cartons_that_are_not_from_a_receipt_of_this_warehouse(): void

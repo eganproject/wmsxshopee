@@ -5,9 +5,7 @@ namespace App\Http\Controllers\Api\Inventory;
 use App\Http\Controllers\Api\Concerns\RespondsForNext;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\GoodsReceiptRequest;
-use App\Models\Carton;
 use App\Models\GoodsReceipt;
-use App\Models\GoodsReceiptItem;
 use App\Models\Supplier;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
@@ -21,7 +19,6 @@ use App\Support\Inventory\Putaway;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /** Penerimaan Barang untuk frontend Next.js (/app/inventori/penerimaan): daftar, form, detail, terima, hapus. */
@@ -190,7 +187,7 @@ class GoodsReceiptController extends Controller
             // Putaway terpisah: sisa koli & pcs yang masih di Area Terima, plus rak tujuan yang bisa dipilih.
             'putaway' => $receipt->stagesPutaway() && $receipt->isPosted() ? Putaway::pending($receipt, $user) : null,
             'racks' => $receipt->awaitsPutaway() && $user->can('receipts.putaway')
-                ? WarehouseLocation::where('warehouse_id', $receipt->warehouse_id)->where('is_active', true)->where('is_receiving', false)->orderBy('code')->get(['id', 'code'])->map(fn ($l) => ['id' => $l->id, 'code' => $l->code])->values()
+                ? WarehouseLocation::where('warehouse_id', $receipt->warehouse_id)->storable()->orderBy('code')->get(['id', 'code'])->map(fn ($l) => ['id' => $l->id, 'code' => $l->code])->values()
                 : [],
             // Koli berlabel dokumen ini (setelah Terima): kode QR, isi, rak, status.
             'cartons' => $receipt->cartons->map(fn ($c) => Cartons::row($c, $user))->values(),
@@ -249,22 +246,12 @@ class GoodsReceiptController extends Controller
         return $this->result("{$receipt->number} ditolak dan kembali jadi Draft.", redirect: Frontend::url('inventory.receipts.show', $receipt));
     }
 
-    /** Putaway dari web: koli utuh (carton_id) atau pcs per baris (item_id + qty) ke rak tujuan. */
+    /** Putaway dari web: koli utuh (carton_id) atau pcs per baris (item_id + qty) ke rak tujuan, atau semua ke rak saran (all=1). */
     public function putaway(Request $request, GoodsReceipt $receipt): JsonResponse
     {
-        $data = $request->validate([
-            'carton_id' => ['nullable', 'integer', Rule::exists('cartons', 'id')->where('goods_receipt_id', $receipt->id)],
-            'item_id' => ['required_without:carton_id', 'nullable', 'integer', Rule::exists('goods_receipt_items', 'id')->where('goods_receipt_id', $receipt->id)],
-            'qty' => ['required_with:item_id', 'nullable', 'integer', 'min:1'],
-            'to_location_id' => ['nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $receipt->warehouse_id)->where('is_active', true)],
-        ], [], ['carton_id' => 'koli', 'item_id' => 'baris', 'qty' => 'jumlah', 'to_location_id' => 'rak tujuan']);
+        $result = Putaway::fromRequest($request, $receipt);
 
-        $to = filled($data['to_location_id'] ?? null) ? WarehouseLocation::withoutGlobalScope('warehouse_access')->find($data['to_location_id']) : null;
-        $receipt = filled($data['carton_id'] ?? null)
-            ? Putaway::carton(Carton::withoutGlobalScope('warehouse_access')->findOrFail($data['carton_id']), $to, $request->user()->id)
-            : Putaway::item(GoodsReceiptItem::findOrFail($data['item_id']), (int) $data['qty'], $to, $request->user()->id);
-
-        return $this->result($receipt->status === 'completed' ? "Putaway {$receipt->number} selesai, semua barang sudah di rak." : 'Barang dipindah ke rak.');
+        return $this->result($result['message']);
     }
 
     public function destroy(GoodsReceipt $receipt): JsonResponse

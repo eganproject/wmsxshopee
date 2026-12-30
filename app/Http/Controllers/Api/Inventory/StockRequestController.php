@@ -180,7 +180,7 @@ class StockRequestController extends Controller
                 'date' => $t->transfer_date->format('d/m/Y'),
                 'status' => ['key' => $t->status, 'label' => $t->statusLabel(), 'color' => $t->statusColor(), 'hint' => WarehouseTransfer::STATUSES[$t->status]['hint'] ?? ''],
                 'qty' => (int) $t->items->sum('qty'),
-                'received_qty' => $t->status === 'received' ? (int) $t->items->sum('received_qty') : null,
+                'received_qty' => $t->isReceived() ? (int) $t->items->sum('received_qty') : null,
                 'creator' => $t->creator?->name,
                 'received_at' => $t->received_at?->format('d/m/Y H:i'),
                 'url' => Frontend::url('inventory.transfers.show', $t),

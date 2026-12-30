@@ -8,6 +8,7 @@ use App\Models\GoodsReceipt;
 use App\Models\SalesOrder;
 use App\Models\SalesReturn;
 use App\Models\StockCount;
+use App\Support\Inventory\Putaway;
 use App\Support\MobileApp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -37,7 +38,7 @@ class HomeController extends Controller
             'couriers_waiting' => $id ? SalesOrder::where('warehouse_id', $id)->where('status', 'packed')->where('delivery_type', 'courier')->distinct()->count('courier_id') : 0,
             'receipts_draft' => $count(GoodsReceipt::where('status', 'draft')),
             'receipts_pending' => $count(GoodsReceipt::where('status', 'pending_approval')),
-            'putaway_queue' => $count(GoodsReceipt::where('status', 'putaway')),
+            'putaway_queue' => $id ? Putaway::queueCount($id) : 0,
             'returns_draft' => $count(SalesReturn::where('status', 'draft')),
             'counts_draft' => $count(StockCount::where('status', 'draft')),
             'cartons_active' => $count(Carton::query()->active()),

@@ -184,7 +184,7 @@ class Transfers
             'from' => $from,
             'to' => $to,
             'prefill' => $items,
-            // Bin tujuan yang bisa dipilih: bukan Area Terima (transfer tidak lewat antrean putaway).
+            // Bin tujuan yang bisa dipilih: bukan Area Terima (stok masuk ke sana otomatis di gudang berputaway terpisah).
             'locations' => WarehouseLocation::withoutGlobalScope('warehouse_access')
                 ->whereIn('warehouse_id', $destinations->pluck('id'))
                 ->where('is_receiving', false)
@@ -219,6 +219,23 @@ class Transfers
     {
         return WarehouseLocation::withoutGlobalScope('warehouse_access')->where('warehouse_id', $transfer->to_warehouse_id)
             ->storable()->orderBy('code')->get(['id', 'code']);
+    }
+
+    /**
+     * Transfer ini lewat Area Terima gudang tujuan: sedang Menunggu Putaway, atau sudah Selesai
+     * dengan catatan putaway (ada baris yang pernah dinaikkan dari Area Terima).
+     */
+    public static function usesPutaway(WarehouseTransfer $transfer): bool
+    {
+        return $transfer->awaitsPutaway() || ($transfer->status === 'completed' && $transfer->items()->where('qty_putaway', '>', 0)->exists());
+    }
+
+    /** Pesan setelah Terima, sesuai alur gudang tujuan. */
+    public static function receivedMessage(WarehouseTransfer $transfer): string
+    {
+        return $transfer->awaitsPutaway()
+            ? "Transfer {$transfer->number} diterima, stok masuk ke Area Terima dan menunggu putaway (menu Putaway di Android atau tombol Taruh di bawah)."
+            : "Transfer {$transfer->number} diterima, stok masuk ke gudang tujuan.";
     }
 
     /** Gudang tujuan mewajibkan bin untuk setiap barang yang diterima (setelan "Lokasi bin wajib diisi"). */

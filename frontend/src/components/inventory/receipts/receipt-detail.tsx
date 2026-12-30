@@ -343,7 +343,7 @@ export function ReceiptDetailView({ data }: { data: ReceiptDetail }) {
         </div>
       )}
 
-      {putaway && <ReceiptPutaway receipt={r} putaway={putaway} racks={racks} canPutaway={can.putaway} />}
+      {putaway && <ReceiptPutaway endpoint={`/api/inventory/receipts/${r.id}/putaway`} putaway={putaway} racks={racks} canPutaway={can.putaway} />}
 
       <p className="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
         {r.is_draft ? (

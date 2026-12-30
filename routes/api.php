@@ -260,6 +260,7 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::post('transfers', [ApiWarehouseTransferController::class, 'store'])->middleware('can:inventory.create')->name('transfers.store');
         Route::get('transfers/{transfer}', [ApiWarehouseTransferController::class, 'show'])->middleware('can:inventory.view')->name('transfers.show');
         Route::post('transfers/{transfer}/receive', [ApiWarehouseTransferController::class, 'receive'])->middleware('can:inventory.create')->name('transfers.receive');
+        Route::post('transfers/{transfer}/putaway', [ApiWarehouseTransferController::class, 'putaway'])->middleware('can:receipts.putaway')->name('transfers.putaway');
         Route::post('transfers/{transfer}/cancel', [ApiWarehouseTransferController::class, 'cancel'])->middleware('can:inventory.create')->name('transfers.cancel');
 
         // Permintaan Barang antar gudang: permission sama dengan rute web.

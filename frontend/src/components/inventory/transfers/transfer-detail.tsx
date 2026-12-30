@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { usePathname } from "next/navigation";
 import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
-import { ArrowLeftIcon, ClipboardDocumentListIcon, InboxArrowDownIcon, PrinterIcon, XCircleIcon } from "@heroicons/react/24/outline";
+import { ArrowLeftIcon, ClipboardDocumentListIcon, InboxArrowDownIcon, PrinterIcon, QrCodeIcon, XCircleIcon } from "@heroicons/react/24/outline";
 import type { MasterResult, TransferDetail } from "@/lib/types";
 import { clientApi, ClientApiError } from "@/lib/client-api";
 import { num } from "@/lib/format";
@@ -14,6 +14,14 @@ import { useToast } from "@/components/ui/toast";
 import { ActivityHistory } from "@/components/order-detail/activity-history";
 import { DocStatusBadge, InfoCell } from "../doc-shared";
 import { SelectInput } from "@/components/ui/select-input";
+import { ReceiptPutaway } from "../receipts/receipt-putaway";
+
+/** Isian terima per baris: jumlah / bin, atau rincian koli × isi + pcs lepas (gudang berlabel koli). */
+type ReceiveRow = { qty: string; loc: string; koli: boolean; count: string; per: string; loose: string; codes: string[] };
+
+const int = (v: string) => Math.max(0, parseInt(v, 10) || 0);
+/** Total pcs sebuah baris koli: koli × isi + pcs lepas. */
+const koliTotal = (r: ReceiveRow) => int(r.count) * int(r.per) + int(r.loose);
 
 const th = "h-8 px-4 py-0 font-normal";
 
@@ -33,9 +41,18 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const [received, setReceived] = useState<Record<number, { qty: string; loc: string }>>(() =>
-    Object.fromEntries(items.map((i) => [i.id, { qty: String(i.qty), loc: i.to_location_id ? String(i.to_location_id) : "" }])),
+  const dest = data.destination;
+  const [received, setReceived] = useState<Record<number, ReceiveRow>>(() =>
+    Object.fromEntries(
+      items.map((i) => {
+        // Gudang berlabel koli + SKU punya isi per koli: baris pcs otomatis dirinci jadi koli × isi + pcs lepas.
+        const koli = dest.labels_cartons && !i.carton && !!i.per && i.per > 0;
+        const per = i.per ?? 0;
+        return [i.id, { qty: String(i.qty), loc: i.to_location_id ? String(i.to_location_id) : "", koli, count: koli ? String(Math.floor(i.qty / per)) : "", per: koli ? String(per) : "", loose: koli ? String(i.qty % per) : "", codes: [] }];
+      }),
+    ),
   );
+  const patch = (id: number, p: Partial<ReceiveRow>) => setReceived((s) => ({ ...s, [id]: { ...s[id], ...p } }));
 
   const send = async (url: string, body: Record<string, unknown>) => {
     setBusy(true);
@@ -56,7 +73,22 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
   };
 
   const receive = () =>
-    send(`/api/inventory/transfers/${t.id}/receive`, { items: Object.fromEntries(Object.entries(received).map(([id, v]) => [id, { received_qty: v.qty, to_location_id: v.loc }])) });
+    send(`/api/inventory/transfers/${t.id}/receive`, {
+      items: Object.fromEntries(
+        Object.entries(received).map(([id, v]) => [
+          id,
+          v.koli
+            ? {
+                received_qty: koliTotal(v),
+                to_location_id: v.loc,
+                carton_qtys: Array.from({ length: int(v.count) }, () => int(v.per)),
+                loose_qty: int(v.loose),
+                ...(dest.scans_cartons ? { carton_codes: Array.from({ length: int(v.count) }, (_, j) => v.codes[j] ?? "") } : {}),
+              }
+            : { received_qty: v.qty, to_location_id: v.loc },
+        ]),
+      ),
+    });
   const total = items.reduce((s, i) => s + i.qty, 0);
   const totalReceived = items.reduce((s, i) => s + (i.received_qty ?? 0), 0);
 
@@ -91,6 +123,11 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
           <a href={data.urls.delivery_note} target="_blank" rel="noreferrer" className="btn-secondary" data-testid="print-delivery-note">
             <PrinterIcon className="size-5" /> Cetak Surat Jalan
           </a>
+          {data.urls.labels && (
+            <a href={data.urls.labels} target="_blank" rel="noreferrer" className="btn-secondary" data-testid="print-carton-labels">
+              <QrCodeIcon className="size-5" /> Cetak Label Koli
+            </a>
+          )}
           {data.can.cancel && (
             <button type="button" className="btn-secondary text-rose-600" onClick={() => setCancelOpen(true)}>
               <XCircleIcon className="size-5" /> Batalkan
@@ -138,6 +175,7 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
         </InfoCell>
         <InfoCell label="Diterima oleh" muted>
           {t.received_at ? `${t.receiver ?? "—"} · ${t.received_at}` : <span className="text-slate-400">Belum diterima</span>}
+          {data.putaway && <p className="text-xs text-slate-500">{t.completed_at ? `Putaway selesai · ${t.completed_at}` : `Menunggu putaway di ${dest.area ?? "Area Terima"}`}</p>}
         </InfoCell>
         <InfoCell
           label={
@@ -184,7 +222,14 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
               <InboxArrowDownIcon className="size-5 text-slate-400" /> Terima di {t.to.code}
             </h2>
             <p className="mt-0.5 text-sm text-slate-500">
-              Cocokkan jumlah yang benar-benar sampai dan pilih bin tujuan, lalu klik Terima. Kekurangan tercatat sebagai barang hilang di laporan Barang Hilang.
+              {dest.stages_putaway ? (
+                <>
+                  Cocokkan jumlah yang benar-benar sampai, lalu klik Terima. Stok masuk ke <span className="font-mono">{dest.area}</span> dan dinaikkan ke rak lewat Putaway (bin di sini hanya saran rak). Kekurangan tercatat sebagai barang hilang.
+                </>
+              ) : (
+                "Cocokkan jumlah yang benar-benar sampai dan pilih bin tujuan, lalu klik Terima. Kekurangan tercatat sebagai barang hilang di laporan Barang Hilang."
+              )}
+              {dest.labels_cartons && " Baris pcs bisa dirinci jadi koli × isi + pcs lepas; tiap koli dapat label QR yang bisa dicetak."}
             </p>
           </div>
         )}
@@ -202,14 +247,17 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
                   </span>
                 </th>
                 <th className={th}>
-                  Ke{" "}
+                  {dest.stages_putaway ? "Saran" : "Ke"}{" "}
                   <span className="whitespace-nowrap">
-                    Bin{data.bin_required && <span className="text-rose-500"> *</span>}{" "}
+                    {dest.stages_putaway ? "Rak" : "Bin"}
+                    {data.bin_required && <span className="text-rose-500"> *</span>}{" "}
                     <Hint
                       text={
-                        data.bin_required
-                          ? 'Gudang tujuan mewajibkan bin untuk setiap barang yang diterima (setelan gudang "Lokasi bin wajib diisi").'
-                          : "Bin gudang tujuan tempat barang ditaruh. Transfer tidak lewat Area Terima: bin yang dipilih di sini adalah tempat akhir barang / koli."
+                        dest.stages_putaway
+                          ? "Gudang tujuan berputaway terpisah: barang masuk Area Terima dulu. Bin di sini hanya saran rak yang ditawarkan saat putaway."
+                          : data.bin_required
+                            ? 'Gudang tujuan mewajibkan bin untuk setiap barang yang diterima (setelan gudang "Lokasi bin wajib diisi").'
+                            : "Bin gudang tujuan tempat barang ditaruh saat diterima: tempat akhir barang / koli."
                       }
                     />
                   </span>
@@ -254,6 +302,20 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
                           · {item.carton.status}
                         </p>
                       )}
+                      {item.arrived_cartons
+                        .filter((c) => c.id !== item.carton?.id)
+                        .map((c) => (
+                          <p key={c.id} className="mt-0.5 text-xs font-normal text-violet-700" data-testid="arrived-carton">
+                            {c.url ? (
+                              <AppLink href={c.url} className="hover:underline">
+                                Koli {c.code}
+                              </AppLink>
+                            ) : (
+                              <>Koli {c.code}</>
+                            )}{" "}
+                            · {num(c.qty)} pcs · {c.status}
+                          </p>
+                        ))}
                     </td>
                     <td className="cell-wrap px-4 py-2.5">
                       <p className="font-medium text-slate-900">{item.product}</p>
@@ -269,7 +331,7 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
                             aria-label="Ke bin"
                             onChange={(e) => setReceived((s) => ({ ...s, [item.id]: { ...s[item.id], loc: e.target.value } }))}
                           >
-                            <option value="">{data.bin_required ? "Pilih bin…" : "Tanpa bin"}</option>
+                            <option value="">{data.bin_required ? "Pilih bin…" : dest.stages_putaway ? "Tanpa saran" : "Tanpa bin"}</option>
                             {data.locations.map((l) => (
                               <option key={l.id} value={l.id}>
                                 {l.code}
@@ -290,16 +352,85 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
                     <td className="px-4 py-2.5 text-right tabular-nums">
                       {data.receiving ? (
                         <>
-                          <input
-                            type="number"
-                            min={0}
-                            max={item.qty}
-                            className={clsx("form-input ml-auto w-28 text-right", errors[`items.${item.id}.received_qty`] && "form-input-error")}
-                            value={row.qty}
-                            aria-label="Diterima"
-                            onChange={(e) => setReceived((s) => ({ ...s, [item.id]: { ...s[item.id], qty: e.target.value } }))}
-                          />
+                          {row.koli ? (
+                            <div className="ml-auto inline-flex flex-col items-end gap-1 rounded-md border border-dashed border-violet-300 p-2" data-testid="receive-koli">
+                              <div className="flex items-center gap-1 text-xs text-slate-500">
+                                <label className="flex flex-col items-start">
+                                  Koli
+                                  <input type="number" min={0} className="form-input w-16 py-1 text-right" value={row.count} aria-label="Koli" onChange={(e) => patch(item.id, { count: e.target.value })} />
+                                </label>
+                                <span className="pt-4">×</span>
+                                <label className="flex flex-col items-start">
+                                  Isi per koli
+                                  <input type="number" min={1} className="form-input w-20 py-1 text-right" value={row.per} aria-label="Isi per koli" onChange={(e) => patch(item.id, { per: e.target.value })} />
+                                </label>
+                                <span className="pt-4">+</span>
+                                <label className="flex flex-col items-start">
+                                  Pcs lepas
+                                  <input type="number" min={0} className="form-input w-20 py-1 text-right" value={row.loose} aria-label="Pcs lepas" onChange={(e) => patch(item.id, { loose: e.target.value })} />
+                                </label>
+                              </div>
+                              {dest.scans_cartons && int(row.count) > 0 && (
+                                <div className="flex flex-col items-end gap-1">
+                                  {Array.from({ length: Math.min(int(row.count), 200) }, (_, j) => (
+                                    <input
+                                      key={j}
+                                      className={clsx("form-input w-44 py-1 font-mono text-xs", errors[`items.${item.id}.carton_codes.${j}`] && "form-input-error")}
+                                      placeholder={`Scan QR koli ${j + 1} (kosong = kode otomatis)`}
+                                      value={row.codes[j] ?? ""}
+                                      aria-label={`Kode koli ${j + 1}`}
+                                      onChange={(e) => {
+                                        const codes = [...row.codes];
+                                        codes[j] = e.target.value;
+                                        patch(item.id, { codes });
+                                      }}
+                                    />
+                                  ))}
+                                </div>
+                              )}
+                              <p className={clsx("text-xs", koliTotal(row) > item.qty ? "text-rose-600" : "text-slate-600")}>
+                                = <b>{num(koliTotal(row))}</b> pcs{koliTotal(row) > item.qty && ` (dikirim ${num(item.qty)})`} ·{" "}
+                                <button type="button" className="text-brand-600 hover:underline" onClick={() => patch(item.id, { koli: false, qty: String(Math.min(item.qty, koliTotal(row))) })}>
+                                  tanpa koli
+                                </button>
+                              </p>
+                            </div>
+                          ) : (
+                            <>
+                              <input
+                                type="number"
+                                min={0}
+                                max={item.qty}
+                                className={clsx("form-input ml-auto w-28 text-right", errors[`items.${item.id}.received_qty`] && "form-input-error")}
+                                value={row.qty}
+                                aria-label="Diterima"
+                                onChange={(e) => patch(item.id, { qty: e.target.value })}
+                              />
+                              {dest.labels_cartons && !item.carton && (
+                                <button
+                                  type="button"
+                                  className="mt-1 text-xs text-brand-600 hover:underline"
+                                  data-testid="to-koli"
+                                  onClick={() => {
+                                    const per = item.per ?? 0;
+                                    const qty = int(row.qty);
+                                    patch(item.id, { koli: true, count: per > 0 ? String(Math.floor(qty / per)) : "1", per: per > 0 ? String(per) : String(qty), loose: per > 0 ? String(qty % per) : "0" });
+                                  }}
+                                >
+                                  rinci koli
+                                </button>
+                              )}
+                            </>
+                          )}
                           {errors[`items.${item.id}.received_qty`] && <p className="mt-1 text-xs text-rose-600">{errors[`items.${item.id}.received_qty`][0]}</p>}
+                          {Object.keys(errors)
+                            .filter((k) => k.startsWith(`items.${item.id}.carton_`))
+                            .slice(0, 1)
+                            .map((k) => (
+                              <p key={k} className="mt-1 text-xs text-rose-600">
+                                {errors[k][0]}
+                              </p>
+                            ))}
                         </>
                       ) : item.received_qty !== null ? (
                         <>
@@ -346,6 +477,8 @@ export function TransferDetailView({ data, autoPrint = false }: { data: Transfer
           </div>
         )}
       </div>
+
+      {data.putaway && <ReceiptPutaway endpoint={`/api/inventory/transfers/${t.id}/putaway`} putaway={data.putaway} racks={data.racks} canPutaway={data.can.putaway} />}
 
       <ActivityHistory history={data.history} />
 

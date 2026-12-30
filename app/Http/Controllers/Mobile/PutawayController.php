@@ -2,26 +2,27 @@
 
 namespace App\Http\Controllers\Mobile;
 
+use App\Contracts\PutawayDocument;
 use App\Http\Controllers\Controller;
 use App\Models\Carton;
 use App\Models\GoodsReceipt;
-use App\Models\GoodsReceiptItem;
 use App\Models\ProductBarcode;
 use App\Models\ProductVariant;
 use App\Models\WarehouseLocation;
+use App\Models\WarehouseTransfer;
 use App\Services\StockService;
 use App\Support\Barcodes;
 use App\Support\Inventory\Putaway;
 use App\Support\ScanCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
  * Menu Putaway di Android (gudang dengan naik rak tahap terpisah): antrean dokumen
- * Menunggu Putaway, lalu scan koli / SKU dan scan rak tujuan. Tiap langkah jadi
- * Transfer Lokasi dari Area Terima; dokumen Selesai saat semua barang naik rak.
+ * Menunggu Putaway (penerimaan dari supplier dan transfer masuk), lalu scan koli / SKU
+ * dan scan rak tujuan. Tiap langkah jadi Transfer Lokasi dari Area Terima; dokumen
+ * Selesai saat semua barang naik rak.
  */
 class PutawayController extends Controller
 {
@@ -34,7 +35,7 @@ class PutawayController extends Controller
 
         return view('mobile.putaway', [
             'warehouse' => $warehouse,
-            'queue' => $queue->map(fn (GoodsReceipt $r) => ['receipt' => $r, 'pending' => Putaway::pending($r, $request->user())]),
+            'queue' => $queue->map(fn (PutawayDocument $doc) => Putaway::pending($doc, $request->user())),
         ]);
     }
 
@@ -42,25 +43,54 @@ class PutawayController extends Controller
     {
         abort_unless($receipt->stagesPutaway() && $receipt->isPosted(), 404);
 
+        return $this->showDocument($request, $receipt, ['find' => route('mobile.putaway.find', $receipt), 'store' => route('mobile.putaway.store', $receipt), 'document' => auth()->user()->can('receipts.view') ? route('mobile.receipts.show', $receipt) : null]);
+    }
+
+    /** Transfer antar gudang yang masuk ke gudang berputaway terpisah. */
+    public function showTransfer(Request $request, WarehouseTransfer $transfer): View
+    {
+        abort_unless($transfer->isReceived() && ($transfer->awaitsPutaway() || $transfer->items()->where('qty_putaway', '>', 0)->exists()), 404);
+
+        return $this->showDocument($request, $transfer, ['find' => route('mobile.putaway.transfer.find', $transfer), 'store' => route('mobile.putaway.transfer.store', $transfer), 'document' => null]);
+    }
+
+    /** @param  array{find: string, store: string, document: ?string}  $urls */
+    private function showDocument(Request $request, PutawayDocument $doc, array $urls): View
+    {
+        $warehouseId = $doc->putawayWarehouse()->id;
+
         return view('mobile.putaway-show', [
-            'receipt' => $receipt,
-            'data' => Putaway::pending($receipt, $request->user()),
-            'racks' => $receipt->rackScanMode() === 'required' ? [] : WarehouseLocation::where('warehouse_id', $receipt->warehouse_id)->where('is_active', true)->where('is_receiving', false)->orderBy('code')->get(['id', 'code'])->map(fn ($l) => ['id' => $l->id, 'code' => $l->code])->values()->all(),
+            'doc' => $doc,
+            'urls' => $urls,
+            'data' => Putaway::pending($doc, $request->user()),
+            'racks' => $doc->rackScanMode() === 'required' ? [] : WarehouseLocation::withoutGlobalScope('warehouse_access')->where('warehouse_id', $warehouseId)->storable()->orderBy('code')->get(['id', 'code'])->map(fn ($l) => ['id' => $l->id, 'code' => $l->code])->values()->all(),
         ]);
     }
 
-    /** Tebak hasil scan di dokumen ini: koli menunggu, SKU/barcode dengan sisa pcs, atau rak tujuan. */
     public function find(Request $request, GoodsReceipt $receipt): JsonResponse
     {
+        return $this->findIn($request, $receipt);
+    }
+
+    public function findTransfer(Request $request, WarehouseTransfer $transfer): JsonResponse
+    {
+        return $this->findIn($request, $transfer);
+    }
+
+    /** Tebak hasil scan di dokumen ini: koli menunggu, SKU/barcode dengan sisa pcs, atau rak tujuan. */
+    private function findIn(Request $request, PutawayDocument $doc): JsonResponse
+    {
         $code = ScanCode::normalize($request->query('code'));
-        $pending = Putaway::pending($receipt, $request->user());
+        $pending = Putaway::pending($doc, $request->user());
+        $warehouseId = $pending['receipt']['warehouse']['id'];
 
         $carton = collect($pending['cartons'])->first(fn ($c) => mb_strtolower($c['code']) === mb_strtolower($code));
         if ($carton) {
             return response()->json(['type' => 'carton', 'carton' => $carton]);
         }
         if ($known = Carton::findByCode($code)) {
-            $hint = $known->goods_receipt_id === $receipt->id ? "Koli {$known->code} sudah {$known->statusLabel()}." : "Koli {$known->code} bukan dari penerimaan ini".($known->receipt ? " (asal {$known->receipt->number})." : '.');
+            $mine = $doc->putawayCartons()->whereKey($known->id)->exists();
+            $hint = $mine ? "Koli {$known->code} sudah {$known->statusLabel()}." : "Koli {$known->code} bukan dari dokumen ini".($known->reference ? " (asal {$known->reference})." : '.');
 
             return response()->json(['message' => $hint], 422);
         }
@@ -74,53 +104,40 @@ class PutawayController extends Controller
             }
             $any = collect($pending['items'])->first(fn ($i) => $i['variant_id'] === $variantId);
 
-            return response()->json(['message' => $any ? 'Sisa SKU ini berupa koli utuh: scan kode kolinya.' : 'SKU ini tidak ada di penerimaan ini atau sudah selesai putaway.'], 422);
+            return response()->json(['message' => $any ? 'Sisa SKU ini berupa koli utuh: scan kode kolinya.' : 'SKU ini tidak ada di dokumen ini atau sudah selesai putaway.'], 422);
         }
 
-        $location = WarehouseLocation::query()->where('warehouse_id', $receipt->warehouse_id)->where('code', mb_strtoupper($code))->first();
+        $location = WarehouseLocation::withoutGlobalScope('warehouse_access')->where('warehouse_id', $warehouseId)->where('code', mb_strtoupper($code))->first();
         if ($location) {
             return response()->json(['type' => 'location', 'location' => ['id' => $location->id, 'code' => $location->code, 'active' => (bool) $location->is_active, 'receiving' => (bool) $location->is_receiving]]);
         }
 
-        Barcodes::recordMiss($code, 'mobile', $request->user()->id, $receipt->warehouse_id);
+        Barcodes::recordMiss($code, 'mobile', $request->user()->id, $warehouseId);
 
         return response()->json(['message' => "Kode \"{$code}\" bukan koli, SKU, maupun rak di gudang ini."], 404);
     }
 
     public function store(Request $request, GoodsReceipt $receipt, StockService $stock): JsonResponse
     {
-        $data = $request->validate([
-            'carton_id' => ['nullable', 'integer', Rule::exists('cartons', 'id')->where('goods_receipt_id', $receipt->id)],
-            'item_id' => ['required_without:carton_id', 'nullable', 'integer', Rule::exists('goods_receipt_items', 'id')->where('goods_receipt_id', $receipt->id)],
-            'qty' => ['required_with:item_id', 'nullable', 'integer', 'min:1'],
-            'to_location_id' => ['nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $receipt->warehouse_id)],
-            'to_code' => ['nullable', 'string', 'max:100'],
-            'scanned' => ['nullable', 'boolean'],
-        ], [], ['carton_id' => 'koli', 'item_id' => 'baris', 'qty' => 'jumlah', 'to_location_id' => 'rak tujuan', 'to_code' => 'kode rak']);
+        return $this->storeIn($request, $receipt, $stock);
+    }
 
-        $to = null;
-        if (filled($data['to_code'] ?? null)) {
-            $to = WarehouseLocation::withoutGlobalScope('warehouse_access')->where('warehouse_id', $receipt->warehouse_id)->where('code', mb_strtoupper(ScanCode::normalize($data['to_code'])))->first();
-            if (! $to) {
-                return response()->json(['message' => "Rak \"{$data['to_code']}\" tidak ada di gudang ini."], 422);
-            }
-        } elseif (filled($data['to_location_id'] ?? null)) {
-            // Wajib scan: rak hanya boleh datang dari scan label, bukan pilihan daftar.
-            if ($receipt->rackScanMode() === 'required' && ! $request->boolean('scanned')) {
-                return response()->json(['message' => 'Gudang ini mewajibkan scan label rak saat putaway.'], 422);
-            }
-            $to = WarehouseLocation::withoutGlobalScope('warehouse_access')->find($data['to_location_id']);
-        }
+    public function storeTransfer(Request $request, WarehouseTransfer $transfer, StockService $stock): JsonResponse
+    {
+        return $this->storeIn($request, $transfer, $stock);
+    }
 
-        $receipt = filled($data['carton_id'] ?? null)
-            ? Putaway::carton(Carton::withoutGlobalScope('warehouse_access')->findOrFail($data['carton_id']), $to, $request->user()->id, $stock)
-            : Putaway::item(GoodsReceiptItem::findOrFail($data['item_id']), (int) $data['qty'], $to, $request->user()->id, $stock);
+    /** Taruh koli / pcs ke rak (scan to_code atau pilihan to_location_id), atau semua ke rak saran (all=1). */
+    private function storeIn(Request $request, PutawayDocument $doc, StockService $stock): JsonResponse
+    {
+        $result = Putaway::fromRequest($request, $doc, $stock);
+        $doc = $result['doc'];
 
         return response()->json([
-            'message' => $receipt->status === 'completed' ? "Putaway {$receipt->number} selesai, semua barang sudah di rak." : ($to ? "Ditaruh di {$to->code}." : 'Dicatat sebagai stok Tanpa bin.'),
+            'message' => $result['message'],
             // 'done' sudah dipakai Putaway::pending untuk jumlah pcs, jadi penanda selesai bernama 'completed'.
-            'completed' => $receipt->status === 'completed',
-            ...Putaway::pending($receipt, $request->user()),
+            'completed' => ! $doc->awaitsPutaway(),
+            ...Putaway::pending($doc, $request->user()),
         ]);
     }
 }

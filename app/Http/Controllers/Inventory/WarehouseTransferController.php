@@ -7,9 +7,11 @@ use App\Http\Requests\Inventory\TransferReceiveRequest;
 use App\Http\Requests\Inventory\WarehouseTransferRequest;
 use App\Models\Warehouse;
 use App\Models\WarehouseTransfer;
+use App\Services\StockService;
 use App\Services\WarehouseSupply;
 use App\Services\WarehouseTransferService;
 use App\Support\Frontend;
+use App\Support\Inventory\Putaway;
 use App\Support\Inventory\Transfers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,12 +51,20 @@ class WarehouseTransferController extends Controller
     {
         Transfers::loadDetail($transfer);
 
+        $to = $transfer->toWarehouse;
+
         return view('inventory.transfers.show', [
             'transfer' => $transfer,
             'canReceive' => Transfers::canReceive($transfer),
             'canCancel' => Transfers::canCancel($transfer),
             'locations' => Transfers::receiveLocations($transfer),
-            'binRequired' => Transfers::binRequiredOnReceive($transfer),
+            'binRequired' => ! $to->stagesPutaway() && Transfers::binRequiredOnReceive($transfer),
+            'stagesPutaway' => $to->stagesPutaway(),
+            'area' => $to->stagesPutaway() ? $to->receivingArea()->code : null,
+            // Putaway terpisah di gudang tujuan: sisa koli & pcs di Area Terima + rak yang bisa dipilih.
+            'putaway' => Transfers::usesPutaway($transfer) ? Putaway::pending($transfer, request()->user()) : null,
+            'racks' => $transfer->awaitsPutaway() ? Transfers::receiveLocations($transfer) : collect(),
+            'cartons' => $transfer->isReceived() ? $transfer->putawayCartons()->with(['variant.product', 'location'])->get() : collect(),
         ]);
     }
 
@@ -91,9 +101,19 @@ class WarehouseTransferController extends Controller
     {
         abort_unless(Transfers::canReceive($transfer), 403);
 
-        $service->receive($transfer, $request->payload(), $request->user()->id);
+        $transfer = $service->receive($transfer, $request->payload(), $request->user()->id);
 
-        return redirect()->to(Frontend::url('inventory.transfers.show', $transfer))->with('success', "Transfer {$transfer->number} diterima, stok masuk ke gudang tujuan.");
+        return redirect()->to(Frontend::url('inventory.transfers.show', $transfer))->with('success', Transfers::receivedMessage($transfer));
+    }
+
+    /** Putaway transfer masuk dari web: koli / pcs baris ke rak pilihan, atau semua ke rak saran (all=1). */
+    public function putaway(Request $request, WarehouseTransfer $transfer, StockService $stock): RedirectResponse
+    {
+        abort_unless(Transfers::canReceive($transfer), 403);
+
+        $result = Putaway::fromRequest($request, $transfer, $stock);
+
+        return redirect()->to(Frontend::url('inventory.transfers.show', $transfer))->with('success', $result['message']);
     }
 
     public function cancel(Request $request, WarehouseTransfer $transfer, WarehouseTransferService $service): RedirectResponse
