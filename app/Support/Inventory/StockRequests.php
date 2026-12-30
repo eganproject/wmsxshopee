@@ -2,6 +2,7 @@
 
 namespace App\Support\Inventory;
 
+use App\Models\ProductVariant;
 use App\Models\StockRequest;
 use App\Models\StockRequestItem;
 use App\Models\User;
@@ -256,11 +257,12 @@ class StockRequests
 
     /**
      * Bagi jumlah kirim per SKU ke baris-baris PB satu rute, urut prioritas openItems().
-     * Jumlah melebihi total sisa diabaikan (tidak jadi baris bebas). Mengembalikan null bila
-     * rute tidak valid / tidak boleh dikirim user, atau tidak ada yang teralokasi.
+     * Jumlah melebihi total sisa tidak jadi baris (dilaporkan di `excess` agar form bisa
+     * memperingatkan petugas). Mengembalikan null bila rute tidak valid / tidak boleh dikirim
+     * user, atau tidak ada yang teralokasi.
      *
      * @param  array<int, int>  $qtyByVariant  [id varian => pcs]
-     * @return array{rows: Collection<int, object>, requests: Collection<int, StockRequest>, from: int, to: int}|null
+     * @return array{rows: Collection<int, object>, requests: Collection<int, StockRequest>, from: int, to: int, excess: Collection<int, array{variant_id: int, sku: string, qty: int, allocated: int}>}|null
      */
     public static function allocate(int $from, int $to, array $qtyByVariant): ?array
     {
@@ -284,7 +286,16 @@ class StockRequests
             return null;
         }
 
-        return ['rows' => $rows, 'requests' => $rows->map(fn ($row) => $row->request_item->request)->unique('id')->sortBy('number')->values(), 'from' => $from, 'to' => $to];
+        // Kelebihan di atas sisa PB (mis. sisa berubah sejak halaman per SKU dibuka): tidak dikirim, hanya diberitahukan.
+        $asked = collect($qtyByVariant)->map(fn ($q) => max(0, (int) $q))->filter();
+        $excess = $left->filter(fn ($q) => $q > 0)->map(fn ($q, $variantId) => [
+            'variant_id' => (int) $variantId,
+            'sku' => $rows->first(fn ($row) => $row->variant->id === (int) $variantId)?->variant->sku ?? (string) ProductVariant::withoutGlobalScopes()->whereKey($variantId)->value('sku'),
+            'qty' => (int) $q,
+            'allocated' => (int) $asked->get($variantId, 0) - (int) $q,
+        ])->values();
+
+        return ['rows' => $rows, 'requests' => $rows->map(fn ($row) => $row->request_item->request)->unique('id')->sortBy('number')->values(), 'from' => $from, 'to' => $to, 'excess' => $excess];
     }
 
     /** Parameter `sku=12:30,15:8` (id varian:pcs) dari tampilan per SKU → [id => pcs]. */

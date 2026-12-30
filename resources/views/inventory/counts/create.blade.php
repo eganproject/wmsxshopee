@@ -27,7 +27,7 @@
         <div class="card">
             <div class="border-b border-slate-100 px-5 py-3">
                 <h2 class="flex items-center gap-2 text-base font-semibold text-slate-900"><x-heroicon-o-document-text class="size-5 text-slate-400" /> Informasi Opname</h2>
-                <p class="mt-0.5 text-sm text-slate-500">Nomor dibuat otomatis, cth. {{ \App\Models\StockCount::PREFIX.now()->format('ym') }}-001.</p>
+                <p class="mt-0.5 text-sm text-slate-500">Nomor dibuat otomatis, cth. {{ \App\Support\DocumentNumber::example(\App\Models\StockCount::PREFIX) }}.</p>
             </div>
             <div class="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-3">
                 <x-select name="warehouse_id" label="Gudang" tip="Gudang yang dihitung. Lembar hitung diisi dari saldo stok gudang ini saat dokumen dibuat." required x-model="warehouse">

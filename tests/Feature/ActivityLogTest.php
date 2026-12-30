@@ -121,13 +121,13 @@ class ActivityLogTest extends TestCase
         $this->post("/inventory/receipts/{$receipt->id}/receive")->assertSessionHasNoErrors();
 
         $status = ActivityLog::where('subject_type', $receipt->getMorphClass())->where('event', 'status')->sole();
-        $this->assertSame("Penerimaan Barang {$receipt->number}: Draft → Diterima", $status->description);
+        $this->assertSame("Penerimaan Barang {$receipt->number}: Draft → Selesai", $status->description);
 
         // Riwayat tampil di halaman detail.
         $this->get("/inventory/receipts/{$receipt->id}")
             ->assertOk()
             ->assertSee('Riwayat')
-            ->assertSee("Penerimaan Barang {$receipt->number}: Draft → Diterima");
+            ->assertSee("Penerimaan Barang {$receipt->number}: Draft → Selesai");
     }
 
     public function test_role_permission_changes_are_logged(): void

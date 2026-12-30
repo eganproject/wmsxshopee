@@ -123,6 +123,7 @@ class Transfers
         $items = [];
         $heldOrder = null;
         $requests = null;
+        $skuExcess = collect();
         $from = $request->integer('from') ?: null;
         $to = $request->integer('to') ?: null;
 
@@ -143,6 +144,7 @@ class Transfers
         // ?from=&to=&sku=12:30,15:8 (dari tampilan Permintaan per SKU): jumlah per SKU dibagi otomatis ke baris PB terbuka rute itu.
         if ($request->filled('sku') && $from && $to && ($picked = StockRequests::allocate($from, $to, StockRequests::parseSkuParam((string) $request->input('sku'))))) {
             $requests = $picked['requests'];
+            $skuExcess = $picked['excess'];
             $items = self::prefill($from, $to, $picked['rows']);
         }
 
@@ -175,6 +177,8 @@ class Transfers
         return [
             'heldOrder' => $heldOrder,
             'requests' => $requests,
+            // Jumlah dari tampilan per SKU yang melebihi sisa PB dan tidak jadi baris: [{sku, qty, allocated}].
+            'skuExcess' => $skuExcess,
             'sources' => $sources,
             'destinations' => $destinations,
             'from' => $from,

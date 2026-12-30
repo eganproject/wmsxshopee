@@ -12,6 +12,7 @@ use App\Rules\AccessibleRecord;
 use App\Services\SalesOrderService;
 use App\Support\Activity;
 use App\Support\Barcodes;
+use App\Support\DocumentNumber;
 use App\Support\Frontend;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -137,7 +138,7 @@ class Orders
                 'notes' => $record->notes,
                 'items' => $items,
             ],
-            'number_example' => ($outbound ? SalesOrder::OUTBOUND_PREFIX : SalesOrder::PREFIX).now()->format('ym').'-001',
+            'number_example' => DocumentNumber::example($outbound ? SalesOrder::OUTBOUND_PREFIX : SalesOrder::PREFIX),
             'today' => now()->toDateString(),
             'can_confirm' => $user->can('sales.confirm'),
             'options' => [

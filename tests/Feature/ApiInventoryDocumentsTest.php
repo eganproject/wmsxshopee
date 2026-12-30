@@ -104,7 +104,7 @@ class ApiInventoryDocumentsTest extends TestCase
         $this->assertSame(10, (int) Stock::where('warehouse_location_id', $this->binA->id)->sum('qty'));
 
         $show = $this->getJson("/api/inventory/receipts/{$receipt->id}")->assertOk();
-        $this->assertSame('Diterima', $show->json('receipt.status.label'));
+        $this->assertSame('Selesai', $show->json('receipt.status.label'));
         $this->assertSame(['ordered' => 12, 'received' => 10, 'damaged' => 1], $show->json('receipt.totals'));
         $this->assertSame(-1, $show->json('items.0.variance'));
         $this->assertNotNull($show->json('receipt.movement.number'));

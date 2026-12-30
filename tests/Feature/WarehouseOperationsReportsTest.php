@@ -184,7 +184,7 @@ class WarehouseOperationsReportsTest extends TestCase
         $this->postJson("/api/inventory/receipts/{$receipt->id}/putaway", ['item_id' => $receipt->items()->first()->id, 'qty' => 3, 'to_location_id' => $this->binBgr->id])->assertOk();
         // Koli di rak diambil 4 pcs → status dibuka.
         $this->postJson("/api/inventory/cartons/{$k1->id}/take", ['qty' => 4])->assertOk();
-        // Penerimaan langsung (gudang Jakarta tanpa Area Terima) dalam rentang: tampil sebagai Diterima.
+        // Penerimaan langsung (gudang Jakarta tanpa Area Terima) dalam rentang: tampil sebagai Selesai (status akhir sama untuk semua gudang).
         $this->web()->post('/inventory/receipts', ['supplier_id' => $this->supplier->id, 'warehouse_id' => $this->jakarta->id, 'receipt_date' => now()->toDateString(), 'action' => 'receive',
             'items' => [['product_variant_id' => $this->kaosL->id, 'warehouse_location_id' => $this->binJkt->id, 'qty_received' => 7, 'qty_damaged' => 0]]])->assertSessionHasNoErrors();
 
@@ -206,7 +206,7 @@ class WarehouseOperationsReportsTest extends TestCase
         $this->assertSame('57% sudah naik rak', $rows[0]['remaining']['sub']);
         $this->assertSame('1', $rows[0]['cartons']['text']);
         $this->assertSame('di Area Terima', $rows[0]['waiting']['sub']);
-        $this->assertSame('Diterima', $rows[1]['status']['badge']['label']);
+        $this->assertSame('Selesai', $rows[1]['status']['badge']['label']);
         $this->assertSame('langsung ke rak', $rows[1]['waiting']['text']);
         $this->getJson('/api/reports/antrean-penerimaan?status=putaway')->assertOk()->assertJsonCount(1, 'rows');
         $this->getJson('/api/reports/antrean-penerimaan?warehouse='.$this->jakarta->id)->assertOk()->assertJsonCount(1, 'rows');

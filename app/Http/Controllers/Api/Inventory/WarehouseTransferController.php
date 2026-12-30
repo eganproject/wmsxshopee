@@ -96,6 +96,8 @@ class WarehouseTransferController extends Controller
             'request_invalid' => $request->hasAny(['request', 'sku']) && $data['requests'] === null,
             // true bila baris diisi dari tampilan per SKU (jumlah pilihan petugas, bukan seluruh sisa PB).
             'request_by_sku' => $request->filled('sku') && $data['requests'] !== null,
+            // Peringatan: jumlah per SKU yang melebihi sisa PB tidak ikut jadi baris (sisa bisa berubah sejak halaman per SKU dibuka).
+            'sku_excess' => $data['skuExcess']->values(),
             'options' => [
                 'sources' => $data['sources']->map($label)->values(),
                 'destinations' => $data['destinations']->map($label)->values(),

@@ -1135,9 +1135,7 @@ class SalesOrder extends Model
      */
     public static function nextNumber(string $kind = 'sale'): string
     {
-        $prefix = ($kind === 'outbound' ? self::OUTBOUND_PREFIX : self::PREFIX).now()->format('ym').'-';
-
-        return DocumentNumber::next(self::withoutGlobalScope('warehouse_access'), $prefix, 3);
+        return DocumentNumber::nextMonthly(self::withoutGlobalScope('warehouse_access'), ($kind === 'outbound' ? self::OUTBOUND_PREFIX : self::PREFIX));
     }
 
     public function activityModule(): string

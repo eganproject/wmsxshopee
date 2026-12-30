@@ -168,7 +168,7 @@ class DamagedStockTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $receipt = GoodsReceipt::sole();
-        $this->assertSame('received', $receipt->status);
+        $this->assertSame('completed', $receipt->status);
         $this->assertNull($receipt->stock_movement_id);
         $this->assertSame(4, $this->damaged($this->variant));
         $this->get("/inventory/receipts/{$receipt->id}")->assertOk()->assertSee('4 rusak di Stok Rusak');
@@ -556,7 +556,9 @@ class DamagedStockTest extends TestCase
             'items' => [['product_variant_id' => $this->variant->id, 'warehouse_location_id' => $this->bin->id, 'qty_received' => 1, 'qty_damaged' => 3]],
         ])->assertSessionHasNoErrors();
 
-        // Kondisi sebelum fitur ada: tabel stok rusak belum ada.
+        // Kondisi sebelum fitur ada: tabel stok rusak belum ada dan penerimaan lama berstatus 'received'
+        // (sebelum status akhir disamakan jadi Selesai).
+        DB::table('goods_receipts')->update(['status' => 'received']);
         foreach (['damaged_stock_ledgers', 'damaged_document_items', 'damaged_documents', 'damaged_stocks'] as $table) {
             Schema::drop($table);
         }

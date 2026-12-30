@@ -160,7 +160,7 @@ class ApiDamagedStockTest extends TestCase
         $this->assertSame('leftover', $show->json('leftovers.0.role'));
         $this->assertSame('damaged', $show->json('leftovers.0.source'));
         $this->assertSame(['damaged_in' => 2, 'good_in' => 0, 'output' => 1, 'kept' => 1, 'scrap' => 0, 'unaccounted' => 1], $show->json('summary'));
-        $this->assertSame(4, (int) \App\Models\DamagedStock::withoutGlobalScopes()->where('product_variant_id', $this->variant->id)->value('qty'));
+        $this->assertSame(4, (int) DamagedStock::withoutGlobalScopes()->where('product_variant_id', $this->variant->id)->value('qty'));
         $this->assertSame('Rework / Rakit', $show->json('document.type.label'));
 
         // Dokumen yang sudah disetujui tidak bisa dihapus.

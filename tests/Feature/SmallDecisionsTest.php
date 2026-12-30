@@ -73,24 +73,24 @@ class SmallDecisionsTest extends TestCase
         $this->draftOrder($this->big)->assertSessionHasNoErrors();
         $this->draftOrder($this->big)->assertSessionHasNoErrors();
         $second = SalesOrder::latest('id')->first();
-        $this->assertStringEndsWith('-002', $second->number);
+        $this->assertStringEndsWith('-0002', $second->number);
 
         $this->delete("/sales/orders/{$second->id}")->assertSessionHasNoErrors();
         $this->assertModelMissing($second);
 
         $this->draftOrder($this->big)->assertSessionHasNoErrors();
-        $this->assertStringEndsWith('-003', SalesOrder::latest('id')->value('number'));
+        $this->assertStringEndsWith('-0003', SalesOrder::latest('id')->value('number'));
     }
 
     public function test_sequence_continues_from_existing_documents(): void
     {
         // Data lama sebelum tabel urutan ada: lanjut dari nomor terbesar yang tersimpan.
-        $prefix = 'SO'.now()->format('ym').'-';
-        SalesOrder::create(['number' => $prefix.'041', 'warehouse_id' => $this->big->id, 'order_date' => now(), 'status' => 'draft', 'customer_name' => 'X']);
+        $prefix = 'SO-'.now()->format('Ym').'-';
+        SalesOrder::create(['number' => $prefix.'0041', 'warehouse_id' => $this->big->id, 'order_date' => now(), 'status' => 'draft', 'customer_name' => 'X']);
 
         $this->actingAs($this->admin);
         $this->draftOrder($this->big)->assertSessionHasNoErrors();
-        $this->assertSame($prefix.'042', SalesOrder::latest('id')->value('number'));
+        $this->assertSame($prefix.'0042', SalesOrder::latest('id')->value('number'));
     }
 
     public function test_all_warehouse_chart_does_not_count_inter_warehouse_transfer_twice(): void

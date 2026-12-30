@@ -121,7 +121,7 @@ class StockCountTest extends TestCase
     {
         $count = $this->createCount();
 
-        $this->assertMatchesRegularExpression('/^OP\d{4}-001$/', $count->number);
+        $this->assertMatchesRegularExpression('/^OP-\d{6}-0001$/', $count->number);
         $this->assertSame('draft', $count->status);
         $this->assertSame(3, $count->items()->count());
         $this->assertSame(5, $count->items()->whereNull('warehouse_location_id')->value('system_qty'));
@@ -135,7 +135,7 @@ class StockCountTest extends TestCase
 
         $unbinned = $this->createCount('unbinned');
         $this->assertSame([null], $unbinned->items()->pluck('warehouse_location_id')->all());
-        $this->assertSame('OP'.now()->format('ym').'-002', $unbinned->number);
+        $this->assertSame('OP-'.now()->format('Ym').'-0002', $unbinned->number);
 
         $this->post(route('inventory.counts.store'), [
             'warehouse_id' => $this->warehouse->id, 'scope' => 'zone', 'count_date' => now()->toDateString(),

@@ -191,7 +191,7 @@
                 @if ($receipt->number)
                     Nomor <span class="font-mono font-medium text-slate-700">{{ $receipt->number }}</span>
                 @else
-                    Nomor dibuat otomatis saat disimpan, cth. {{ \App\Models\GoodsReceipt::PREFIX.now()->format('ym') }}-001.
+                    Nomor dibuat otomatis saat disimpan, cth. {{ \App\Support\DocumentNumber::example(\App\Models\GoodsReceipt::PREFIX) }}.
                 @endif
             </p>
         </div>

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\GoodsReceipt;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -121,7 +122,7 @@ class ReorderSuggestions
         return DB::table('goods_receipt_items')
             ->join('goods_receipts', 'goods_receipts.id', '=', 'goods_receipt_items.goods_receipt_id')
             ->join('suppliers', 'suppliers.id', '=', 'goods_receipts.supplier_id')
-            ->where('goods_receipts.status', 'received')
+            ->whereIn('goods_receipts.status', GoodsReceipt::POSTED_STATUSES)
             ->whereIn('goods_receipt_items.product_variant_id', $variantIds)
             ->when($accessible !== null, fn ($q) => $q->whereIn('goods_receipts.warehouse_id', $accessible))
             ->orderByDesc('goods_receipts.received_at')

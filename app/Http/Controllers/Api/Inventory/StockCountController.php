@@ -9,6 +9,7 @@ use App\Http\Requests\Inventory\StockCountRequest;
 use App\Models\StockCount;
 use App\Models\Warehouse;
 use App\Services\StockCountService;
+use App\Support\DocumentNumber;
 use App\Support\Frontend;
 use App\Support\Inventory\Counts;
 use Illuminate\Http\JsonResponse;
@@ -67,7 +68,7 @@ class StockCountController extends Controller
                 'zones' => $data['zones'],
                 'scopes' => collect(StockCount::SCOPES)->map(fn ($label, $key) => ['value' => $key, 'label' => $label])->values(),
                 'today' => now()->toDateString(),
-                'example_number' => StockCount::PREFIX.now()->format('ym').'-001',
+                'example_number' => DocumentNumber::example(StockCount::PREFIX),
             ],
             'urls' => ['back' => Frontend::url('inventory.counts.index')],
         ]);
