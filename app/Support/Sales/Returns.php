@@ -11,6 +11,7 @@ use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Rules\AccessibleRecord;
 use App\Services\DamagedStockService;
+use App\Services\FixedBins;
 use App\Services\StockService;
 use App\Support\Activity;
 use App\Support\Barcodes;
@@ -36,13 +37,15 @@ class Returns
     {
         return SalesReturn::query()
             ->with(['order', 'warehouse'])
+            ->withSum('items', 'qty_received')
             ->withSum('items', 'qty_good')
+            ->withSum('items', 'qty_packaging_damaged')
             ->withSum('items', 'qty_damaged')
             ->withSum('items', 'qty_missing')
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->input('status')))
             ->when($request->filled('source'), fn ($query) => $query->where('source', $request->input('source')))
             ->when($request->filled('warehouse'), fn ($query) => $query->where('warehouse_id', $request->integer('warehouse')))
-            ->when($request->boolean('damaged'), fn ($query) => $query->whereHas('items', fn ($q) => $q->where('qty_damaged', '>', 0)))
+            ->when($request->boolean('damaged'), fn ($query) => $query->whereHas('items', fn ($q) => $q->where('qty_damaged', '>', 0)->orWhere('qty_packaging_damaged', '>', 0)))
             ->when($request->boolean('missing'), fn ($query) => $query->whereHas('items', fn ($q) => $q->where('qty_missing', '>', 0)))
             ->when($request->filled('from'), fn ($query) => $query->whereDate('return_date', '>=', $request->date('from')))
             ->when($request->filled('to'), fn ($query) => $query->whereDate('return_date', '<=', $request->date('to')))
@@ -67,11 +70,11 @@ class Returns
     public static function export(Builder $query): BinaryFileResponse
     {
         return XlsxExport::download('retur-'.now()->format('Ymd-His').'.xlsx',
-            ['No. Retur', 'Tanggal', 'Status', 'Sumber', 'No. SO', 'No. Resi', 'Pengirim', 'Saluran / Toko', 'No. Pesanan Marketplace', 'Gudang', 'Qty Layak Jual', 'Qty Rusak', 'Qty Hilang', 'Catatan'],
+            ['No. Retur', 'Tanggal', 'Status', 'Sumber', 'No. SO', 'No. Resi', 'Pengirim', 'Saluran / Toko', 'No. Pesanan Marketplace', 'Gudang', 'Qty Datang', 'Qty Layak Jual', 'Qty Kemasan Rusak', 'Qty Rusak', 'Qty Hilang', 'Catatan'],
             $query->lazy(500)->map(fn ($r) => [
                 $r->number, $r->return_date->format('d/m/Y'), $r->statusLabel(), $r->sourceLabel(), $r->order?->number, $r->tracking_number, $r->sender_name,
                 $r->channel_name, $r->external_number, $r->warehouse?->code,
-                (int) $r->items_sum_qty_good, (int) $r->items_sum_qty_damaged, (int) $r->items_sum_qty_missing, $r->notes,
+                (int) $r->items_sum_qty_received, (int) $r->items_sum_qty_good, (int) $r->items_sum_qty_packaging_damaged, (int) $r->items_sum_qty_damaged, (int) $r->items_sum_qty_missing, $r->notes,
             ]));
     }
 
@@ -141,7 +144,7 @@ class Returns
             return $return;
         });
 
-        return $this->afterSave($request, $return, $stock, 'disimpan sebagai draft');
+        return $this->afterSave($request, $return, $stock, self::stage($request) === 'arrival' ? 'disimpan. Barang di meja retur, lanjutkan ke Inspeksi' : 'disimpan sebagai draft');
     }
 
     /**
@@ -149,14 +152,14 @@ class Returns
      */
     public function update(Request $request, SalesReturn $return, StockService $stock): array
     {
-        abort_unless($return->isDraft(), 403, 'Retur yang sudah diterima tidak bisa diubah.');
+        abort_unless($return->isDraft(), 403, $return->isFinal() ? 'Retur yang sudah difinalisasi tidak bisa diubah.' : 'Retur yang sudah dicek diubah lewat halaman Inspeksi.');
 
         $data = $this->validated($request, $return);
 
         Activity::track($return, fn () => DB::transaction(function () use ($request, $return, $data) {
-            // Kunci & cek ulang: orang lain bisa memposting draft ini bersamaan.
+            // Kunci & cek ulang: orang lain bisa menginspeksi / memfinalisasi dokumen ini bersamaan.
             if (! SalesReturn::whereKey($return->id)->lockForUpdate()->firstOrFail()->isDraft()) {
-                throw ValidationException::withMessages(['return' => "{$return->number} baru saja diterima orang lain, jadi tidak bisa diubah lagi."]);
+                throw ValidationException::withMessages(['return' => "{$return->number} baru saja dicek / difinalisasi orang lain, jadi tidak bisa diubah lewat form ini."]);
             }
 
             $return->update($data['header']);
@@ -170,7 +173,7 @@ class Returns
     public function destroy(SalesReturn $return): array
     {
         if (! $return->isDraft()) {
-            return ['type' => 'error', 'message' => "{$return->number} sudah diterima sehingga tidak bisa dihapus."];
+            return ['type' => 'error', 'message' => "{$return->number} sudah ".($return->isFinal() ? 'difinalisasi' : 'dicek').' sehingga tidak bisa dihapus.'];
         }
 
         $photos = $return->items()->whereNotNull('photo_path')->pluck('photo_path');
@@ -188,13 +191,14 @@ class Returns
      */
     protected function afterSave(Request $request, SalesReturn $return, StockService $stock, string $verb): array
     {
+        // Jalan pintas lama (Blade / Android / form satu langkah): langsung finalisasi setelah tersimpan.
         if ($request->input('action') === 'receive') {
-            abort_unless($request->user()->can('returns.receive'), 403);
+            abort_unless($request->user()->can('returns.finalize'), 403, 'Akun ini tidak punya hak finalisasi retur.');
 
             try {
                 $this->post($request, $return, $stock);
             } catch (ValidationException $e) {
-                return ['return' => $return, 'type' => 'warning', 'message' => "Draft {$return->number} tersimpan, tapi belum bisa diterima: ".collect($e->errors())->flatten()->first(), 'errors' => $e->errors()];
+                return ['return' => $return, 'type' => 'warning', 'message' => "Retur {$return->number} tersimpan, tapi belum bisa difinalisasi: ".collect($e->errors())->flatten()->first(), 'errors' => $e->errors()];
             }
 
             return ['return' => $return, 'type' => 'success', 'message' => $this->receivedMessage($return), 'errors' => []];
@@ -203,14 +207,87 @@ class Returns
         return ['return' => $return, 'type' => 'success', 'message' => "Retur {$return->number} berhasil {$verb}.", 'errors' => []];
     }
 
+    /**
+     * Tahap 2 (Inspeksi): isi kondisi tiap barang yang sudah datang. Boleh diulang selama belum final.
+     * `action=finalize` langsung memfinalisasi setelah tersimpan (butuh returns.finalize).
+     *
+     * @return array{return: SalesReturn, type: string, message: string, errors: array<string, array<int, string>>}
+     */
+    public function inspect(Request $request, SalesReturn $return, StockService $stock): array
+    {
+        abort_if($return->isFinal(), 403, 'Retur yang sudah difinalisasi tidak bisa diinspeksi ulang.');
+
+        $request->merge(['stage' => 'inspection']);
+        $data = $this->validated($request, $return);
+
+        Activity::track($return, fn () => DB::transaction(function () use ($request, $return, $data) {
+            if (SalesReturn::whereKey($return->id)->lockForUpdate()->firstOrFail()->isFinal()) {
+                throw ValidationException::withMessages(['return' => "{$return->number} baru saja difinalisasi orang lain."]);
+            }
+
+            // Header (gudang / resi / catatan) boleh dirapikan saat inspeksi; sumber & pesanan tidak berubah.
+            $return->update(collect($data['header'])->except(['source', 'sales_order_id', 'sender_name', 'sender_phone', 'channel_name', 'external_number'])->all()
+                + ['status' => 'inspected', 'inspected_by' => $request->user()->id, 'inspected_at' => now()]);
+            $this->fillItems($request, $return, $data['items']);
+        }));
+
+        if ($request->input('action') === 'finalize') {
+            abort_unless($request->user()->can('returns.finalize'), 403, 'Akun ini tidak punya hak finalisasi retur.');
+
+            try {
+                $this->post($request, $return, $stock);
+            } catch (ValidationException $e) {
+                return ['return' => $return, 'type' => 'warning', 'message' => "Hasil inspeksi {$return->number} tersimpan, tapi belum bisa difinalisasi: ".collect($e->errors())->flatten()->first(), 'errors' => $e->errors()];
+            }
+
+            return ['return' => $return, 'type' => 'success', 'message' => $this->receivedMessage($return), 'errors' => []];
+        }
+
+        return ['return' => $return, 'type' => 'success', 'message' => "Hasil inspeksi {$return->number} tersimpan. Barang ke rak retur, menunggu finalisasi.", 'errors' => []];
+    }
+
+    /**
+     * Finalisasi massal dari daftar (hanya yang berstatus Sudah Dicek). Mengembalikan ringkasan per dokumen.
+     *
+     * @param  list<int>  $ids
+     * @return array{type: string, message: string, failures: array<string, string>}
+     */
+    public function finalizeMany(Request $request, array $ids, StockService $stock): array
+    {
+        $done = [];
+        $failures = [];
+
+        foreach (SalesReturn::whereKey($ids)->orderBy('id')->get() as $return) {
+            if (! $return->isInspected()) {
+                $failures[$return->number] = $return->isFinal() ? 'sudah difinalisasi' : 'belum diinspeksi';
+
+                continue;
+            }
+
+            try {
+                Activity::track($return, fn () => $this->post($request, $return, $stock));
+                $done[] = $return->number;
+            } catch (ValidationException $e) {
+                $failures[$return->number] = collect($e->errors())->flatten()->first();
+            }
+        }
+
+        $message = $done ? count($done).' retur difinalisasi ('.implode(', ', $done).').' : 'Tidak ada retur yang difinalisasi.';
+        if ($failures) {
+            $message .= ' '.count($failures).' dilewati.';
+        }
+
+        return ['type' => $done ? ($failures ? 'warning' : 'success') : 'error', 'message' => $message, 'failures' => $failures];
+    }
+
     public function receivedMessage(SalesReturn $return): string
     {
-        $damaged = (int) $return->items()->sum('qty_damaged');
+        $damaged = (int) $return->items()->sum('qty_damaged') + (int) $return->items()->sum('qty_packaging_damaged');
 
         return ($return->movement
-            ? "Retur {$return->number} diterima. Barang layak jual masuk stok lewat {$return->movement->number}."
-            : "Retur {$return->number} diterima. Tidak ada barang layak jual, jadi stok tidak bertambah.")
-            .($damaged ? " {$damaged} barang rusak masuk Stok Rusak." : '');
+            ? "Retur {$return->number} difinalisasi. Barang layak jual masuk stok lewat {$return->movement->number}."
+            : "Retur {$return->number} difinalisasi. Tidak ada barang layak jual, jadi stok tidak bertambah.")
+            .($damaged ? " {$damaged} barang rusak / kemasan rusak masuk Stok Rusak." : '');
     }
 
     /**
@@ -224,14 +301,28 @@ class Returns
         DB::transaction(function () use ($request, $return, $stock) {
             $return = SalesReturn::whereKey($return->id)->lockForUpdate()->firstOrFail();
 
-            if (! $return->isDraft()) {
-                throw ValidationException::withMessages(['return' => "{$return->number} sudah diterima sebelumnya."]);
+            if ($return->isFinal()) {
+                throw ValidationException::withMessages(['return' => "{$return->number} sudah difinalisasi sebelumnya."]);
             }
 
-            $return->load(['order', 'items.location']);
+            $return->load(['order', 'items.location', 'items.variant']);
+
+            // Baris lama (sebelum ada tahap Barang Datang) hanya punya kondisi: jumlah datang = jumlah kondisinya.
+            $return->items->each(function ($item) {
+                $checked = $item->qty_good + $item->qty_packaging_damaged + $item->qty_damaged;
+                if ($item->qty_received === 0 && $checked > 0) {
+                    $item->forceFill(['qty_received' => $checked])->saveQuietly();
+                }
+            });
 
             if ($return->items->isEmpty()) {
                 throw ValidationException::withMessages(['items' => 'Belum ada barang di retur ini.']);
+            }
+
+            // Kondisi tiap barang harus sudah diisi lengkap (hasil inspeksi): layak jual + kemasan rusak + rusak = yang datang.
+            $unchecked = $return->items->first(fn ($item) => $item->qty_good + $item->qty_packaging_damaged + $item->qty_damaged !== $item->qty_received || blank($item->reason));
+            if ($unchecked) {
+                throw ValidationException::withMessages(['items' => "{$unchecked->variant?->sku}: kondisi barang belum diisi lengkap. Lakukan Inspeksi dulu (layak jual + kemasan rusak + rusak harus sama dengan jumlah yang datang)."]);
             }
 
             $this->ensureNotReturnedTwice($return);
@@ -261,12 +352,11 @@ class Returns
                 ])->values()->all());
             }
 
-            // Barang rusak masuk stok rusak gudang, terpisah dari stok jual.
+            // Barang rusak dan kemasan rusak masuk stok rusak gudang, terpisah dari stok jual (keputusan Ega: kemasan rusak ikut).
             app(DamagedStockService::class)->receive($return, 'return', $return->warehouse_id, $return->return_date->toDateString(), $return->number,
-                $return->items->where('qty_damaged', '>', 0)->map(fn ($item) => [
-                    'product_variant_id' => $item->product_variant_id,
-                    'qty' => $item->qty_damaged,
-                    'notes' => trim("Retur dari {$return->sender_name} · {$item->reasonLabel()}"),
+                $return->items->flatMap(fn ($item) => [
+                    ['product_variant_id' => $item->product_variant_id, 'qty' => $item->qty_damaged, 'notes' => trim("Retur dari {$return->sender_name} · {$item->reasonLabel()}")],
+                    ['product_variant_id' => $item->product_variant_id, 'qty' => $item->qty_packaging_damaged, 'notes' => trim("Retur dari {$return->sender_name} · kemasan rusak · {$item->reasonLabel()}")],
                 ])->values()->all(), $request->user()->id);
 
             // Barang yang tidak ada di paket dicatat sebagai barang hilang untuk laporan.
@@ -289,6 +379,9 @@ class Returns
                 'stock_movement_id' => $movement?->id,
                 'received_by' => $request->user()->id,
                 'received_at' => now(),
+                // Jalan pintas satu langkah (tanpa tahap inspeksi terpisah): yang memfinalisasi dianggap pemeriksa.
+                'inspected_by' => $return->inspected_by ?? $request->user()->id,
+                'inspected_at' => $return->inspected_at ?? now(),
             ]);
         });
 
@@ -319,7 +412,7 @@ class Returns
                 continue;
             }
 
-            $qty = $rows->sum(fn ($item) => $item->qty_good + $item->qty_damaged + $item->qty_missing);
+            $qty = $rows->sum(fn ($item) => $item->qty_received + $item->qty_missing);
             $done = $received[$orderItemId] ?? 0;
 
             if ($qty + $done > $orderItem->qty) {
@@ -424,16 +517,30 @@ class Returns
                 ->get()
                 ->map(fn ($variant) => ['id' => $variant->id, 'sku' => $variant->sku, 'barcode' => $variant->barcode, 'aliases' => Barcodes::aliasesOf($variant->id), 'label' => $variant->displayName()])
                 ->values(),
+            // Lokasi tetap SKU per gudang: bin baris terisi otomatis saat barang dipilih (format sama dengan form Penerimaan).
+            'defaults' => app(FixedBins::class)->forForm($warehouses->pluck('id')->all()),
         ];
     }
 
     /**
      * @return array{header: array<string, mixed>, items: array<int, array<string, mixed>>}
      */
+    /**
+     * Tahap form: 'arrival' (tahap 1, hanya jumlah yang datang), 'inspection' (tahap 2, kondisi per barang),
+     * atau null = form satu langkah lama (Blade / Android: kondisi langsung diisi, jumlah datang dihitung).
+     */
+    public static function stage(Request $request): ?string
+    {
+        $stage = $request->input('stage');
+
+        return in_array($stage, ['arrival', 'inspection'], true) ? $stage : null;
+    }
+
     public function validated(Request $request, ?SalesReturn $return = null): array
     {
         $warehouseId = $request->integer('warehouse_id');
         $fromOrder = $request->input('source', 'order') === 'order';
+        $stage = self::stage($request);
 
         $data = $request->validate([
             'source' => ['required', Rule::in(array_keys(SalesReturn::SOURCES))],
@@ -451,7 +558,9 @@ class Returns
             // Retur pesanan: baris tanpa sales_order_item_id = barang di luar pesanan (kelebihan / barang lain).
             'items.*.sales_order_item_id' => ['nullable', 'integer'],
             'items.*.product_variant_id' => ['required_without:items.*.sales_order_item_id', 'nullable', 'integer', Rule::exists('product_variants', 'id')],
+            'items.*.qty_received' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'items.*.qty_good' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'items.*.qty_packaging_damaged' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'items.*.qty_damaged' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'items.*.qty_missing' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'items.*.warehouse_location_id' => ['nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $warehouseId)->where('is_active', true)],
@@ -479,7 +588,9 @@ class Returns
             'external_number' => 'no. pesanan / referensi',
             'notes' => 'catatan',
             'items.*.product_variant_id' => 'barang',
+            'items.*.qty_received' => 'jumlah datang',
             'items.*.qty_good' => 'jumlah layak jual',
+            'items.*.qty_packaging_damaged' => 'jumlah kemasan rusak',
             'items.*.qty_damaged' => 'jumlah rusak',
             'items.*.qty_missing' => 'jumlah hilang',
             'items.*.warehouse_location_id' => 'lokasi bin',
@@ -488,26 +599,46 @@ class Returns
             'items.*.notes' => 'keterangan',
         ]);
 
-        $rows = collect($data['items'])->map(fn ($row) => [
-            'sales_order_item_id' => filled($row['sales_order_item_id'] ?? null) ? (int) $row['sales_order_item_id'] : null,
-            'product_variant_id' => filled($row['product_variant_id'] ?? null) ? (int) $row['product_variant_id'] : null,
-            'qty_good' => (int) ($row['qty_good'] ?? 0),
-            'qty_damaged' => (int) ($row['qty_damaged'] ?? 0),
-            'qty_missing' => (int) ($row['qty_missing'] ?? 0),
-            'warehouse_location_id' => filled($row['warehouse_location_id'] ?? null) ? (int) $row['warehouse_location_id'] : null,
-            'reason' => $row['reason'] ?? null,
-            'photo_path' => $row['photo_path'] ?? null,
-            'notes' => $row['notes'] ?? null,
-        ]);
+        $rows = collect($data['items'])->map(function ($row) use ($stage) {
+            // Tahap 1 hanya mencatat jumlah yang datang; kondisi diisi saat inspeksi.
+            $good = $stage === 'arrival' ? 0 : (int) ($row['qty_good'] ?? 0);
+            $packaging = $stage === 'arrival' ? 0 : (int) ($row['qty_packaging_damaged'] ?? 0);
+            $damaged = $stage === 'arrival' ? 0 : (int) ($row['qty_damaged'] ?? 0);
+
+            return [
+                'sales_order_item_id' => filled($row['sales_order_item_id'] ?? null) ? (int) $row['sales_order_item_id'] : null,
+                'product_variant_id' => filled($row['product_variant_id'] ?? null) ? (int) $row['product_variant_id'] : null,
+                // Form lama (satu langkah) tidak mengirim jumlah datang: dihitung dari kondisi yang diisi.
+                'qty_received' => $stage === null ? $good + $packaging + $damaged : (int) ($row['qty_received'] ?? 0),
+                'qty_good' => $good,
+                'qty_packaging_damaged' => $packaging,
+                'qty_damaged' => $damaged,
+                'qty_missing' => $stage === 'arrival' ? 0 : (int) ($row['qty_missing'] ?? 0),
+                'warehouse_location_id' => filled($row['warehouse_location_id'] ?? null) ? (int) $row['warehouse_location_id'] : null,
+                'reason' => $row['reason'] ?? null,
+                'photo_path' => $row['photo_path'] ?? null,
+                'notes' => $row['notes'] ?? null,
+            ];
+        });
+
+        // Jumlah satu baris = yang datang + yang hilang (seharusnya ikut tapi tidak ada di paket).
+        $total = fn (array $row) => $row['qty_received'] + $row['qty_missing'];
+
+        if ($stage === 'inspection') {
+            $mismatch = $rows->search(fn ($row) => $row['qty_received'] !== $row['qty_good'] + $row['qty_packaging_damaged'] + $row['qty_damaged']);
+            if ($mismatch !== false) {
+                throw ValidationException::withMessages(["items.{$mismatch}.qty_good" => "Layak jual + kemasan rusak + rusak harus sama dengan jumlah yang datang ({$rows[$mismatch]['qty_received']})."]);
+            }
+        }
 
         $order = $fromOrder ? SalesOrder::with('items')->findOrFail($data['sales_order_id']) : null;
 
         if ($order) {
             // Baris pesanan yang tidak diisi jumlahnya berarti barang itu tidak ikut kembali.
-            $rows = $rows->filter(fn ($row) => $row['qty_good'] + $row['qty_damaged'] + $row['qty_missing'] > 0);
+            $rows = $rows->filter(fn ($row) => $total($row) > 0);
 
             if ($rows->isEmpty()) {
-                throw ValidationException::withMessages(['items' => 'Isi jumlah layak jual, rusak atau hilang minimal untuk satu barang.']);
+                throw ValidationException::withMessages(['items' => $stage === 'arrival' ? 'Isi jumlah yang datang minimal untuk satu barang.' : 'Isi jumlah layak jual, rusak atau hilang minimal untuk satu barang.']);
             }
 
             $orderItems = $order->items->keyBy('id');
@@ -531,30 +662,34 @@ class Returns
                     throw ValidationException::withMessages(["items.{$index}.qty_good" => 'Barang ini bukan bagian dari pesanan '.$order->number.'.']);
                 }
 
-                $taken[$orderItem->id] = ($taken[$orderItem->id] ?? 0) + $row['qty_good'] + $row['qty_damaged'] + $row['qty_missing'];
+                $taken[$orderItem->id] = ($taken[$orderItem->id] ?? 0) + $total($row);
                 $remaining = $orderItem->qty - ($returned[$orderItem->id] ?? 0);
 
                 if ($taken[$orderItem->id] > $remaining) {
-                    throw ValidationException::withMessages(["items.{$index}.qty_good" => "Melebihi jumlah yang bisa diretur: dikirim {$orderItem->qty}".(($returned[$orderItem->id] ?? 0) ? ", sudah diretur {$returned[$orderItem->id]}" : '').'.']);
+                    $field = $stage === 'arrival' ? 'qty_received' : 'qty_good';
+                    throw ValidationException::withMessages(["items.{$index}.{$field}" => "Melebihi jumlah yang bisa diretur: dikirim {$orderItem->qty}".(($returned[$orderItem->id] ?? 0) ? ", sudah diretur {$returned[$orderItem->id]}" : '').'.']);
                 }
 
                 $rows[$index] = [...$row, 'product_variant_id' => $orderItem->product_variant_id];
             }
         } else {
-            $empty = $rows->search(fn ($row) => $row['qty_good'] + $row['qty_damaged'] + $row['qty_missing'] === 0);
+            $empty = $rows->search(fn ($row) => $total($row) === 0);
             if ($empty !== false) {
-                throw ValidationException::withMessages(["items.{$empty}.qty_good" => 'Isi jumlah layak jual, rusak atau hilang.']);
+                throw ValidationException::withMessages(["items.{$empty}.".($stage === 'arrival' ? 'qty_received' : 'qty_good') => $stage === 'arrival' ? 'Isi jumlah yang datang.' : 'Isi jumlah layak jual, rusak atau hilang.']);
             }
 
             $rows = $rows->map(fn ($row) => [...$row, 'sales_order_item_id' => null]);
         }
 
         // Baris yang isinya hanya barang hilang otomatis beralasan "Tidak ada di paket".
-        $rows = $rows->map(fn ($row) => blank($row['reason']) && $row['qty_good'] + $row['qty_damaged'] === 0 ? [...$row, 'reason' => 'missing'] : $row);
+        $rows = $rows->map(fn ($row) => blank($row['reason']) && $row['qty_received'] === 0 && $row['qty_missing'] > 0 ? [...$row, 'reason' => 'missing'] : $row);
 
-        $noReason = $rows->search(fn ($row) => blank($row['reason']));
-        if ($noReason !== false) {
-            throw ValidationException::withMessages(["items.{$noReason}.reason" => 'Pilih alasan retur.']);
+        // Alasan wajib saat kondisi diisi (inspeksi / form satu langkah); saat barang datang boleh kosong dulu.
+        if ($stage !== 'arrival') {
+            $noReason = $rows->search(fn ($row) => blank($row['reason']));
+            if ($noReason !== false) {
+                throw ValidationException::withMessages(["items.{$noReason}.reason" => 'Pilih alasan retur.']);
+            }
         }
 
         // Lokasi bin hanya berarti untuk barang layak jual yang masuk stok.

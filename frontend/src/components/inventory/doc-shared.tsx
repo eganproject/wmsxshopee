@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { ExclamationTriangleIcon, QrCodeIcon } from "@heroicons/react/24/outline";
@@ -155,6 +155,52 @@ export function DocAction({ url, label, className = "btn-secondary", confirm, me
   );
 }
 
+/**
+ * Tombol submit form yang minta konfirmasi dulu (Simpan & Terima / Simpan & Setujui): stok langsung berubah,
+ * jadi pengguna ditanya sebelum dikirim. Setelah dikonfirmasi, form dikirim dengan name/value tombol ini
+ * sebagai submitter (sama seperti tombol submit biasa di ResourceForm).
+ */
+export function ConfirmSubmit({
+  name,
+  value,
+  confirm,
+  className = "btn-primary",
+  disabled,
+  title,
+  children,
+  testId,
+}: {
+  name: string;
+  value: string;
+  confirm: ConfirmOptions;
+  className?: string;
+  disabled?: boolean;
+  title?: string;
+  children: ReactNode;
+  testId?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const hidden = useRef<HTMLButtonElement>(null);
+
+  return (
+    <>
+      <button type="button" className={className} disabled={disabled} title={title} onClick={() => setOpen(true)} data-testid={testId}>
+        {children}
+      </button>
+      <button ref={hidden} type="submit" name={name} value={value} className="hidden" tabIndex={-1} aria-hidden="true" />
+      <ConfirmDialog
+        options={open ? confirm : null}
+        onConfirm={() => {
+          setOpen(false);
+          const button = hidden.current;
+          button?.form?.requestSubmit(button);
+        }}
+        onCancel={() => setOpen(false)}
+      />
+    </>
+  );
+}
+
 /** Berapa SKU yang langsung tampil di kolom Barang sebuah daftar; sisanya di balik "+N lagi". */
 const ITEMS_SHOWN = 3;
 
@@ -172,7 +218,10 @@ export function DocItemsCell({ summary, className }: { summary: DocItemsSummary;
   return (
     <div className={clsx("flex max-w-xs flex-wrap items-center gap-1", className)} title={title} data-testid="doc-items">
       {shown.map((it) => (
-        <span key={it.sku} className="inline-flex max-w-full items-baseline gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] leading-4 whitespace-nowrap text-slate-700">
+        <span
+          key={it.sku}
+          className="inline-flex max-w-full items-baseline gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] leading-4 whitespace-nowrap text-slate-700"
+        >
           <span className="truncate">{it.sku}</span>
           <span className="font-sans font-semibold tabular-nums text-slate-900">({num(it.qty)})</span>
         </span>

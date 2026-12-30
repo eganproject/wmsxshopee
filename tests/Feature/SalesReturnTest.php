@@ -194,15 +194,15 @@ class SalesReturnTest extends TestCase
         $other = $this->line($this->other);
         $draft = SalesReturn::create(['number' => 'RT-X', 'status' => 'draft', 'source' => 'order', 'sales_order_id' => $this->order->id,
             'warehouse_id' => $this->warehouse->id, 'return_date' => now()->toDateString(), 'sender_name' => 'Budi']);
-        $draft->items()->create(['sales_order_item_id' => $line, 'product_variant_id' => $this->variant->id, 'qty_good' => 2, 'reason' => 'damaged']);
+        $draft->items()->create(['sales_order_item_id' => $line, 'product_variant_id' => $this->variant->id, 'qty_received' => 2, 'reason' => 'damaged']);
 
         $rows = SalesReturn::capToRemaining([
-            ['sales_order_item_id' => $line, 'qty_good' => 3],
-            ['sales_order_item_id' => $line, 'qty_good' => 1],
-            ['sales_order_item_id' => $other, 'qty_good' => 1],
+            ['sales_order_item_id' => $line, 'qty_received' => 3],
+            ['sales_order_item_id' => $line, 'qty_received' => 1],
+            ['sales_order_item_id' => $other, 'qty_received' => 1],
         ], [$line => 3, $other => 1]);
 
-        $this->assertSame([[$line, 1], [$other, 1]], array_map(fn ($r) => [$r['sales_order_item_id'], $r['qty_good']], $rows));
+        $this->assertSame([[$line, 1], [$other, 1]], array_map(fn ($r) => [$r['sales_order_item_id'], $r['qty_received']], $rows), 'draft otomatis mencatat jumlah datang, kondisi diisi saat inspeksi');
     }
 
     public function test_order_return_rejects_lines_from_another_order_and_requires_a_reason(): void
@@ -379,6 +379,9 @@ class SalesReturnTest extends TestCase
         $this->get(route('sales.returns.show', $return))->assertOk()->assertSee('Pembeli berubah pikiran');
         $this->get(route('sales.returns.edit', $return))->assertOk();
         $this->get(route('sales.orders.show', $this->order))->assertOk()->assertSee('Buat Retur')->assertSee($return->number);
+        // Dokumen pengecekan: tanpa tanggal = retur hari ini (return_date dokumen ini = hari ini), rincian barang ikut.
+        $this->get(route('sales.returns.print'))->assertOk()->assertSee('DAFTAR RETUR PENJUALAN')->assertSee($return->number)->assertSee($this->variant->sku);
+        $this->get(route('sales.returns.print', ['from' => now()->subDays(5)->toDateString(), 'to' => now()->subDays(5)->toDateString()]))->assertOk()->assertDontSee($return->number);
     }
 
     public function test_staff_without_permission_cannot_open_returns(): void

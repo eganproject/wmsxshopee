@@ -117,6 +117,7 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
     Route::prefix('sales')->name('sales.')->group(function () {
         Route::get('orders', [OrderController::class, 'index'])->middleware('can:sales.view')->name('orders.index');
         Route::get('orders/buyer-notes', [OrderController::class, 'buyerNotes'])->middleware('can:sales.view')->name('orders.buyer-notes');
+        Route::get('orders/pending-tracking', [OrderController::class, 'pendingTracking'])->middleware('can:sales.view')->name('orders.pending-tracking');
         Route::get('orders/form', [OrderController::class, 'form'])->middleware('can:sales.create')->name('orders.form');
         Route::post('orders', [OrderController::class, 'store'])->middleware('can:sales.create')->name('orders.store');
         Route::post('orders/pick', [OrderController::class, 'bulkPick'])->middleware('can:sales.fulfill')->name('orders.pick.bulk');
@@ -170,7 +171,10 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::get('returns/{return}', [ApiReturnController::class, 'show'])->middleware('can:returns.view')->name('returns.show');
         Route::get('returns/{return}/form', [ApiReturnController::class, 'form'])->middleware('can:returns.create')->name('returns.edit');
         Route::put('returns/{return}', [ApiReturnController::class, 'update'])->middleware('can:returns.create')->name('returns.update');
-        Route::post('returns/{return}/receive', [ApiReturnController::class, 'receive'])->middleware('can:returns.receive')->name('returns.receive');
+        Route::post('returns/finalize', [ApiReturnController::class, 'finalizeMany'])->middleware('can:returns.finalize')->name('returns.finalize.bulk');
+        Route::put('returns/{return}/inspect', [ApiReturnController::class, 'inspect'])->middleware('can:returns.receive')->name('returns.inspect');
+        Route::post('returns/{return}/finalize', [ApiReturnController::class, 'finalize'])->middleware('can:returns.finalize')->name('returns.finalize');
+        Route::post('returns/{return}/receive', [ApiReturnController::class, 'finalize'])->middleware('can:returns.finalize')->name('returns.receive');
         Route::delete('returns/{return}', [ApiReturnController::class, 'destroy'])->middleware('can:returns.delete')->name('returns.destroy');
     });
 

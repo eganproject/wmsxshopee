@@ -41,7 +41,7 @@ class ReturnController extends SalesReturnController
     public function mobileStore(Request $request, StockService $stock): JsonResponse
     {
         // Cek hak terima sebelum menyimpan apa pun, supaya tidak tertinggal draft setengah jadi.
-        abort_if($request->input('action') === 'receive' && ! $request->user()->can('returns.receive'), 403, 'Akun ini tidak punya hak menerima barang.');
+        abort_if($request->input('action') === 'receive' && ! $request->user()->can('returns.finalize'), 403, 'Akun ini tidak punya hak finalisasi retur.');
         $request->merge([
             'source' => 'order',
             'return_date' => $request->input('return_date', now()->toDateString()),

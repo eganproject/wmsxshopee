@@ -20,14 +20,14 @@ export async function generateMetadata({ params }: PageProps<"/retur/[id]/edit">
 export default async function Page({ params }: PageProps<"/retur/[id]/edit">) {
   const { id } = await params;
   const data = await load(id);
-  // Retur yang sudah diterima tidak bisa diubah: kembali ke detail.
+  // Retur yang sudah dicek / final tidak bisa diubah di sini: ke halaman Inspeksi atau detail.
   if (data.locked) redirect((data.redirect && appHref(data.redirect)) || "/retur");
 
   return (
     <>
       <SalesPageHead
         title={`Edit ${data.record.number}`}
-        description="Draft masih bisa diubah sampai retur diterima."
+        description="Tahap 1: barang yang datang. Bisa diubah selama belum diinspeksi."
         icon={PencilSquareIcon}
         crumbs={[
           { label: "Retur Penjualan", href: "/retur" },

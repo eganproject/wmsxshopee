@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: PageProps<"/retur/baru">) {
     <>
       <SalesPageHead
         title="Retur Penjualan Baru"
-        description="Scan resi paket retur, cek kondisi tiap barang, lalu terima."
+        description="Tahap 1: scan resi paket retur dan hitung barang yang datang. Kondisi diisi saat inspeksi."
         icon={ArrowUturnLeftIcon}
         crumbs={[{ label: "Retur Penjualan", href: "/retur" }]}
         current="Baru"

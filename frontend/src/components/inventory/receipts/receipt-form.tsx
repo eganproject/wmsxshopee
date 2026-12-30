@@ -27,6 +27,7 @@ import {
     Textarea,
 } from "@/components/forms/resource-form";
 import {
+    ConfirmSubmit,
     findVariant,
     ItemsError,
     reportScanMiss,
@@ -480,16 +481,22 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                             <DocumentIcon className="size-5" /> Simpan Draft
                         </button>
                         {data.can.receive && (
-                            <button
-                                type="submit"
+                            <ConfirmSubmit
                                 name="action"
                                 value="receive"
-                                className="btn-primary"
                                 disabled={busy}
+                                testId="submit-receive"
+                                confirm={{
+                                    title: "Simpan & terima penerimaan?",
+                                    message:
+                                        "Stok gudang langsung bertambah sesuai jumlah Diterima Baik dan dokumen tidak bisa diubah lagi. Pastikan barang, jumlah, koli dan lokasi bin sudah benar.",
+                                    confirmText: "Simpan & Terima",
+                                    variant: "primary",
+                                }}
                             >
                                 <CheckIcon className="size-5" />{" "}
                                 {busy ? "Menyimpan..." : "Simpan & Terima"}
-                            </button>
+                            </ConfirmSubmit>
                         )}
                     </div>
                 </div>

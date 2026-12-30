@@ -1,8 +1,11 @@
+"use client";
+
 import Link from "next/link";
 import clsx from "clsx";
 import { ExclamationTriangleIcon, ShieldExclamationIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { OrderList } from "@/lib/types";
 import { withQuery } from "@/lib/query";
+import { useOrdersScope } from "./scope";
 import { num } from "@/lib/format";
 import { MarketplaceLogo } from "@/components/ui/marketplace-logo";
 
@@ -12,6 +15,7 @@ const off = "border-slate-200 bg-white text-slate-600 hover:border-slate-300";
 
 /** Status kedua: status pesanan di Shopee / TikTok, plus chip Tidak sinkron & Terlewat QC. */
 export function MarketplaceChips({ data }: { data: OrderList }) {
+  const { base } = useOrdersScope();
   const { query, marketplace, qc } = data;
   const mp = query.mp ?? "";
   const qcLabel = { skipped: "Terlewat QC: semua", checked: "Terlewat QC: sudah dicek", unchecked: "Terlewat QC" }[qc.filter ?? "unchecked"];
@@ -23,7 +27,7 @@ export function MarketplaceChips({ data }: { data: OrderList }) {
         <MarketplaceLogo platform="tiktok" className="size-3.5" /> Status marketplace
       </span>
       <Link
-        href={`/pesanan${withQuery(query, { mp: null })}`}
+        href={`${base}${withQuery(query, { mp: null })}`}
         title="Pesanan Shopee dan TikTok pada tab yang sedang dibuka, apa pun statusnya di marketplace. Pesanan manual tidak dihitung."
         className={clsx(chip, mp ? off : on)}
       >
@@ -36,7 +40,7 @@ export function MarketplaceChips({ data }: { data: OrderList }) {
         return (
           <Link
             key={status.key}
-            href={`/pesanan${withQuery(query, { mp: status.key })}`}
+            href={`${base}${withQuery(query, { mp: status.key })}`}
             title={status.hint}
             className={clsx(chip, active ? on : urgent ? "border-rose-300 bg-rose-50 font-semibold text-rose-700 hover:border-rose-400" : off)}
           >
@@ -51,12 +55,12 @@ export function MarketplaceChips({ data }: { data: OrderList }) {
         );
       })}
       {marketplace.legacy_shopee && (
-        <Link href={`/pesanan${withQuery(query, { shopee: null })}`} className={clsx(chip, "border-sky-200 bg-sky-50 text-sky-700")} title="Hapus filter">
+        <Link href={`${base}${withQuery(query, { shopee: null })}`} className={clsx(chip, "border-sky-200 bg-sky-50 text-sky-700")} title="Hapus filter">
           {marketplace.legacy_shopee} <XMarkIcon className="size-3.5" />
         </Link>
       )}
       <Link
-        href={`/pesanan${withQuery(query, { mp: mp === "out_of_sync" ? null : "out_of_sync" })}`}
+        href={`${base}${withQuery(query, { mp: mp === "out_of_sync" ? null : "out_of_sync" })}`}
         title="Status gudang dan status marketplace bertentangan, misalnya pembeli minta batal tapi gudang masih memproses, atau sudah dikirim di marketplace tapi belum di gudang. Buka pesanannya dan samakan statusnya."
         className={clsx(
           chip,
@@ -71,7 +75,7 @@ export function MarketplaceChips({ data }: { data: OrderList }) {
         <ExclamationTriangleIcon className="size-3.5" /> Tidak sinkron <span className="opacity-70">{num(marketplace.out_of_sync)}</span>
       </Link>
       <Link
-        href={`/pesanan${withQuery(query, { qc: qc.filter ? null : "unchecked" })}`}
+        href={`${base}${withQuery(query, { qc: qc.filter ? null : "unchecked" })}`}
         title="Pesanan yang dikirim otomatis karena marketplace melaporkan paket sudah di tangan kurir, padahal di gudang belum lewat QC kemas / serah terima. Buka pesanannya, cek barang & bin yang dipakai, lalu tekan Tandai Sudah Dicek."
         className={clsx(
           chip,

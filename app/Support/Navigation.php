@@ -27,6 +27,9 @@ class Navigation
                 'items' => [
                     // Barang Keluar Manual ada di halaman Pesanan: filter Jenis & pilihan jenis saat membuat baru.
                     ['label' => 'Pesanan', 'route' => 'sales.orders.index', 'active' => 'sales.orders.*', 'icon' => 'heroicon-o-shopping-cart', 'can' => 'sales.view'],
+                    // Penjualan manual (WhatsApp, toko offline, reseller) di halaman sendiri: daftar Pesanan dengan filter platform=manual terkunci.
+                    ['label' => 'Cek Resi Pending', 'route' => 'sales.orders.pending-tracking', 'active' => 'sales.orders.pending-tracking', 'icon' => 'heroicon-o-clock', 'can' => 'sales.view', 'sidebar' => false, 'keywords' => 'resi pending kemarin belum diserahkan belum discan kurir tertinggal'],
+                    ['label' => 'Penjualan Manual', 'route' => 'sales.orders.manual', 'active' => 'sales.orders.manual', 'icon' => 'heroicon-o-banknotes', 'can' => 'sales.view', 'keywords' => 'manualan nota offline whatsapp reseller'],
                     ['label' => 'QC Kemas', 'route' => 'sales.qc.index', 'active' => 'sales.qc.*', 'icon' => 'heroicon-o-viewfinder-circle', 'can' => 'sales.fulfill'],
                     ['label' => 'Serah Terima', 'route' => 'sales.handovers.index', 'active' => 'sales.handovers.*', 'icon' => 'heroicon-o-paper-airplane', 'can' => 'sales.fulfill'],
                     ['label' => 'Retur Penjualan', 'route' => 'sales.returns.index', 'active' => 'sales.returns.*', 'icon' => 'heroicon-o-arrow-uturn-left', 'can' => 'returns.view'],

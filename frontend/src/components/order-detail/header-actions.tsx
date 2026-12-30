@@ -7,6 +7,7 @@ import {
   ArrowPathIcon,
   ArrowUturnLeftIcon,
   CheckIcon,
+  DocumentTextIcon,
   HandRaisedIcon,
   PaperAirplaneIcon,
   PencilSquareIcon,
@@ -63,6 +64,11 @@ export function HeaderActions({ data, onCommand, busy }: { data: OrderDetail; on
       {actions.pick_list && (
         <a href={actions.pick_list} target="_blank" rel="noreferrer" className="btn-secondary">
           <PrinterIcon className="size-5" /> Picking List
+        </a>
+      )}
+      {actions.invoice && (
+        <a href={actions.invoice} target="_blank" rel="noreferrer" className="btn-secondary" title="Nota penjualan A5 (barang keluar manual: surat jalan) untuk dicetak atau disimpan PDF.">
+          <DocumentTextIcon className="size-5" /> Cetak Nota
         </a>
       )}
       {actions.shipping_label && (

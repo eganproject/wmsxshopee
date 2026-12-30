@@ -25,6 +25,8 @@ return [
     'pages' => env('NEXT_FRONTEND', false) ? [
         'dashboard' => '',
         'sales.orders.index' => '/pesanan',
+        'sales.orders.manual' => '/pesanan/manual',
+        'sales.orders.pending-tracking' => '/pesanan/resi-pending',
         'sales.orders.show' => '/pesanan/{order}',
         'sales.orders.create' => '/pesanan/baru',
         'sales.orders.edit' => '/pesanan/{order}/edit',
@@ -92,6 +94,7 @@ return [
         'sales.returns.create' => '/retur/baru',
         'sales.returns.show' => '/retur/{return}',
         'sales.returns.edit' => '/retur/{return}/edit',
+        'sales.returns.inspect' => '/retur/{return}/inspeksi',
         'sales.handovers.index' => '/serah-terima',
         'sales.handovers.show' => '/serah-terima/{handover}',
         'inventory.transfers.index' => '/inventori/transfer',

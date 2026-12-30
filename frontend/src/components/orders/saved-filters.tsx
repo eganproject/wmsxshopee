@@ -7,6 +7,7 @@ import Link from "next/link";
 import { BookmarkIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { ActionResult, OrderList } from "@/lib/types";
 import { withQuery } from "@/lib/query";
+import { useOrdersScope } from "./scope";
 import { clientApi, ClientApiError } from "@/lib/client-api";
 import { useToast } from "@/components/ui/toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -14,6 +15,7 @@ import { pill, pillOff, pillOn, ChipRow } from "./chip";
 
 /** Pencarian tersimpan milik user ini: kombinasi filter yang dipakai ulang sekali klik. */
 export function SavedFilters({ data }: { data: OrderList }) {
+  const { base } = useOrdersScope();
   const router = useRouter();
   const toast = useToast();
   const [saving, setSaving] = useState(false);
@@ -58,7 +60,7 @@ export function SavedFilters({ data }: { data: OrderList }) {
     <ChipRow label="Tersimpan" testId="saved-filters">
       {data.saved_filters.map((saved) => (
         <span key={saved.id} className={clsx(pill, "gap-0 p-0", saved.active ? pillOn : pillOff)}>
-          <Link href={`/pesanan${withQuery({}, saved.query)}`} className="flex items-center gap-1.5 py-1 pr-1 pl-2.5" title={saved.name}>
+          <Link href={`${base}${withQuery({}, saved.query)}`} className="flex items-center gap-1.5 py-1 pr-1 pl-2.5" title={saved.name}>
             <BookmarkIcon className="size-3.5" /> <span className="truncate">{saved.name}</span>
           </Link>
           <button type="button" className="rounded p-1 opacity-60 hover:opacity-100" title={`Hapus ${saved.name}`} aria-label={`Hapus ${saved.name}`} onClick={() => setDeleting(saved)}>

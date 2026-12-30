@@ -25,7 +25,7 @@ class PermissionSeeder extends Seeder
             'suppliers.view', 'suppliers.create', 'suppliers.edit', 'suppliers.delete',
             'receipts.view', 'receipts.create', 'receipts.receive', 'receipts.approve', 'receipts.putaway', 'receipts.delete', 'cartons.view', 'cartons.manage', 'requests.view', 'requests.create',
             'sales.view', 'sales.create', 'sales.confirm', 'sales.fulfill', 'sales.skip_scan', 'sales.qc_substitute', 'sales.qc_manual_count', 'sales.qc_settings', 'sales.cancel', 'sales.delete',
-            'returns.view', 'returns.create', 'returns.receive', 'returns.delete',
+            'returns.view', 'returns.create', 'returns.receive', 'returns.finalize', 'returns.delete',
             'damaged.view', 'damaged.move', 'damaged.return', 'damaged.dispose', 'damaged.repair', 'damaged.assemble', 'damaged.approve',
             'opname.view', 'opname.create', 'opname.post', 'opname.delete', 'reports.view',
             'activity.view', 'shopee.view', 'shopee.mapping', 'shopee.sync', 'shopee.copy',

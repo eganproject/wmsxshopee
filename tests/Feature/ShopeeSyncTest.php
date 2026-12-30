@@ -955,7 +955,7 @@ class ShopeeSyncTest extends TestCase
         $return = SalesReturn::with('items')->sole();
         $this->assertSame(['draft', $order->id, 'R1', 'RTN01', 'REQUESTED'], [$return->status, $return->sales_order_id, $return->external_return_number, $return->tracking_number, $return->shopee_return_status]);
         $this->assertSame([[$this->kaosM->id, 1, 'damaged'], [$this->kaosM->id, 1, 'damaged'], [$this->kaosL->id, 1, 'damaged']],
-            $return->items->sortBy('id')->map(fn ($i) => [$i->product_variant_id, $i->qty_good, $i->reason])->values()->all());
+            $return->items->sortBy('id')->map(fn ($i) => [$i->product_variant_id, $i->qty_received, $i->reason])->values()->all());
 
         // Retur yang belum selesai diperbarui lewat get_return_detail (status lama ikut berubah).
         $this->travel(2)->hours();
@@ -990,7 +990,7 @@ class ShopeeSyncTest extends TestCase
 
         // Hanya sisa 1 yang masuk draft, bukan 3.
         $auto = SalesReturn::where('external_return_number', 'R10')->with('items')->sole();
-        $this->assertSame([1], $auto->items->pluck('qty_good')->all());
+        $this->assertSame([1], $auto->items->pluck('qty_received')->all());
 
         // Bila semua sudah diretur, tidak ada draft baru.
         $manual->items()->update(['qty_good' => 3]);

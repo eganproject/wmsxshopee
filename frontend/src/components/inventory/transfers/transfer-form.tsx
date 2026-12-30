@@ -44,17 +44,61 @@ import {
     ScanBox,
 } from "../doc-shared";
 import { SelectInput } from "@/components/ui/select-input";
+import {
+    BulkModal,
+    type BulkEntry,
+} from "@/components/inventory/receipts/receipt-bulk-modal";
 
-type Row = TransferItemInput & { key: number };
+type Row = TransferItemInput & {
+    key: number;
+    /** Baris koli: jumlah diisi sebagai koli × isi per koli + pcs lepas; qty tetap dikirim ke server dalam pcs. */
+    koli: boolean;
+    cartons: string;
+    per: string;
+    loose: string;
+};
 
-const BLANK: TransferItemInput = {
+const BLANK: Omit<Row, "key"> = {
     product_variant_id: "",
     from_location_id: "",
     to_location_id: "",
     qty: "",
     notes: "",
+    koli: false,
+    cartons: "",
+    per: "",
+    loose: "",
 };
-const int = (v: string | number) => parseInt(String(v)) || 0;
+const int = (v: string | number | undefined | null) =>
+    parseInt(String(v ?? "")) || 0;
+/** Total pcs baris koli. */
+const koliQty = (row: Pick<Row, "cartons" | "per" | "loose">) =>
+    int(row.cartons) * int(row.per) + int(row.loose);
+/** qty baris koli selalu mengikuti koli × isi + lepas. */
+const syncQty = (row: Row): Row =>
+    row.koli ? { ...row, qty: koliQty(row) ? String(koliQty(row)) : "" } : row;
+/** Jadikan baris koli: jumlah pcs dipecah jadi koli utuh (isi per koli dari master / isian) + pcs lepas. */
+const toKoli = (row: Row, perHint: number | null): Row => {
+    const per = perHint || int(row.per);
+    const pcs = int(row.qty);
+    const cartons = per > 0 ? Math.floor(pcs / per) : 0;
+    const loose = per > 0 ? pcs - cartons * per : pcs;
+    return {
+        ...row,
+        koli: true,
+        per: per ? String(per) : "",
+        cartons: cartons ? String(cartons) : "",
+        loose: loose ? String(loose) : "",
+        qty: pcs ? String(pcs) : "",
+    };
+};
+/** Kembali ke baris pcs biasa: total koli jadi jumlah. */
+const toPcs = (row: Row): Row => ({
+    ...syncQty(row),
+    koli: false,
+    cartons: "",
+    loose: "",
+});
 const AUTO_PRINT_KEY = "transfer.autoPrintDeliveryNote";
 
 /** Pilihan ya/tidak yang diingat di localStorage; di server (dan render pertama) memakai nilai bawaan supaya hidrasi cocok. */
@@ -110,18 +154,34 @@ export function TransferFormView({ data }: { data: TransferForm }) {
     const [to, setTo] = useState(
         r.to_warehouse_id ? String(r.to_warehouse_id) : "",
     );
+    const perOf = (variantId: string) =>
+        options.variants.find((v) => String(v.id) === variantId)?.per || null;
+    /**
+     * Barang yang punya "Isi per Koli" di master produk langsung jadi baris koli dengan isi per koli terisi:
+     * pengguna tinggal mengisi jumlah koli (tautan "tanpa koli" bila ternyata dikirim dalam pcs).
+     * Baris koli utuh hasil scan QR (carton_code) tetap apa adanya.
+     */
+    const autoKoli = (row: Row): Row =>
+        row.koli || row.carton_code || !int(perOf(row.product_variant_id))
+            ? row
+            : toKoli(row, perOf(row.product_variant_id));
     const [items, setItems] = useState<Row[]>(() =>
-        (r.items.length ? r.items : [BLANK]).map((it, i) => ({
-            ...BLANK,
-            ...it,
-            key: i,
-        })),
+        (r.items.length ? r.items : [BLANK]).map((it, i) =>
+            autoKoli({
+                ...BLANK,
+                ...it,
+                key: i,
+            }),
+        ),
     );
     // Satu penghitung kunci baris untuk semua jalur (scan, tambah baris, pecah bin) supaya tidak ada kunci ganda.
     const keyRef = useRef(r.items.length || 1);
     const takeKey = () => keyRef.current++;
     const [scanError, setScanError] = useState("");
+    /** Baris yang baru diubah ke mode koli: kotak Koli-nya langsung difokus. */
+    const [focusKey, setFocusKey] = useState<number | null>(null);
     const [splitNote, setSplitNote] = useState("");
+    const [bulk, setBulk] = useState<"pick" | "paste" | null>(null);
     // Surat jalan dibuka otomatis setelah Kirim Transfer; pilihan diingat per browser.
     const [autoPrint, setAutoPrint] = usePersistedFlag(AUTO_PRINT_KEY, true);
     // Dibuka dari Permintaan Barang: gudang pemasok tidak perlu memilih rak gudang tujuan; bin akhir dipilih penerima saat Terima.
@@ -148,9 +208,6 @@ export function TransferFormView({ data }: { data: TransferForm }) {
             ),
         [options.locations, to],
     );
-    const perOf = (variantId: string) =>
-        options.variants.find((v) => String(v.id) === variantId)?.per || null;
-
     // Bin yang berisi koli ber-QR: pcs tanpa scan dibatasi stok lepas (stok bin − isi koli); sisanya harus discan sebagai koli utuh.
     const [looseData, setLooseData] = useState<{
         from: string;
@@ -192,7 +249,8 @@ export function TransferFormView({ data }: { data: TransferForm }) {
     /** Bin utama di gudang tujuan penuh: kelebihan jumlah dipindah ke bin cadangan (baris baru). */
     const spread = (rows: Row[], index: number): Row[] => {
         const item = rows[index];
-        if (hideToBin || !item?.product_variant_id) return rows;
+        // Baris koli tidak dipecah antar bin: koli utuh ditaruh di satu bin.
+        if (hideToBin || !item?.product_variant_id || item.koli) return rows;
         const bins = fixedBinsFor(
             options.defaults,
             to,
@@ -228,11 +286,15 @@ export function TransferFormView({ data }: { data: TransferForm }) {
             to,
             rows[index].product_variant_id,
         );
-        const next = bins.length
-            ? rows.map((row, i) =>
-                  i === index ? { ...row, to_location_id: bins[0].id } : row,
-              )
-            : rows;
+        const next = rows.map((row, i) =>
+            i === index
+                ? autoKoli(
+                      bins.length
+                          ? { ...row, to_location_id: bins[0].id }
+                          : row,
+                  )
+                : row,
+        );
         return spread(next, index);
     };
 
@@ -249,13 +311,89 @@ export function TransferFormView({ data }: { data: TransferForm }) {
             return then ? then(next, index) : next;
         });
 
-    const addCarton = (item: Row, n: number) => {
-        const per = perOf(item.product_variant_id);
-        if (!per) return;
-        const qty = Math.max(0, int(item.qty) + n * per);
-        update(item.key, { qty: qty ? String(qty) : "" }, (rows, i) =>
-            spread(rows, i),
+    /** Ubah satu kolom baris koli (koli / isi / lepas) dan hitung ulang qty. */
+    const updateKoli = (
+        key: number,
+        patch: Partial<Pick<Row, "cartons" | "per" | "loose">>,
+    ) =>
+        setItems((rows) =>
+            rows.map((row) =>
+                row.key === key ? syncQty({ ...row, ...patch }) : row,
+            ),
         );
+
+    /** Ubah baris pcs ↔ koli. Ke koli: jumlah pcs dipecah jadi koli utuh (isi per koli) + pcs lepas. Ke pcs: total koli jadi jumlah. */
+    const toggleKoli = (key: number) => {
+        setItems((rows) =>
+            rows.map((row) =>
+                row.key !== key
+                    ? row
+                    : row.koli
+                      ? toPcs(row)
+                      : toKoli(row, perOf(row.product_variant_id)),
+            ),
+        );
+        setFocusKey(key);
+    };
+
+    /**
+     * Input Banyak: barang yang sudah ada ditambah jumlahnya di baris terakhirnya (baris koli: dipecah
+     * jadi koli utuh + pcs lepas sesuai isi per koli), barang baru mengisi baris kosong atau baris baru.
+     */
+    const addEntries = (entries: BulkEntry[]) => {
+        setItems((rows) => {
+            let next = rows.map((row) => ({ ...row }));
+            for (const entry of entries) {
+                const id = String(entry.id);
+                const pcs =
+                    entry.received === "" || entry.received === undefined
+                        ? 1
+                        : int(entry.received);
+                let index = next
+                    .map((row) =>
+                        row.carton_code ? "" : row.product_variant_id,
+                    )
+                    .lastIndexOf(id);
+                if (index >= 0) {
+                    const row = next[index];
+                    if (row.koli) {
+                        const per = int(row.per);
+                        const cartons = per > 0 ? Math.floor(pcs / per) : 0;
+                        next[index] = syncQty({
+                            ...row,
+                            cartons: String(int(row.cartons) + cartons),
+                            loose: String(
+                                int(row.loose) + (per > 0 ? pcs % per : pcs),
+                            ),
+                        });
+                        next[index].loose =
+                            next[index].loose === "0" ? "" : next[index].loose;
+                    } else {
+                        next[index] = {
+                            ...row,
+                            qty: String(int(row.qty) + pcs),
+                        };
+                        next = spread(next, index);
+                    }
+                    continue;
+                }
+                index = next.findIndex(
+                    (row) => !row.product_variant_id && !row.carton_code,
+                );
+                if (index < 0) {
+                    next.push({ ...BLANK, key: takeKey() });
+                    index = next.length - 1;
+                }
+                next[index] = {
+                    ...next[index],
+                    product_variant_id: id,
+                    qty: String(pcs),
+                };
+                next = fillDefault(next, index);
+            }
+            return next;
+        });
+        setBulk(null);
     };
 
     const cartonText = (item: Row) => {
@@ -334,18 +472,36 @@ export function TransferFormView({ data }: { data: TransferForm }) {
             const id = String(variant.id);
             const next = rows.map((row) => ({ ...row }));
             let index = next
-                .map((row) => row.product_variant_id)
+                .map((row) => (row.carton_code ? "" : row.product_variant_id))
                 .lastIndexOf(id);
             if (index >= 0) {
-                next[index].qty = String(int(next[index].qty) + 1);
+                const row = next[index];
+                if (row.koli) {
+                    // Baris koli: tiap scan barang menambah 1 koli.
+                    next[index] = syncQty({
+                        ...row,
+                        cartons: String(int(row.cartons) + 1),
+                    });
+                    return next;
+                }
+                row.qty = String(int(row.qty) + 1);
                 return spread(next, index);
             }
-            index = next.findIndex((row) => !row.product_variant_id);
+            index = next.findIndex(
+                (row) => !row.product_variant_id && !row.carton_code,
+            );
             if (index < 0) {
                 next.push({ ...BLANK, key: takeKey() });
                 index = next.length - 1;
             }
-            next[index] = { ...next[index], product_variant_id: id, qty: "1" };
+            // Barang baru yang punya isi per koli: scan pertama = 1 koli; selain itu 1 pcs.
+            const per = perOf(id);
+            next[index] = {
+                ...next[index],
+                product_variant_id: id,
+                qty: per ? String(per) : "1",
+            };
+            if (per) setFocusKey(next[index].key);
             return fillDefault(next, index);
         });
     };
@@ -585,20 +741,33 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                                             Barang Dikirim
                                         </h2>
                                         <p className="mt-0.5 text-sm text-slate-500">
-                                            Jumlah dalam pcs. Untuk SKU yang
-                                            punya isi per koli, pakai tombol +
-                                            koli.{" "}
+                                            Barang yang punya Isi per Koli di
+                                            master produk otomatis diisi per
+                                            koli (koli × isi + pcs lepas);
+                                            tautan &quot;tanpa koli&quot; bila
+                                            dikirim dalam pcs.{" "}
                                             {hideToBin
                                                 ? "Bin tujuan tidak perlu diisi: gudang penerima memilih raknya saat menerima."
                                                 : "Lokasi tujuan otomatis terisi bin utama lokasi tetap SKU; bila bin utama penuh, sisanya ke bin cadangan."}
                                         </p>
                                     </div>
-                                    <ScanBox
-                                        onScan={onScan}
-                                        error={scanError}
-                                        placeholder="Scan SKU / barcode / QR koli lalu Enter"
-                                        className="sm:w-72"
-                                    />
+                                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                                        <button
+                                            type="button"
+                                            className="btn-secondary whitespace-nowrap"
+                                            onClick={() => setBulk("pick")}
+                                            data-testid="bulk-button"
+                                        >
+                                            <ClipboardDocumentListIcon className="size-5" />{" "}
+                                            Input Banyak
+                                        </button>
+                                        <ScanBox
+                                            onScan={onScan}
+                                            error={scanError}
+                                            placeholder="Scan SKU / barcode / QR koli lalu Enter"
+                                            className="sm:w-72"
+                                        />
+                                    </div>
                                 </div>
 
                                 <ItemsError message={err("items")} />
@@ -645,7 +814,7 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                                                     Jumlah (pcs){" "}
                                                     <span className="whitespace-nowrap">
                                                         *{" "}
-                                                        <Hint text="Jumlah pcs yang dikirim. Tombol + koli / − koli menambah atau mengurangi satu koli sesuai Isi per Koli produk." />
+                                                        <Hint text="Jumlah pcs yang dikirim. Baris koli diisi sebagai jumlah koli × isi per koli + pcs lepas; totalnya tetap dikirim dalam pcs." />
                                                     </span>
                                                 </th>
                                                 <th className="px-2 py-2 font-normal">
@@ -656,9 +825,6 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                                         </thead>
                                         <tbody>
                                             {items.map((item, index) => {
-                                                const per = perOf(
-                                                    item.product_variant_id,
-                                                );
                                                 const carton = cartonText(item);
                                                 if (item.carton_code) {
                                                     return (
@@ -1061,88 +1227,229 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                                                             </td>
                                                         )}
                                                         <td className="px-2 py-1.5">
-                                                            <div className="flex items-start gap-1">
-                                                                <input
-                                                                    type="number"
-                                                                    min={1}
-                                                                    step={1}
-                                                                    className={clsx(
-                                                                        "form-input w-24 text-right",
-                                                                        err(
-                                                                            `items.${index}.qty`,
-                                                                        ) &&
-                                                                            "form-input-error",
-                                                                    )}
-                                                                    name={`items[${index}][qty]`}
-                                                                    value={
-                                                                        item.qty
-                                                                    }
-                                                                    aria-label="Jumlah"
-                                                                    onChange={(
-                                                                        e,
-                                                                    ) =>
-                                                                        update(
-                                                                            item.key,
-                                                                            {
-                                                                                qty: e
-                                                                                    .target
-                                                                                    .value,
-                                                                            },
-                                                                        )
-                                                                    }
-                                                                    onBlur={() =>
-                                                                        update(
-                                                                            item.key,
-                                                                            {},
-                                                                            (
-                                                                                rows,
-                                                                                i,
-                                                                            ) =>
-                                                                                spread(
+                                                            {item.koli ? (
+                                                                <div
+                                                                    className="rounded-lg border border-dashed border-slate-300 p-2"
+                                                                    data-testid="koli-row"
+                                                                >
+                                                                    <input
+                                                                        type="hidden"
+                                                                        name={`items[${index}][qty]`}
+                                                                        value={
+                                                                            item.qty
+                                                                        }
+                                                                    />
+                                                                    <div className="flex items-end gap-1">
+                                                                        <label className="block">
+                                                                            <span className="mb-0.5 block text-[11px] leading-none text-slate-500">
+                                                                                Koli
+                                                                            </span>
+                                                                            <input
+                                                                                type="number"
+                                                                                min={
+                                                                                    0
+                                                                                }
+                                                                                step={
+                                                                                    1
+                                                                                }
+                                                                                className={clsx(
+                                                                                    "form-input w-16 text-right",
+                                                                                    err(
+                                                                                        `items.${index}.qty`,
+                                                                                    ) &&
+                                                                                        "form-input-error",
+                                                                                )}
+                                                                                value={
+                                                                                    item.cartons
+                                                                                }
+                                                                                placeholder="0"
+                                                                                autoFocus={
+                                                                                    item.key ===
+                                                                                    focusKey
+                                                                                }
+                                                                                aria-label="Jumlah koli"
+                                                                                title="Jumlah koli yang dikirim"
+                                                                                onChange={(
+                                                                                    e,
+                                                                                ) =>
+                                                                                    updateKoli(
+                                                                                        item.key,
+                                                                                        {
+                                                                                            cartons:
+                                                                                                e
+                                                                                                    .target
+                                                                                                    .value,
+                                                                                        },
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                        </label>
+                                                                        <span className="pb-2 text-slate-400">
+                                                                            ×
+                                                                        </span>
+                                                                        <label className="block">
+                                                                            <span className="mb-0.5 block text-[11px] leading-none text-slate-500">
+                                                                                Isi
+                                                                                /
+                                                                                koli
+                                                                            </span>
+                                                                            <input
+                                                                                type="number"
+                                                                                min={
+                                                                                    0
+                                                                                }
+                                                                                step={
+                                                                                    1
+                                                                                }
+                                                                                className="form-input w-16 text-right"
+                                                                                value={
+                                                                                    item.per
+                                                                                }
+                                                                                placeholder="—"
+                                                                                aria-label="Isi per koli"
+                                                                                title="Jumlah pcs di tiap koli (bawaan dari Isi per Koli di master produk)"
+                                                                                onChange={(
+                                                                                    e,
+                                                                                ) =>
+                                                                                    updateKoli(
+                                                                                        item.key,
+                                                                                        {
+                                                                                            per: e
+                                                                                                .target
+                                                                                                .value,
+                                                                                        },
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                        </label>
+                                                                        <span className="pb-2 text-slate-400">
+                                                                            +
+                                                                        </span>
+                                                                        <label className="block">
+                                                                            <span className="mb-0.5 block text-[11px] leading-none text-slate-500">
+                                                                                Pcs
+                                                                                lepas
+                                                                            </span>
+                                                                            <input
+                                                                                type="number"
+                                                                                min={
+                                                                                    0
+                                                                                }
+                                                                                step={
+                                                                                    1
+                                                                                }
+                                                                                className="form-input w-16 text-right"
+                                                                                value={
+                                                                                    item.loose
+                                                                                }
+                                                                                placeholder="0"
+                                                                                aria-label="Pcs lepas"
+                                                                                title="Pcs di luar koli (sisa yang tidak genap satu koli)"
+                                                                                onChange={(
+                                                                                    e,
+                                                                                ) =>
+                                                                                    updateKoli(
+                                                                                        item.key,
+                                                                                        {
+                                                                                            loose: e
+                                                                                                .target
+                                                                                                .value,
+                                                                                        },
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                        </label>
+                                                                    </div>
+                                                                    <p className="mt-1 text-xs text-slate-500">
+                                                                        ={" "}
+                                                                        <span
+                                                                            className="font-medium tabular-nums text-slate-700"
+                                                                            data-testid="koli-total"
+                                                                        >
+                                                                            {int(
+                                                                                item.qty,
+                                                                            )}
+                                                                        </span>{" "}
+                                                                        pcs ·{" "}
+                                                                        <button
+                                                                            type="button"
+                                                                            className="underline hover:text-slate-700"
+                                                                            onClick={() =>
+                                                                                toggleKoli(
+                                                                                    item.key,
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            tanpa
+                                                                            koli
+                                                                        </button>
+                                                                    </p>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="flex items-start gap-1">
+                                                                    <input
+                                                                        type="number"
+                                                                        min={1}
+                                                                        step={1}
+                                                                        className={clsx(
+                                                                            "form-input w-24 text-right",
+                                                                            err(
+                                                                                `items.${index}.qty`,
+                                                                            ) &&
+                                                                                "form-input-error",
+                                                                        )}
+                                                                        name={`items[${index}][qty]`}
+                                                                        value={
+                                                                            item.qty
+                                                                        }
+                                                                        aria-label="Jumlah"
+                                                                        onChange={(
+                                                                            e,
+                                                                        ) =>
+                                                                            update(
+                                                                                item.key,
+                                                                                {
+                                                                                    qty: e
+                                                                                        .target
+                                                                                        .value,
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                        onBlur={() =>
+                                                                            update(
+                                                                                item.key,
+                                                                                {},
+                                                                                (
                                                                                     rows,
                                                                                     i,
-                                                                                ),
-                                                                        )
-                                                                    }
-                                                                />
-                                                                {per && (
-                                                                    <div className="flex flex-col gap-1">
-                                                                        <button
-                                                                            type="button"
-                                                                            className="btn-secondary px-2 py-0.5 text-xs"
-                                                                            onClick={() =>
-                                                                                addCarton(
-                                                                                    item,
-                                                                                    1,
-                                                                                )
-                                                                            }
-                                                                            title="Tambah 1 koli"
-                                                                        >
-                                                                            +
-                                                                            koli
-                                                                        </button>
-                                                                        <button
-                                                                            type="button"
-                                                                            className="btn-secondary px-2 py-0.5 text-xs"
-                                                                            onClick={() =>
-                                                                                addCarton(
-                                                                                    item,
-                                                                                    -1,
-                                                                                )
-                                                                            }
-                                                                            title="Kurangi 1 koli"
-                                                                        >
-                                                                            −
-                                                                            koli
-                                                                        </button>
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                            {carton && (
-                                                                <p className="mt-1 text-xs text-slate-500">
-                                                                    {carton}
-                                                                </p>
+                                                                                ) =>
+                                                                                    spread(
+                                                                                        rows,
+                                                                                        i,
+                                                                                    ),
+                                                                            )
+                                                                        }
+                                                                    />
+                                                                    <button
+                                                                        type="button"
+                                                                        className="btn-secondary px-2 py-1.5 text-xs"
+                                                                        onClick={() =>
+                                                                            toggleKoli(
+                                                                                item.key,
+                                                                            )
+                                                                        }
+                                                                        title="Isi jumlah sebagai koli × isi per koli + pcs lepas"
+                                                                    >
+                                                                        koli
+                                                                    </button>
+                                                                </div>
                                                             )}
+                                                            {!item.koli &&
+                                                                carton && (
+                                                                    <p className="mt-1 text-xs text-slate-500">
+                                                                        {carton}
+                                                                    </p>
+                                                                )}
                                                             {(() => {
                                                                 const info =
                                                                     looseOf(
@@ -1320,6 +1627,16 @@ export function TransferFormView({ data }: { data: TransferForm }) {
                                 </div>
                             </div>
                         </div>
+
+                        {bulk && (
+                            <BulkModal
+                                mode="transfer"
+                                tab={bulk}
+                                variants={options.variants}
+                                onClose={() => setBulk(null)}
+                                onApply={addEntries}
+                            />
+                        )}
                     </>
                 );
             }}
