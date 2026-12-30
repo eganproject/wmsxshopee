@@ -32,6 +32,10 @@ class StockRequestController extends Controller
             'options' => [
                 'statuses' => collect(StockRequest::STATUSES)->map(fn ($meta, $key) => ['value' => $key, 'label' => $meta['label']])->values(),
                 'warehouses' => Warehouse::orderBy('code')->get(['id', 'code', 'name'])->map(fn ($w) => ['id' => $w->id, 'code' => $w->code, 'name' => $w->name]),
+                // Gudang pemasok bisa di luar akses user (PB terlihat dari sisi peminta), jadi tanpa scope akses.
+                'suppliers' => Warehouse::withoutGlobalScope('warehouse_access')->orderBy('code')->get(['id', 'code', 'name'])->map(fn ($w) => ['id' => $w->id, 'code' => $w->code, 'name' => $w->name]),
+                'due' => StockRequests::DUE_OPTIONS,
+                'creators' => StockRequests::creators(),
             ],
             'rows' => $rows->getCollection()->map(fn (StockRequest $r) => [
                 'id' => $r->id,
