@@ -528,7 +528,8 @@ export function CountSheet({ data }: { data: CountDetail }) {
             </button>
           )}
           <p className="text-xs text-slate-500 sm:ml-auto">
-            Baris kosong tidak mengubah stok. Stok tanpa bin bisa langsung ditaruh ke bin lewat kolom <span className="font-medium">Taruh ke Bin</span>.
+            Baris kosong tidak mengubah stok. Stok tanpa bin bisa langsung ditaruh ke bin lewat kolom <span className="font-medium">Taruh ke Bin</span>. Kelebihan hitung di
+            sebuah bin diambil dulu dari stok Tanpa bin SKU yang sama, jadi stoknya pindah dan tidak dobel.
           </p>
         </div>
       </div>

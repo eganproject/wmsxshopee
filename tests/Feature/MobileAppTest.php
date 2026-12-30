@@ -558,6 +558,29 @@ class MobileAppTest extends TestCase
         $this->assertSame(20, (int) Stock::where('product_variant_id', $this->kaosM->id)->where('warehouse_location_id', $this->bin->id)->value('qty'));
     }
 
+    /** Cek Stok Rak: SKU yang tercatat Tanpa bin discan di rak -> dipindah dari Tanpa bin, bukan ditambah (stok tidak dobel). */
+    public function test_stock_check_moves_unbinned_stock_into_the_bin_instead_of_doubling(): void
+    {
+        // KAOS-L: 20 tanpa bin, 0 di A01-01-01. Petugas menghitung 20 di rak itu.
+        $this->postJson('/m/stock-check', [
+            'reason' => 'found',
+            'reference' => 'Cek rak A01-01-01',
+            'items' => [['product_variant_id' => $this->kaosL->id, 'warehouse_location_id' => $this->bin->id, 'qty' => 20]],
+        ])->assertOk()->assertJsonPath('pulled', 20);
+
+        $adjustment = StockAdjustment::firstOrFail();
+        $this->assertSame(2, $adjustment->items()->count());
+        $this->assertSame(-20, $adjustment->items()->whereNull('warehouse_location_id')->value('qty'));
+
+        $this->post(route('inventory.adjustments.approve', $adjustment))->assertSessionHasNoErrors();
+        $this->assertSame(20, (int) Stock::where('product_variant_id', $this->kaosL->id)->where('warehouse_location_id', $this->bin->id)->value('qty'));
+        $this->assertSame(0, (int) Stock::where('product_variant_id', $this->kaosL->id)->whereNull('warehouse_location_id')->value('qty'));
+        $this->assertSame(20, (int) Stock::where('product_variant_id', $this->kaosL->id)->sum('qty'));
+
+        // Isi rak dari server menyebut stok Tanpa bin per SKU supaya HP bisa memberi petunjuk.
+        $this->getJson('/m/stock-check/bin?code=A01-01-01')->assertOk()->assertJsonPath('items.0.unbinned', 0);
+    }
+
     public function test_return_from_order_with_condition_and_photo(): void
     {
         $order = $this->order(['tracking_number' => 'RESI-RT']);
