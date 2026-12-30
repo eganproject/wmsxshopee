@@ -226,6 +226,7 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('transfers/{transfer}', [WarehouseTransferController::class, 'show'])->middleware('can:inventory.view')->name('transfers.show');
         Route::get('transfers/{transfer}/delivery-note', [WarehouseTransferController::class, 'deliveryNote'])->middleware('can:inventory.view')->name('transfers.delivery-note');
         Route::post('transfers/{transfer}/receive', [WarehouseTransferController::class, 'receive'])->middleware('can:inventory.create')->name('transfers.receive');
+        Route::post('transfers/{transfer}/putaway', [WarehouseTransferController::class, 'putaway'])->middleware('can:receipts.putaway')->name('transfers.putaway');
         Route::post('transfers/{transfer}/cancel', [WarehouseTransferController::class, 'cancel'])->middleware('can:inventory.create')->name('transfers.cancel');
 
         // Permintaan Barang antar gudang (PB): gudang peminta mencatat kebutuhan, gudang pemasok
@@ -564,6 +565,10 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
 
         // Putaway terpisah: antrean dokumen Menunggu Putaway, scan koli / SKU lalu scan rak.
         Route::get('putaway', [MobilePutawayController::class, 'index'])->middleware('can:receipts.putaway')->name('putaway');
+        // Transfer masuk ke gudang berputaway terpisah ikut antrean yang sama (didaftarkan sebelum {receipt} supaya "t" tidak dianggap id).
+        Route::get('putaway/t/{transfer}', [MobilePutawayController::class, 'showTransfer'])->middleware('can:receipts.putaway')->name('putaway.transfer');
+        Route::get('putaway/t/{transfer}/find', [MobilePutawayController::class, 'findTransfer'])->middleware('can:receipts.putaway')->name('putaway.transfer.find');
+        Route::post('putaway/t/{transfer}', [MobilePutawayController::class, 'storeTransfer'])->middleware('can:receipts.putaway')->name('putaway.transfer.store');
         Route::get('putaway/{receipt}', [MobilePutawayController::class, 'show'])->middleware('can:receipts.putaway')->name('putaway.show');
         Route::get('putaway/{receipt}/find', [MobilePutawayController::class, 'find'])->middleware('can:receipts.putaway')->name('putaway.find');
         Route::post('putaway/{receipt}', [MobilePutawayController::class, 'store'])->middleware('can:receipts.putaway')->name('putaway.store');

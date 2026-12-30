@@ -40,6 +40,7 @@ class Carton extends Model
         'goods_receipt_id',
         'goods_receipt_item_id',
         'warehouse_transfer_id',
+        'warehouse_transfer_item_id',
         'qty_initial',
         'qty_current',
         'status',
@@ -90,6 +91,12 @@ class Carton extends Model
         return $this->belongsTo(GoodsReceiptItem::class, 'goods_receipt_item_id');
     }
 
+    /** Baris transfer yang membawa / membuat koli ini di gudang tujuan. */
+    public function transferItem(): BelongsTo
+    {
+        return $this->belongsTo(WarehouseTransferItem::class, 'warehouse_transfer_item_id');
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -132,7 +139,7 @@ class Carton extends Model
         return ScanCode::cartonUrl($this->code);
     }
 
-    /** Kode koli buatan Optima: nomor penerimaan + urutan, cth. GR-202612-0012-K03. */
+    /** Kode koli buatan Optima: nomor dokumen (penerimaan / transfer) + urutan, cth. GR-202612-0012-K03 atau TAG-202612-0005-K01. */
     public static function makeCode(string $receiptNumber, int $sequence): string
     {
         return sprintf('%s-K%02d', $receiptNumber, $sequence);

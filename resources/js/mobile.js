@@ -2438,13 +2438,23 @@ Alpine.data('putawayStageApp', (config) => ({
 
     async put(dest) {
         if (!this.target || this.busy) return;
-        this.busy = true;
         const body = { ...dest, scanned: !!dest.to_code };
         if (this.target.type === 'carton') body.carton_id = this.target.carton.id;
         else {
             body.item_id = this.target.item.id;
             body.qty = Math.max(1, parseInt(this.qty) || 1);
         }
+        await this.send(body);
+    },
+
+    /** Semua koli & pcs yang punya saran rak (bin tujuan / lokasi tetap SKU) ditaruh sekaligus tanpa scan. */
+    async putAll() {
+        if (this.busy) return;
+        await this.send({ all: true });
+    },
+
+    async send(body) {
+        this.busy = true;
         try {
             const { message, completed, ...data } = await postJson(config.store, body);
             this.data = data;

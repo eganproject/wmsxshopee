@@ -1,5 +1,5 @@
-<x-layouts.mobile :title="'Putaway '.$receipt->number" :sub="$receipt->supplier?->name" :back="route('mobile.putaway')">
-    <div x-data="putawayStageApp({ find: @js(route('mobile.putaway.find', $receipt)), store: @js(route('mobile.putaway.store', $receipt)), data: @js($data), racks: @js($racks) })" class="content stack">
+<x-layouts.mobile :title="'Putaway '.$doc->number" :sub="$data['receipt']['subtitle']" :back="route('mobile.putaway')">
+    <div x-data="putawayStageApp({ find: @js($urls['find']), store: @js($urls['store']), data: @js($data), racks: @js($racks) })" class="content stack">
         <div class="card pad">
             <div class="row" style="align-items:center">
                 <div class="grow">
@@ -10,6 +10,10 @@
             </div>
             <div style="margin-top:10px;height:6px;border-radius:6px;background:var(--border);overflow:hidden"><div style="height:100%;background:var(--ok);transition:width .3s" :style="`width:${data.total ? Math.round(data.done / data.total * 100) : 0}%`"></div></div>
         </div>
+
+        <template x-if="data.remaining > 0 && !target && data.suggest_all">
+            <button type="button" class="btn s" style="width:100%" @click="putAll()" :class="busy && 'is-busy'" title="Semua koli & pcs yang punya saran rak ditaruh sekaligus tanpa scan"><x-m-icon name="check" size="s" />Taruh semua ke rak saran</button>
+        </template>
 
         <template x-if="data.remaining > 0 && !target">
             <div class="card pad center" style="padding:20px 16px">
@@ -86,13 +90,13 @@
         </template>
 
         <template x-if="data.remaining === 0">
-            <div class="banner ok"><x-m-icon name="check" size="s" /><div><b>Putaway selesai</b>Semua barang penerimaan ini sudah di rak.</div></div>
+            <div class="banner ok"><x-m-icon name="check" size="s" /><div><b>Putaway selesai</b>Semua barang dokumen ini sudah di rak.</div></div>
         </template>
 
         <div class="bar">
             <a href="{{ route('mobile.putaway') }}" class="btn s grow"><x-m-icon name="left" />Antrean</a>
-            @if (auth()->user()->can('receipts.view'))
-                <a href="{{ route('mobile.receipts.show', $receipt) }}" class="btn s grow">Dokumen</a>
+            @if ($urls['document'])
+                <a href="{{ $urls['document'] }}" class="btn s grow">Dokumen</a>
             @endif
         </div>
     </div>

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { ArrowRightIcon, CheckIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ArrowRightIcon, BoltIcon, CheckIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { MasterResult, PutawayPending, ReceiptDetail } from "@/lib/types";
 import { clientApi, ClientApiError } from "@/lib/client-api";
 import { useToast } from "@/components/ui/toast";
@@ -94,7 +94,11 @@ export function ReceiptApproval({ receipt }: { receipt: ReceiptDetail["receipt"]
 const th = "px-4 py-2.5 font-medium";
 
 /** Kartu putaway: sisa koli & pcs di Area Terima, dengan form taruh ke rak dari web (biasanya dikerjakan di Android). */
-export function ReceiptPutaway({ receipt, putaway, racks, canPutaway }: { receipt: ReceiptDetail["receipt"]; putaway: PutawayPending; racks: { id: number; code: string }[]; canPutaway: boolean }) {
+/**
+ * Kartu "Putaway dari Area Terima": dipakai detail Penerimaan dan detail Transfer masuk
+ * (endpoint POST berbeda, isian sama: koli / pcs baris ke rak, atau semua ke rak saran).
+ */
+export function ReceiptPutaway({ endpoint, putaway, racks, canPutaway }: { endpoint: string; putaway: PutawayPending; racks: { id: number; code: string }[]; canPutaway: boolean }) {
   const post = useDocPost();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [rack, setRack] = useState<Record<string, string>>({});
@@ -107,7 +111,7 @@ export function ReceiptPutaway({ receipt, putaway, racks, canPutaway }: { receip
 
   const send = async (key: string, body: Record<string, unknown>) => {
     setBusyKey(key);
-    await post(`/api/inventory/receipts/${receipt.id}/putaway`, body);
+    await post(endpoint, body);
     setBusyKey(null);
   };
 
@@ -133,18 +137,33 @@ export function ReceiptPutaway({ receipt, putaway, racks, canPutaway }: { receip
           <p className="mt-0.5 text-sm text-slate-500">
             {putaway.remaining > 0 ? (
               <>
-                Sisa <b>{num(putaway.remaining)}</b> pcs masih di <span className="font-mono">{putaway.receipt.area ?? "Area Terima"}</span> dan belum bisa dipakai picking. Biasanya dinaikkan lewat menu Putaway di Android (scan koli / SKU lalu scan rak).
+                Sisa <b>{num(putaway.remaining)}</b> pcs masih di <span className="font-mono">{putaway.receipt.area ?? "Area Terima"}</span> dan belum bisa dipakai picking. Biasanya dinaikkan lewat menu Putaway di Android (scan koli / SKU lalu scan rak)
+                {putaway.suggest_all ? ", atau klik Taruh semua ke rak saran" : ""}.
                 {scanRequired && " Gudang ini mewajibkan scan label rak, jadi rak tidak bisa dipilih dari web."}
               </>
             ) : (
-              "Semua barang penerimaan ini sudah di rak."
+              "Semua barang dokumen ini sudah di rak."
             )}
           </p>
         </div>
-        <div className="min-w-40 text-right text-sm text-slate-600">
-          {num(putaway.done)} / {num(putaway.total)} pcs
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
+        <div className="flex items-center gap-3">
+          {canPutaway && putaway.suggest_all && (
+            <button
+              type="button"
+              className="btn-primary whitespace-nowrap"
+              disabled={busyKey !== null}
+              title="Semua koli dan pcs yang punya saran rak (bin tujuan / lokasi tetap SKU) ditaruh sekaligus tanpa scan. Baris tanpa saran tetap menunggu."
+              data-testid="putaway-all"
+              onClick={() => send("all", { all: true })}
+            >
+              <BoltIcon className="size-5" /> {busyKey === "all" ? "Memproses..." : "Taruh semua ke rak saran"}
+            </button>
+          )}
+          <div className="min-w-40 text-right text-sm text-slate-600">
+            {num(putaway.done)} / {num(putaway.total)} pcs
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
+            </div>
           </div>
         </div>
       </div>

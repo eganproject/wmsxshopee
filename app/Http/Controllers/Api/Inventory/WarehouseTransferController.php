@@ -13,6 +13,7 @@ use App\Services\WarehouseTransferService;
 use App\Support\ActivityHistory;
 use App\Support\Frontend;
 use App\Support\Inventory\Cartons;
+use App\Support\Inventory\Putaway;
 use App\Support\Inventory\StockRequests;
 use App\Support\Inventory\Transfers;
 use Illuminate\Http\JsonResponse;
@@ -130,6 +131,10 @@ class WarehouseTransferController extends Controller
         $user = $request->user();
         $receiving = $transfer->isSent() && Transfers::canReceive($transfer) && $user->can('inventory.create');
         $movementLink = fn ($m) => $m ? ['number' => $m->number, 'url' => Frontend::url('inventory.movements.show', $m)] : null;
+        $to = $transfer->toWarehouse;
+        // Putaway terpisah di gudang tujuan: sisa koli & pcs yang masih di Area Terima (juga riwayatnya setelah Selesai).
+        $putaway = Transfers::usesPutaway($transfer) ? Putaway::pending($transfer, $user) : null;
+        $cartons = $transfer->isReceived() ? $transfer->putawayCartons()->with(['variant.product', 'location', 'warehouse'])->get() : collect();
 
         return response()->json([
             'transfer' => [
@@ -137,6 +142,8 @@ class WarehouseTransferController extends Controller
                 'number' => $transfer->number,
                 'status' => $this->status($transfer),
                 'is_sent' => $transfer->isSent(),
+                'is_received' => $transfer->isReceived(),
+                'awaits_putaway' => $transfer->awaitsPutaway(),
                 'from' => ['id' => $transfer->from_warehouse_id, 'code' => $transfer->fromWarehouse->code, 'name' => $transfer->fromWarehouse->name],
                 'to' => ['id' => $transfer->to_warehouse_id, 'code' => $transfer->toWarehouse->code, 'name' => $transfer->toWarehouse->name],
                 'date' => $transfer->transfer_date->translatedFormat('d F Y'),
@@ -145,6 +152,7 @@ class WarehouseTransferController extends Controller
                 'created_at' => $transfer->created_at->format('d/m/Y H:i'),
                 'receiver' => $transfer->receiver?->name,
                 'received_at' => $transfer->received_at?->format('d/m/Y H:i'),
+                'completed_at' => $transfer->completed_at?->format('d/m/Y H:i'),
                 'cancelled_at' => $transfer->cancelled_at?->format('d/m/Y H:i'),
                 'cancel_reason' => $transfer->cancel_reason,
                 'movements' => array_values(array_filter([$movementLink($transfer->outMovement), $movementLink($transfer->inMovement), $movementLink($transfer->returnMovement)])),
@@ -162,6 +170,11 @@ class WarehouseTransferController extends Controller
                 'to_location_id' => $item->to_location_id,
                 'qty' => (int) $item->qty,
                 'qty_label' => $item->carton ? null : $item->variant->cartonLabel((int) $item->qty),
+                // Isi per koli bawaan SKU: nilai awal rincian koli × isi saat menerima di gudang berlabel koli.
+                'per' => $item->variant->pcs_per_carton ? (int) $item->variant->pcs_per_carton : null,
+                'qty_putaway' => (int) $item->qty_putaway,
+                // Koli yang masuk gudang tujuan lewat baris ini (tiba utuh / dibuat dari rincian pcs).
+                'arrived_cartons' => $cartons->where('warehouse_transfer_item_id', $item->id)->map(fn ($c) => ['id' => $c->id, 'code' => $c->code, 'qty' => (int) $c->qty_initial, 'status' => $c->statusLabel(), 'url' => $user->can('cartons.view') ? Frontend::url('cartons.qr', ['code' => $c->code]) : null])->values(),
                 'carton' => $item->carton ? ['id' => $item->carton->id, 'code' => $item->carton->code, 'status' => $item->carton->statusLabel(), 'url' => $user->can('cartons.view') ? Frontend::url('cartons.qr', ['code' => $item->carton->code]) : null] : null,
                 'request' => $item->requestItem?->request ? ['id' => $item->requestItem->request->id, 'number' => $item->requestItem->request->number, 'url' => $user->can('requests.view') ? Frontend::url('inventory.requests.show', $item->requestItem->request) : null] : null,
                 'received_qty' => $item->received_qty,
@@ -169,14 +182,31 @@ class WarehouseTransferController extends Controller
                     ? route('reports.lost-items', ['search' => $transfer->number, 'from' => $transfer->transfer_date->toDateString()]) : null,
             ]),
             'receiving' => $receiving,
-            // Setelan gudang tujuan: bin wajib untuk baris yang diterima (sama dengan penerimaan dari supplier).
-            'bin_required' => $receiving && Transfers::binRequiredOnReceive($transfer),
+            // Setelan gudang tujuan: bin wajib untuk baris yang diterima (sama dengan penerimaan dari supplier); tidak berlaku bila stok ke Area Terima dulu.
+            'bin_required' => $receiving && ! $to->stagesPutaway() && Transfers::binRequiredOnReceive($transfer),
+            // Alur gudang tujuan saat menerima: Area Terima + putaway terpisah, koli berlabel (cetak / scan), kode Area Terima.
+            'destination' => [
+                'stages_putaway' => $to->stagesPutaway(),
+                'labels_cartons' => $to->labelsCartons(),
+                'scans_cartons' => $to->carton_label === 'scan',
+                'stores_whole_cartons' => $to->storesWholeCartons(),
+                'area' => $to->stagesPutaway() ? $to->receivingArea()->code : null,
+            ],
             'locations' => $receiving ? Transfers::receiveLocations($transfer)->map(fn ($l) => ['id' => $l->id, 'code' => $l->code])->values() : [],
             'requests' => $user->can('requests.view') ? StockRequests::summary($transfer) : [],
-            'can' => ['cancel' => $transfer->isSent() && Transfers::canCancel($transfer) && $user->can('inventory.create')],
+            'putaway' => $putaway,
+            'racks' => $transfer->awaitsPutaway() && $user->can('receipts.putaway')
+                ? Transfers::receiveLocations($transfer)->map(fn ($l) => ['id' => $l->id, 'code' => $l->code])->values()
+                : [],
+            'can' => [
+                'cancel' => $transfer->isSent() && Transfers::canCancel($transfer) && $user->can('inventory.create'),
+                'putaway' => $transfer->awaitsPutaway() && Transfers::canReceive($transfer) && $user->can('receipts.putaway'),
+            ],
             'urls' => [
                 'list' => Frontend::url('inventory.transfers.index'),
                 'delivery_note' => route('inventory.transfers.delivery-note', $transfer),
+                'labels' => $cartons->isNotEmpty() && $user->can('cartons.manage') ? route('labels.cartons', ['transfer' => $transfer->id]) : null,
+                'cartons' => $cartons->isNotEmpty() && $user->can('cartons.view') ? Frontend::url('inventory.cartons.index', ['transfer' => $transfer->id]) : null,
             ],
             'history' => ActivityHistory::for($transfer, $user),
         ]);
@@ -186,9 +216,19 @@ class WarehouseTransferController extends Controller
     {
         abort_unless(Transfers::canReceive($transfer), 403);
 
-        $service->receive($transfer, $request->payload(), $request->user()->id);
+        $transfer = $service->receive($transfer, $request->payload(), $request->user()->id);
 
-        return $this->result("Transfer {$transfer->number} diterima, stok masuk ke gudang tujuan.", redirect: Frontend::url('inventory.transfers.show', $transfer));
+        return $this->result(Transfers::receivedMessage($transfer), redirect: Frontend::url('inventory.transfers.show', $transfer));
+    }
+
+    /** Putaway transfer masuk di gudang berputaway terpisah: koli / pcs baris ke rak, atau semua ke rak saran (all=1). */
+    public function putaway(Request $request, WarehouseTransfer $transfer): JsonResponse
+    {
+        abort_unless(Transfers::canReceive($transfer), 403);
+
+        $result = Putaway::fromRequest($request, $transfer);
+
+        return $this->result($result['message']);
     }
 
     public function cancel(Request $request, WarehouseTransfer $transfer, WarehouseTransferService $service): JsonResponse

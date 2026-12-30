@@ -2,14 +2,18 @@
 
 namespace App\Models;
 
+use App\Contracts\PutawayDocument;
 use App\Models\Concerns\LogsActivity;
 use App\Models\Concerns\ScopedToWarehouse;
 use App\Support\DocumentNumber;
+use App\Support\Frontend;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
-class GoodsReceipt extends Model
+class GoodsReceipt extends Model implements PutawayDocument
 {
     use LogsActivity, ScopedToWarehouse;
 
@@ -217,6 +221,56 @@ class GoodsReceipt extends Model
                 .' · '.($item->location?->code ?? 'tanpa bin')
                 .($item->notes ? ' · '.$item->notes : '')
             ))->all(),
+        ];
+    }
+    // ---- Kontrak PutawayDocument (barang menunggu di Area Terima lalu naik rak) ----
+
+    public function putawayWarehouse(): Warehouse
+    {
+        return $this->warehouse()->withoutGlobalScope('warehouse_access')->firstOrFail();
+    }
+
+    public function putawayLines(): Collection
+    {
+        $this->loadMissing(['items.variant.product', 'items.location']);
+
+        return $this->items->where('qty_received', '>', 0)->values()->map(fn (GoodsReceiptItem $item) => [
+            'id' => $item->id,
+            'variant' => $item->variant,
+            'qty' => (int) $item->qty_received,
+            'qty_putaway' => (int) $item->qty_putaway,
+            'suggested' => $item->location,
+        ]);
+    }
+
+    public function putawayCartons(): Builder
+    {
+        return Carton::withoutGlobalScope('warehouse_access')->where('goods_receipt_id', $this->id)->orderBy('id');
+    }
+
+    public function putawayCartonItemColumn(): string
+    {
+        return 'goods_receipt_item_id';
+    }
+
+    public function putawayLineModel(): string
+    {
+        return GoodsReceiptItem::class;
+    }
+
+    public function finishPutaway(): void
+    {
+        $this->update(['status' => 'completed', 'completed_at' => now()]);
+    }
+
+    public function putawayMeta(?User $user = null): array
+    {
+        return [
+            'type' => 'receipt',
+            'subtitle' => $this->supplier?->name,
+            'received_at' => $this->received_at,
+            'url' => $user?->can('receipts.view') ? Frontend::url('inventory.receipts.show', $this) : null,
+            'mobile_url' => route('mobile.putaway.show', $this),
         ];
     }
 }

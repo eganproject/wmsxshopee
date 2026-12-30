@@ -1119,13 +1119,29 @@ export type ReceiptDetail = {
 };
 export type PutawayMode = "direct" | "staged";
 export type RackScanMode = "required" | "list" | "optional";
+/** Sisa putaway satu dokumen: Penerimaan dari supplier atau Transfer masuk (receipt.type). */
 export type PutawayPending = {
-  receipt: { id: number; number: string; status: string; status_label: string; rack_scan: RackScanMode; warehouse: { id: number; code: string }; area: string | null; url: string | null };
-  cartons: { id: number; code: string; sku: string; name: string; qty: number; suggested: string | null }[];
+  receipt: {
+    id: number;
+    type: "receipt" | "transfer";
+    number: string;
+    status: string;
+    status_label: string;
+    rack_scan: RackScanMode;
+    warehouse: { id: number; code: string };
+    area: string | null;
+    subtitle: string | null;
+    received_at: string | null;
+    url: string | null;
+    mobile_url: string | null;
+  };
+  cartons: { id: number; code: string; sku: string; name: string; qty: number; suggested: string | null; suggested_id: number | null }[];
   items: { id: number; variant_id: number; sku: string; barcode: string | null; name: string; qty_received: number; qty_putaway: number; loose_total: number; loose_remaining: number; suggested: { id: number; code: string } | null; cartons_pending: number }[];
   remaining: number;
   done: number;
   total: number;
+  /** Ada sisa yang punya saran rak dan gudang tidak mewajibkan scan: tombol "Taruh semua ke rak saran". */
+  suggest_all: boolean;
 };
 
 /* ---------- Koli berlabel ---------- */
@@ -1245,6 +1261,9 @@ export type TransferDetail = {
     number: string;
     status: DocStatus;
     is_sent: boolean;
+    /** Sudah diterima gudang tujuan (Menunggu Putaway atau Selesai). */
+    is_received: boolean;
+    awaits_putaway: boolean;
     from: { id: number; code: string; name: string };
     to: { id: number; code: string; name: string };
     date: string;
@@ -1253,6 +1272,7 @@ export type TransferDetail = {
     created_at: string;
     receiver: string | null;
     received_at: string | null;
+    completed_at: string | null;
     cancelled_at: string | null;
     cancel_reason: string | null;
     movements: { number: string; url: string }[];
@@ -1276,15 +1296,25 @@ export type TransferDetail = {
     request: { id: number; number: string; url: string | null } | null;
     received_qty: number | null;
     lost_url: string | null;
+    /** Isi per koli bawaan SKU: nilai awal rincian koli × isi saat menerima di gudang berlabel koli. */
+    per: number | null;
+    qty_putaway: number;
+    /** Koli yang masuk gudang tujuan lewat baris ini (tiba utuh / dibuat dari rincian pcs saat Terima). */
+    arrived_cartons: { id: number; code: string; qty: number; status: string; url: string | null }[];
   }[];
   receiving: boolean;
-  /** Gudang tujuan mewajibkan bin untuk setiap baris yang diterima (setelan "Lokasi bin wajib diisi"). */
+  /** Gudang tujuan mewajibkan bin untuk setiap baris yang diterima (setelan "Lokasi bin wajib diisi"); tidak berlaku bila stok ke Area Terima dulu. */
   bin_required: boolean;
+  /** Alur gudang tujuan saat menerima. */
+  destination: { stages_putaway: boolean; labels_cartons: boolean; scans_cartons: boolean; stores_whole_cartons: boolean; area: string | null };
   locations: { id: number; code: string }[];
   /** Ringkasan permintaan yang dipenuhi transfer ini ("Memenuhi PB-..."). */
   requests: { id: number; number: string; url: string }[];
-  can: { cancel: boolean };
-  urls: { list: string; delivery_note: string };
+  /** Putaway terpisah di gudang tujuan: sisa koli & pcs di Area Terima (null bila transfer tidak lewat Area Terima). */
+  putaway: PutawayPending | null;
+  racks: { id: number; code: string }[];
+  can: { cancel: boolean; putaway: boolean };
+  urls: { list: string; delivery_note: string; labels: string | null; cartons: string | null };
   history: ActivityHistoryData;
 };
 
