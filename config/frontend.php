@@ -94,6 +94,7 @@ return [
         'sales.returns.create' => '/retur/baru',
         'sales.returns.show' => '/retur/{return}',
         'sales.returns.edit' => '/retur/{return}/edit',
+        'sales.returns.inspect' => '/retur/{return}/inspeksi',
         'sales.handovers.index' => '/serah-terima',
         'sales.handovers.show' => '/serah-terima/{handover}',
         'inventory.transfers.index' => '/inventori/transfer',

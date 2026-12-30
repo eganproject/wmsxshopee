@@ -43,13 +43,17 @@ class ReturnController extends Controller
                 'sender' => $r->sender_name,
                 'tracking' => $r->tracking_number,
                 'warehouse' => $r->warehouse->code,
+                'received' => (int) $r->items_sum_qty_received,
                 'good' => (int) $r->items_sum_qty_good,
-                'damaged' => (int) $r->items_sum_qty_damaged,
+                'damaged' => (int) $r->items_sum_qty_damaged + (int) $r->items_sum_qty_packaging_damaged,
                 'missing' => (int) $r->items_sum_qty_missing,
                 'status' => $this->status($r),
+                'stage' => $r->stage(),
                 'is_draft' => $r->isDraft(),
+                'is_inspected' => $r->isInspected(),
                 'url' => Frontend::url('sales.returns.show', $r),
                 'edit_url' => Frontend::url('sales.returns.edit', $r),
+                'inspect_url' => Frontend::url('sales.returns.inspect', $r),
             ])->values(),
             'pagination' => $this->paginated($rows),
             'urls' => [
@@ -59,7 +63,9 @@ class ReturnController extends Controller
                 'print' => route('sales.returns.print', collect($request->query())->except('page')->all()),
                 'print_today' => route('sales.returns.print', ['from' => now()->toDateString(), 'to' => now()->toDateString()]),
             ],
-            'can' => ['create' => $user->can('returns.create')],
+            'can' => ['create' => $user->can('returns.create'), 'inspect' => $user->can('returns.receive'), 'finalize' => $user->can('returns.finalize')],
+            'stages' => collect(SalesReturn::STATUSES)->map(fn ($meta, $key) => ['key' => $key, 'label' => $meta['label'], 'hint' => $meta['hint']])->values(),
+            'finalize_url' => route('api.sales.returns.finalize.bulk'),
         ]);
     }
 
@@ -70,15 +76,32 @@ class ReturnController extends Controller
         return response()->json($result['body'], $result['status']);
     }
 
-    /** Data form buat (?order= dari tombol "Buat Retur", ?source=manual) atau ubah draft. */
+    /**
+     * Data form buat (?order= dari tombol "Buat Retur", ?source=manual) atau ubah draft (tahap 1),
+     * atau form inspeksi (?stage=inspection, tahap 2: kondisi per barang, boleh diulang selama belum final).
+     */
     public function form(Request $request, ?SalesReturn $return = null): JsonResponse
     {
-        if ($return && ! $return->isDraft()) {
+        $stage = $request->input('stage') === 'inspection' ? 'inspection' : 'arrival';
+
+        if ($return && $return->isFinal()) {
             return response()->json([
                 'locked' => true,
-                'message' => "{$return->number} sudah diterima dan tidak bisa diubah.",
+                'message' => "{$return->number} sudah difinalisasi dan tidak bisa diubah.",
                 'redirect' => Frontend::url('sales.returns.show', $return),
             ]);
+        }
+
+        if ($return && $stage === 'arrival' && ! $return->isDraft()) {
+            return response()->json([
+                'locked' => true,
+                'message' => "{$return->number} sudah dicek; ubah kondisinya lewat halaman Inspeksi.",
+                'redirect' => Frontend::url('sales.returns.inspect', $return),
+            ]);
+        }
+
+        if ($stage === 'inspection') {
+            abort_unless($return && $request->user()->can('returns.receive'), 403);
         }
 
         $return?->load('items');
@@ -90,8 +113,10 @@ class ReturnController extends Controller
 
         return response()->json([
             'locked' => false,
+            'stage' => $stage,
             'record' => [
                 'id' => $return?->id,
+                'status' => $return?->status ?? 'draft',
                 'number' => $return?->number,
                 'source' => $return?->source ?? ($request->input('source') === 'manual' ? 'manual' : 'order'),
                 'warehouse_id' => $return?->warehouse_id ?? ($orderPayload['warehouse_id'] ?? ($warehouses->count() === 1 ? $warehouses->first()->id : null)),
@@ -105,7 +130,9 @@ class ReturnController extends Controller
                 'items' => $return ? $return->items->map(fn ($item) => [
                     'sales_order_item_id' => (string) ($item->sales_order_item_id ?? ''),
                     'product_variant_id' => (string) $item->product_variant_id,
+                    'qty_received' => $item->qty_received ?: '',
                     'qty_good' => $item->qty_good ?: '',
+                    'qty_packaging_damaged' => $item->qty_packaging_damaged ?: '',
                     'qty_damaged' => $item->qty_damaged ?: '',
                     'qty_missing' => $item->qty_missing ?: '',
                     'warehouse_location_id' => (string) ($item->warehouse_location_id ?? ''),
@@ -124,9 +151,10 @@ class ReturnController extends Controller
                 'today' => now()->toDateString(),
                 'number_example' => DocumentNumber::example(SalesReturn::PREFIX),
             ],
-            'can' => ['receive' => $request->user()->can('returns.receive')],
+            'can' => ['inspect' => $request->user()->can('returns.receive'), 'finalize' => $request->user()->can('returns.finalize')],
             'urls' => [
                 'back' => $return ? Frontend::url('sales.returns.show', $return) : Frontend::url('sales.returns.index'),
+                'inspect' => $return ? route('api.sales.returns.inspect', $return) : null,
             ],
         ]);
     }
@@ -144,16 +172,22 @@ class ReturnController extends Controller
     /** Simpan & Terima yang gagal diposting: draft tersimpan, kembali ke form edit dengan peringatan. */
     protected function saved(array $result): JsonResponse
     {
-        $route = $result['type'] === 'warning' ? 'sales.returns.edit' : 'sales.returns.show';
+        $route = $result['type'] === 'warning' ? ($result['return']->isDraft() ? 'sales.returns.edit' : 'sales.returns.inspect') : 'sales.returns.show';
 
         return $this->result($result['message'], $result['type'], Frontend::url($route, $result['return']));
     }
 
     public function show(Request $request, SalesReturn $return): JsonResponse
     {
-        $return->load(['order', 'warehouse', 'creator', 'receiver', 'movement', 'items.variant.product.unit', 'items.location', 'items.orderItem.bundleLine.bundle']);
+        $return->load(['order', 'warehouse', 'creator', 'receiver', 'inspector', 'movement', 'items.variant.product.unit', 'items.location', 'items.orderItem.bundleLine.bundle']);
         $user = $request->user();
-        $totals = ['good' => (int) $return->items->sum('qty_good'), 'damaged' => (int) $return->items->sum('qty_damaged'), 'missing' => (int) $return->items->sum('qty_missing')];
+        $totals = [
+            'received' => (int) $return->items->sum('qty_received'),
+            'good' => (int) $return->items->sum('qty_good'),
+            'packaging_damaged' => (int) $return->items->sum('qty_packaging_damaged'),
+            'damaged' => (int) $return->items->sum('qty_damaged'),
+            'missing' => (int) $return->items->sum('qty_missing'),
+        ];
         $marketplace = $return->shopee_return_status ?? $return->tiktok_return_status;
 
         return response()->json([
@@ -161,7 +195,10 @@ class ReturnController extends Controller
                 'id' => $return->id,
                 'number' => $return->number,
                 'status' => $this->status($return),
+                'stage' => $return->stage(),
                 'is_draft' => $return->isDraft(),
+                'is_inspected' => $return->isInspected(),
+                'is_final' => $return->isFinal(),
                 'date' => $return->return_date->translatedFormat('d F Y'),
                 'source' => $return->source,
                 'sender' => $return->sender_name,
@@ -173,9 +210,11 @@ class ReturnController extends Controller
                 'warehouse' => ['id' => $return->warehouse_id, 'code' => $return->warehouse->code, 'name' => $return->warehouse->name],
                 'notes' => $return->notes,
                 'movement' => $return->movement ? ['number' => $return->movement->number, 'url' => $user->can('inventory.view') ? Frontend::url('inventory.movements.show', $return->movement) : null] : null,
-                'damaged_url' => $totals['damaged'] && ! $return->isDraft() && $user->can('damaged.view') ? Frontend::url('inventory.damaged.index', ['warehouse' => $return->warehouse_id]) : null,
+                'damaged_url' => ($totals['damaged'] || $totals['packaging_damaged']) && $return->isFinal() && $user->can('damaged.view') ? Frontend::url('inventory.damaged.index', ['warehouse' => $return->warehouse_id]) : null,
                 'creator' => $return->creator?->name,
                 'created_at' => $return->created_at->format('d/m/Y H:i'),
+                'inspector' => $return->inspector?->name,
+                'inspected_at' => $return->inspected_at?->format('d/m/Y H:i'),
                 'receiver' => $return->receiver?->name,
                 'received_at' => $return->received_at?->format('d/m/Y H:i'),
                 'totals' => $totals,
@@ -189,32 +228,58 @@ class ReturnController extends Controller
                 'unit' => $item->variant->product->unit?->code,
                 'bundle' => $item->orderItem?->bundleLine ? $item->orderItem->bundleLine->bundle->sku : null,
                 'outside_order' => $return->sales_order_id !== null && $item->sales_order_item_id === null,
+                'received' => $item->qty_received,
                 'good' => $item->qty_good,
+                'packaging_damaged' => $item->qty_packaging_damaged,
                 'damaged' => $item->qty_damaged,
                 'missing' => $item->qty_missing,
+                'checked' => $item->qty_good + $item->qty_packaging_damaged + $item->qty_damaged === $item->qty_received && filled($item->reason),
                 'location' => $item->qty_good ? ($item->location?->code ?? 'Tanpa bin') : null,
-                'reason' => $item->reasonLabel(),
+                'reason' => $item->reason ? $item->reasonLabel() : null,
                 'notes' => $item->notes,
             ]),
             'can' => [
                 'edit' => $return->isDraft() && $user->can('returns.create'),
                 'delete' => $return->isDraft() && $user->can('returns.delete'),
-                'receive' => $return->isDraft() && $user->can('returns.receive'),
+                'inspect' => $return->isOpen() && $user->can('returns.receive'),
+                'finalize' => $return->isInspected() && $user->can('returns.finalize'),
             ],
+            'stages' => collect(SalesReturn::STATUSES)->map(fn ($meta, $key) => ['key' => $key, 'label' => $meta['label'], 'hint' => $meta['hint']])->values(),
             'urls' => [
                 'list' => Frontend::url('sales.returns.index'),
                 'edit' => Frontend::url('sales.returns.edit', $return),
+                'inspect' => Frontend::url('sales.returns.inspect', $return),
+                'finalize' => route('api.sales.returns.finalize', $return),
             ],
             'history' => ActivityHistory::for($return, $user),
         ]);
     }
 
-    public function receive(Request $request, SalesReturn $return, StockService $stock): JsonResponse
+    /** Tahap 2: simpan hasil inspeksi (action=finalize langsung memfinalisasi). */
+    public function inspect(Request $request, SalesReturn $return, StockService $stock): JsonResponse
+    {
+        $result = (new Returns)->inspect($request, $return, $stock);
+        $route = $result['type'] === 'warning' ? 'sales.returns.inspect' : 'sales.returns.show';
+
+        return $this->result($result['message'], $result['type'], Frontend::url($route, $result['return']));
+    }
+
+    /** Tahap 3: finalisasi satu dokumen (route lama /receive juga ke sini). */
+    public function finalize(Request $request, SalesReturn $return, StockService $stock): JsonResponse
     {
         $returns = new Returns;
         $returns->post($request, $return, $stock);
 
         return $this->result($returns->receivedMessage($return));
+    }
+
+    /** Finalisasi massal dari daftar: {returns: [id, ...]}. */
+    public function finalizeMany(Request $request, StockService $stock): JsonResponse
+    {
+        $data = $request->validate(['returns' => ['required', 'array', 'max:100'], 'returns.*' => ['integer', 'distinct']]);
+        $result = (new Returns)->finalizeMany($request, $data['returns'], $stock);
+
+        return response()->json($result);
     }
 
     public function destroy(SalesReturn $return): JsonResponse

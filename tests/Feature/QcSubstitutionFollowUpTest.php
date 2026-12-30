@@ -96,7 +96,7 @@ class QcSubstitutionFollowUpTest extends TestCase
             'item' => [['item_id' => 11, 'model_id' => 101, 'amount' => 2]]]);
 
         $this->assertSame('created', $result);
-        $lines = SalesReturn::sole()->items->mapWithKeys(fn ($item) => [$item->product_variant_id => $item->qty_good])->all();
+        $lines = SalesReturn::sole()->items->mapWithKeys(fn ($item) => [$item->product_variant_id => $item->qty_received])->all();
         // Yang kembali: 1 KAOS-M yang tidak diganti + 1 KAOS-L pengganti.
         $this->assertEquals([$this->m->id => 1, $this->l->id => 1], $lines);
     }
@@ -190,12 +190,12 @@ class QcSubstitutionFollowUpTest extends TestCase
             'item' => [['item_id' => 22, 'model_id' => 0, 'amount' => 1]]]);
 
         $this->assertSame('created', $result);
-        $this->assertSame(1, (int) SalesReturn::sole()->items->sum('qty_good'));
+        $this->assertSame(1, (int) SalesReturn::sole()->items->sum('qty_received'));
 
         // Retur kedua untuk paket yang tersisa: total tetap 2 pcs (isi 2 paket), tidak lebih.
         app(ShopeeReturnSync::class)->apply($shop, ['return_sn' => 'RET3', 'order_sn' => 'SN2', 'status' => 'REQUESTED', 'reason' => 'OTHER',
             'item' => [['item_id' => 22, 'model_id' => 0, 'amount' => 2]]]);
-        $this->assertSame(2, (int) SalesReturnItem::sum('qty_good'));
+        $this->assertSame(2, (int) SalesReturnItem::sum('qty_received'));
     }
 
     /** Paket utuh (tanpa Ganti SKU): retur 1 dari 2 paket berisi M x2 + L x1 tetap memakai isi per paket. */
@@ -212,7 +212,7 @@ class QcSubstitutionFollowUpTest extends TestCase
         app(ShopeeReturnSync::class)->apply($shop, ['return_sn' => 'RET4', 'order_sn' => 'SN4', 'status' => 'REQUESTED', 'reason' => 'OTHER',
             'item' => [['item_id' => 22, 'model_id' => 0, 'amount' => 1]]]);
 
-        $lines = SalesReturn::sole()->items->mapWithKeys(fn ($item) => [$item->product_variant_id => $item->qty_good])->all();
+        $lines = SalesReturn::sole()->items->mapWithKeys(fn ($item) => [$item->product_variant_id => $item->qty_received])->all();
         $this->assertEquals([$this->m->id => 2, $this->l->id => 1], $lines);
     }
 

@@ -86,7 +86,7 @@ class SalesReturnController extends Controller
     public function edit(Request $request, SalesReturn $return): View|RedirectResponse
     {
         if (! $return->isDraft()) {
-            return redirect()->route('sales.returns.show', $return)->with('error', "{$return->number} sudah diterima dan tidak bisa diubah.");
+            return redirect()->route('sales.returns.show', $return)->with('error', "{$return->number} sudah ".($return->isFinal() ? 'difinalisasi' : 'dicek').' dan tidak bisa diubah lewat form ini.');
         }
 
         $return->load(['items', 'order']);
@@ -104,11 +104,31 @@ class SalesReturnController extends Controller
         return $this->afterSave($this->returns()->update($request, $return, $stock));
     }
 
-    public function receive(Request $request, SalesReturn $return, StockService $stock): RedirectResponse
+    /** Tahap 2 (Blade memakai form satu langkah; route ini dipakai bila form mengirim stage=inspection). */
+    public function inspect(Request $request, SalesReturn $return, StockService $stock): RedirectResponse
+    {
+        return $this->afterSave($this->returns()->inspect($request, $return, $stock));
+    }
+
+    /** Tahap 3: finalisasi (stok berubah). Tombol "Terima" lama juga ke sini. */
+    public function finalize(Request $request, SalesReturn $return, StockService $stock): RedirectResponse
     {
         $this->post($request, $return, $stock);
 
         return redirect()->route('sales.returns.show', $return)->with('success', $this->receivedMessage($return));
+    }
+
+    public function receive(Request $request, SalesReturn $return, StockService $stock): RedirectResponse
+    {
+        return $this->finalize($request, $return, $stock);
+    }
+
+    public function finalizeMany(Request $request, StockService $stock): RedirectResponse
+    {
+        $data = $request->validate(['returns' => ['required', 'array', 'max:100'], 'returns.*' => ['integer', 'distinct']]);
+        $result = $this->returns()->finalizeMany($request, $data['returns'], $stock);
+
+        return redirect()->route('sales.returns.index')->with($result['type'] === 'error' ? 'error' : 'success', $result['message']);
     }
 
     public function destroy(SalesReturn $return): RedirectResponse

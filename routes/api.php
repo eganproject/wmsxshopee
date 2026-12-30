@@ -171,7 +171,10 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::get('returns/{return}', [ApiReturnController::class, 'show'])->middleware('can:returns.view')->name('returns.show');
         Route::get('returns/{return}/form', [ApiReturnController::class, 'form'])->middleware('can:returns.create')->name('returns.edit');
         Route::put('returns/{return}', [ApiReturnController::class, 'update'])->middleware('can:returns.create')->name('returns.update');
-        Route::post('returns/{return}/receive', [ApiReturnController::class, 'receive'])->middleware('can:returns.receive')->name('returns.receive');
+        Route::post('returns/finalize', [ApiReturnController::class, 'finalizeMany'])->middleware('can:returns.finalize')->name('returns.finalize.bulk');
+        Route::put('returns/{return}/inspect', [ApiReturnController::class, 'inspect'])->middleware('can:returns.receive')->name('returns.inspect');
+        Route::post('returns/{return}/finalize', [ApiReturnController::class, 'finalize'])->middleware('can:returns.finalize')->name('returns.finalize');
+        Route::post('returns/{return}/receive', [ApiReturnController::class, 'finalize'])->middleware('can:returns.finalize')->name('returns.receive');
         Route::delete('returns/{return}', [ApiReturnController::class, 'destroy'])->middleware('can:returns.delete')->name('returns.destroy');
     });
 

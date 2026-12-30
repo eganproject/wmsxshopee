@@ -434,7 +434,11 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('returns/{return}', [SalesReturnController::class, 'show'])->middleware('can:returns.view')->name('returns.show');
         Route::get('returns/{return}/edit', [SalesReturnController::class, 'edit'])->middleware('can:returns.create')->name('returns.edit');
         Route::put('returns/{return}', [SalesReturnController::class, 'update'])->middleware('can:returns.create')->name('returns.update');
-        Route::post('returns/{return}/receive', [SalesReturnController::class, 'receive'])->middleware('can:returns.receive')->name('returns.receive');
+        Route::post('returns/finalize', [SalesReturnController::class, 'finalizeMany'])->middleware('can:returns.finalize')->name('returns.finalize.bulk');
+        Route::put('returns/{return}/inspect', [SalesReturnController::class, 'inspect'])->middleware('can:returns.receive')->name('returns.inspect');
+        Route::post('returns/{return}/finalize', [SalesReturnController::class, 'finalize'])->middleware('can:returns.finalize')->name('returns.finalize');
+        // Tombol "Terima" lama = finalisasi langsung (Blade / Android).
+        Route::post('returns/{return}/receive', [SalesReturnController::class, 'receive'])->middleware('can:returns.finalize')->name('returns.receive');
         Route::delete('returns/{return}', [SalesReturnController::class, 'destroy'])->middleware('can:returns.delete')->name('returns.destroy');
     });
 

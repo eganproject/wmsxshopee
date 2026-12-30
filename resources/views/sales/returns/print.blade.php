@@ -6,7 +6,7 @@
         : ($from ? 'sejak '.$from->translatedFormat('d F Y') : ($to ? 'sampai '.$to->translatedFormat('d F Y') : 'semua tanggal'));
     $totals = [
         'good' => $returns->sum(fn ($r) => $r->items->sum('qty_good')),
-        'damaged' => $returns->sum(fn ($r) => $r->items->sum('qty_damaged')),
+        'damaged' => $returns->sum(fn ($r) => $r->items->sum('qty_damaged') + $r->items->sum('qty_packaging_damaged')),
         'missing' => $returns->sum(fn ($r) => $r->items->sum('qty_missing')),
     ];
 @endphp
@@ -103,13 +103,13 @@
                         <td class="center">{{ $i + 1 }}</td>
                         <td>
                             <span class="mono">{{ $r->number }}</span>
-                            <span class="{{ $r->isDraft() ? 'draft' : 'received' }}"> · {{ $r->statusLabel() }}</span><br>
+                            <span class="{{ $r->isFinal() ? 'received' : 'draft' }}"> · {{ $r->statusLabel() }}</span><br>
                             <span class="muted">{{ $r->return_date->format('d/m/Y') }} · {{ $r->warehouse?->code }}@if ($r->order) · SO <span class="mono">{{ $r->order->number }}</span>@endif @if ($r->external_number) · {{ $r->channel_name }} #{{ $r->external_number }}@endif</span>
                         </td>
                         <td>{{ $r->sender_name ?? '—' }}@if ($r->tracking_number) <br><span class="mono">{{ $r->tracking_number }}</span>@endif</td>
                         <td colspan="2">{{ $r->items->count() }} barang @if ($r->notes) · <span class="muted">{{ $r->notes }}</span>@endif</td>
                         <td class="right">{{ $fmt($r->items->sum('qty_good')) }}</td>
-                        <td class="right">{{ $fmt($r->items->sum('qty_damaged')) }}</td>
+                        <td class="right">{{ $fmt($r->items->sum('qty_damaged') + $r->items->sum('qty_packaging_damaged')) }}</td>
                         <td class="right">{{ $fmt($r->items->sum('qty_missing')) }}</td>
                         <td colspan="2"></td>
                         <td class="center"><span class="box"></span></td>

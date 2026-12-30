@@ -7,6 +7,7 @@ import {
   CameraIcon,
   CheckCircleIcon,
   CheckIcon,
+  ClipboardDocumentCheckIcon,
   CubeIcon,
   DocumentIcon,
   DocumentTextIcon,
@@ -36,7 +37,9 @@ type Row = ReturnItemInput & { key: number; preview: string; fileKey: number; li
 const BLANK: ReturnItemInput = {
   sales_order_item_id: "",
   product_variant_id: "",
+  qty_received: "",
   qty_good: "",
+  qty_packaging_damaged: "",
   qty_damaged: "",
   qty_missing: "",
   warehouse_location_id: "",
@@ -49,15 +52,22 @@ const int = (v: string | number) => parseInt(String(v), 10) || 0;
 // Kunci baris React; penghitung modul (bukan ref) supaya boleh dipakai saat inisialisasi state.
 let seq = 0;
 const takeKey = () => ++seq;
-const qtyOf = (row: Row) => int(row.qty_good) + int(row.qty_damaged) + int(row.qty_missing);
+/** Jumlah yang sudah diberi kondisi saat inspeksi (harus = jumlah datang). */
+const checkedOf = (row: Row) => int(row.qty_good) + int(row.qty_packaging_damaged) + int(row.qty_damaged);
 
 /**
- * Form Retur Penjualan (port resources/js/sales-return.js): sumber retur, cari pesanan lewat resi / no. SO /
- * no. pesanan, baris per barang pesanan + barang di luar pesanan, scan SKU, foto bukti.
+ * Form Retur Penjualan dua tahap:
+ * - Tahap 1 "Barang Datang" (stage arrival): sumber retur, cari pesanan lewat resi / no. SO / no. pesanan,
+ *   scan barang yang ada di paket → jumlah datang. Belum ada kondisi; barang ke meja retur.
+ * - Tahap 2 "Inspeksi" (stage inspection): baris terkunci, isi layak jual / kemasan rusak / rusak / hilang,
+ *   bin dan alasan per barang. Simpan Inspeksi → rak retur; Simpan & Finalisasi → stok berubah (izin returns.finalize).
  */
 export function ReturnFormView({ data }: { data: ReturnForm }) {
-  const { record: r, options } = data;
+  const { record: r, options, stage } = data;
+  const inspection = stage === "inspection";
   const edit = r.id !== null;
+  // Tahap 1: satu baris dihitung dari jumlah datang; tahap 2: dari kondisi + hilang.
+  const qtyOf = (row: Row) => (inspection ? checkedOf(row) + int(row.qty_missing) : int(row.qty_received));
   const makeRow = (patch: Partial<Row> = {}): Row => ({ ...BLANK, key: takeKey(), preview: "", fileKey: 0, ...patch });
 
   const [source, setSource] = useState<"order" | "manual">(r.source);
@@ -94,10 +104,15 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
   const variantOptions = useMemo(() => options.variants.map((v) => ({ value: String(v.id), text: v.label, search: `${v.sku} ${v.barcode ?? ""}` })), [options.variants]);
   const locations = useMemo(() => options.locations.filter((l) => String(l.warehouse_id) === warehouse), [options.locations, warehouse]);
   const totals = {
+    received: rows.reduce((t, row) => t + int(row.qty_received), 0),
     good: rows.reduce((t, row) => t + int(row.qty_good), 0),
+    packaging: rows.reduce((t, row) => t + int(row.qty_packaging_damaged), 0),
     damaged: rows.reduce((t, row) => t + int(row.qty_damaged), 0),
     missing: rows.reduce((t, row) => t + int(row.qty_missing), 0),
   };
+  // Baris inspeksi yang jumlah kondisinya belum sama dengan jumlah datang.
+  const unbalanced = inspection ? rows.filter((row) => checkedOf(row) !== int(row.qty_received)).length : 0;
+  const variantLabel = (id: string | number) => options.variants.find((v) => String(v.id) === String(id))?.label ?? `#${id}`;
 
   /** Baris baru ikut lokasi bin & alasan baris terakhir supaya tidak perlu pilih ulang. */
   const inherit = (from: Row | undefined, patch: Partial<Row> = {}) => makeRow({ warehouse_location_id: from?.warehouse_location_id ?? "", reason: from?.reason ?? "", ...patch });
@@ -115,7 +130,7 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
   const addExtra = (variantId: string | number = "", qty: string | number = "") => {
     const last = extraRows[extraRows.length - 1] ?? orderRows[0];
     const fixed = variantId ? binFor(warehouse, variantId) : "";
-    setExtraRows((list) => [...list, inherit(last, { product_variant_id: String(variantId), qty_good: qty, ...(fixed ? { warehouse_location_id: fixed } : {}) })]);
+    setExtraRows((list) => [...list, inherit(last, { product_variant_id: String(variantId), qty_received: qty, ...(fixed ? { warehouse_location_id: fixed } : {}) })]);
   };
 
   /** Ganti gudang penerima: bin tiap baris diisi ulang dari lokasi tetap SKU di gudang baru (bin gudang lama tidak berlaku). */
@@ -137,13 +152,21 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
     const c = normalizeScanCode(raw).toUpperCase();
     if (!c) return;
     setScanError("");
+    if (inspection) {
+      // Inspeksi: scan barang = 1 layak jual pada baris yang kondisinya belum lengkap.
+      const byLine = rows.filter((row) => (row.line ? matches(row.line, c) : options.variants.some((v) => String(v.id) === String(row.product_variant_id) && matches(v, c))));
+      const row = byLine.find((row) => checkedOf(row) < int(row.qty_received));
+      if (row) update(row.key, { qty_good: int(row.qty_good) + 1 });
+      else setScanError(byLine.length ? `Semua ${c} yang datang sudah diberi kondisi.` : `${c} tidak ada di retur ini. Tambah barang lewat Edit (tahap Barang Datang).`);
+      return;
+    }
     if (source === "order") {
-      // Scan barang dari paket: layak jual baris itu +1, maksimal sisa yang bisa diretur.
+      // Scan barang dari paket: jumlah datang baris itu +1, maksimal sisa yang bisa diretur.
       // Barang yang tidak ada di pesanan, atau sudah melebihi jumlah kirim, masuk ke baris "di luar pesanan".
       const lines = orderRows.filter((row) => row.line && matches(row.line, c));
-      const row = lines.find((row) => row.line && qtyOf(row) < row.line.remaining);
+      const row = lines.find((row) => row.line && int(row.qty_received) < row.line.remaining);
       if (row) {
-        update(row.key, { qty_good: int(row.qty_good) + 1 });
+        update(row.key, { qty_received: int(row.qty_received) + 1 });
         return;
       }
       const variant = options.variants.find((v) => matches(v, c));
@@ -153,7 +176,7 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
         return;
       }
       const extra = extraRows.find((row) => String(row.product_variant_id) === String(variant.id));
-      if (extra) update(extra.key, { qty_good: int(extra.qty_good) + 1 });
+      if (extra) update(extra.key, { qty_received: int(extra.qty_received) + 1 });
       else addExtra(variant.id, 1);
       setScanError(
         lines.length
@@ -169,11 +192,11 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
       return;
     }
     const existing = manualRows.find((row) => String(row.product_variant_id) === String(variant.id));
-    if (existing) return update(existing.key, { qty_good: int(existing.qty_good) + 1 });
+    if (existing) return update(existing.key, { qty_received: int(existing.qty_received) + 1 });
     const fixed = binFor(warehouse, variant.id);
     const empty = manualRows.find((row) => !row.product_variant_id);
-    if (empty) return update(empty.key, { product_variant_id: String(variant.id), qty_good: empty.qty_good || 1, ...(fixed ? { warehouse_location_id: fixed } : {}) });
-    setManualRows((list) => [...list, inherit(list[list.length - 1], { product_variant_id: String(variant.id), qty_good: 1, ...(fixed ? { warehouse_location_id: fixed } : {}) })]);
+    if (empty) return update(empty.key, { product_variant_id: String(variant.id), qty_received: empty.qty_received || 1, ...(fixed ? { warehouse_location_id: fixed } : {}) });
+    setManualRows((list) => [...list, inherit(list[list.length - 1], { product_variant_id: String(variant.id), qty_received: 1, ...(fixed ? { warehouse_location_id: fixed } : {}) })]);
   };
 
   const pick = (o: ReturnOrder) => {
@@ -211,39 +234,52 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
 
   return (
     <ResourceForm
-      action={edit ? `/api/sales/returns/${r.id}` : "/api/sales/returns"}
+      action={inspection ? `/api/sales/returns/${r.id}/inspect` : edit ? `/api/sales/returns/${r.id}` : "/api/sales/returns"}
       method={edit ? "PUT" : "POST"}
       back={data.urls.back}
       submitLabel="Simpan"
-      title="Simpan retur"
+      title={inspection ? "Simpan inspeksi" : "Simpan retur"}
       width="max-w-none"
       footer={({ busy }) => (
         <div className="flex w-full items-center justify-between gap-3">
           <p className="hidden items-center gap-1.5 text-xs text-slate-500 sm:flex">
-            <InformationCircleIcon className="size-4" /> Stok baru bertambah setelah retur diterima.
+            <InformationCircleIcon className="size-4" />{" "}
+            {inspection
+              ? unbalanced
+                ? `${unbalanced} baris jumlah kondisinya belum sama dengan jumlah datang.`
+                : "Stok berubah saat finalisasi."
+              : "Tahap 1 dari 3: catat yang datang, kondisi diisi saat inspeksi."}
           </p>
           <div className="flex gap-2">
             <AppLink href={data.urls.back} className="btn-secondary">
               Batal
             </AppLink>
-            <button type="submit" name="action" value="draft" className="btn-secondary" disabled={busy}>
-              <DocumentIcon className="size-5" /> Simpan Draft
-            </button>
-            {data.can.receive && (
-              <ConfirmSubmit
-                name="action"
-                value="receive"
-                disabled={busy}
-                testId="submit-receive"
-                confirm={{
-                  title: "Simpan & terima retur?",
-                  message: `Barang layak jual (${totals.good} pcs) langsung masuk stok dan barang rusak (${totals.damaged} pcs) masuk Stok Rusak. Dokumen terkunci setelah diterima. Pastikan barang sudah dicek fisik.`,
-                  confirmText: "Simpan & Terima",
-                  variant: "primary",
-                }}
-              >
-                <CheckIcon className="size-5" /> {busy ? "Menyimpan..." : "Simpan & Terima"}
-              </ConfirmSubmit>
+            {inspection ? (
+              <>
+                <button type="submit" name="action" value="inspect" className={data.can.finalize ? "btn-secondary" : "btn-primary"} disabled={busy} data-testid="submit-inspect">
+                  <ClipboardDocumentCheckIcon className="size-5" /> {busy ? "Menyimpan..." : "Simpan Inspeksi"}
+                </button>
+                {data.can.finalize && (
+                  <ConfirmSubmit
+                    name="action"
+                    value="finalize"
+                    disabled={busy}
+                    testId="submit-finalize"
+                    confirm={{
+                      title: "Simpan & finalisasi retur?",
+                      message: `Barang layak jual (${totals.good} pcs) masuk stok, kemasan rusak (${totals.packaging} pcs) dan rusak (${totals.damaged} pcs) masuk Stok Rusak. Dokumen terkunci setelah finalisasi.`,
+                      confirmText: "Simpan & Finalisasi",
+                      variant: "primary",
+                    }}
+                  >
+                    <CheckIcon className="size-5" /> {busy ? "Menyimpan..." : "Simpan & Finalisasi"}
+                  </ConfirmSubmit>
+                )}
+              </>
+            ) : (
+              <button type="submit" name="action" value="draft" className="btn-primary" disabled={busy} data-testid="submit-arrival">
+                <DocumentIcon className="size-5" /> {busy ? "Menyimpan..." : edit ? "Simpan" : "Simpan Barang Datang"}
+              </button>
             )}
           </div>
         </div>
@@ -254,6 +290,7 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
         return (
           <div className="space-y-6">
             <input type="hidden" name="source" value={source} />
+            <input type="hidden" name="stage" value={stage} />
             <div className="card">
               <div className="border-b border-slate-100 px-5 py-3">
                 <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
@@ -271,7 +308,16 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
               </div>
 
               <div className="flex flex-col gap-5 p-5">
-                <div>
+                {inspection && (
+                  <p className="flex items-start gap-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800" data-testid="inspection-banner">
+                    <ClipboardDocumentCheckIcon className="mt-0.5 size-4 shrink-0" />
+                    <span>
+                      Tahap 2 dari 3: inspeksi. Isi kondisi tiap barang yang datang (layak jual, kemasan rusak, rusak) dan alasannya. Untuk menambah / mengurangi barang yang datang, kembali ke tahap
+                      Barang Datang lewat tombol Edit di detail.
+                    </span>
+                  </p>
+                )}
+                <div className={clsx(inspection && "hidden")}>
                   <p className="form-label">
                     Sumber{" "}
                     <span className="whitespace-nowrap">
@@ -385,24 +431,34 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                               )}
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            onClick={() => {
-                              setOrder(null);
-                              setOrderRows([]);
-                              setExtraRows([]);
-                            }}
-                          >
-                            <ArrowPathIcon className="size-5" /> Ganti Pesanan
-                          </button>
+                          {!inspection && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => {
+                                setOrder(null);
+                                setOrderRows([]);
+                                setExtraRows([]);
+                              }}
+                            >
+                              <ArrowPathIcon className="size-5" /> Ganti Pesanan
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
                   </div>
                 )}
 
-                {source === "manual" && (
+                {source === "manual" && inspection && (
+                  <p className="text-sm text-slate-600">
+                    Pengirim <span className="font-medium text-slate-900">{r.sender_name}</span>
+                    {r.sender_phone && <span> · {r.sender_phone}</span>}
+                    {r.channel_name && <span> · {r.channel_name}</span>}
+                    {r.external_number && <span> · No. {r.external_number}</span>}
+                  </p>
+                )}
+                {source === "manual" && !inspection && (
                   <div className="grid gap-x-6 gap-y-4 sm:grid-cols-3">
                     <Input name="sender_name" label="Nama Pengirim" defaultValue={r.sender_name} placeholder="cth. Reseller Budi" required />
                     <Input name="sender_phone" label="Telepon" defaultValue={r.sender_phone} placeholder="cth. 0812..." />
@@ -450,19 +506,21 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                 <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-                      <CubeIcon className="size-5 text-slate-400" /> Cek Barang Retur
+                      <CubeIcon className="size-5 text-slate-400" /> {inspection ? "Inspeksi Barang Retur" : "Barang yang Datang"}
                     </h2>
                     <p className="mt-0.5 text-sm text-slate-500">
-                      {source === "order"
-                        ? "Isi jumlah yang kembali per barang. Scan SKU / barcode menambah 1 layak jual. Barang yang dikosongkan tidak ikut retur."
-                        : "Scan SKU / barcode satu per satu: barang baru menambah baris, barang yang sama menambah jumlah layak jual."}
+                      {inspection
+                        ? "Isi kondisi tiap barang sampai jumlahnya sama dengan yang datang. Scan SKU / barcode menambah 1 layak jual."
+                        : source === "order"
+                          ? "Isi jumlah yang ada di paket per barang. Scan SKU / barcode menambah 1. Barang yang dikosongkan tidak ikut retur."
+                          : "Scan SKU / barcode satu per satu: barang baru menambah baris, barang yang sama menambah jumlah."}
                     </p>
                   </div>
                   <ScanBox onScan={onScan} error={scanError} className="sm:w-72" />
                 </div>
 
                 <ItemsError message={err("items") ?? err("return")} />
-                {!warehouse && (
+                {!warehouse && inspection && (
                   <p className="mx-5 mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">Pilih gudang penerima dulu agar daftar lokasi bin muncul. Lokasi bin boleh dikosongkan.</p>
                 )}
 
@@ -478,35 +536,50 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                             </span>
                           </th>
                         )}
-                        <th className="px-2 py-2 text-right font-normal whitespace-nowrap">
-                          Layak{" "}
-                          <span className="whitespace-nowrap">
-                            Jual <Hint text="Barang dalam kondisi baik yang masuk lagi ke stok jual di lokasi bin." />
-                          </span>
-                        </th>
                         <th className="px-2 py-2 text-right font-normal">
                           <span className="whitespace-nowrap">
-                            Rusak <Hint text="Barang rusak / cacat. Masuk ke Stok Rusak gudang dan tidak ikut dijual." />
+                            Datang <Hint text="Jumlah barang yang ada di paket retur, dihitung saat barang datang (tahap 1)." />
                           </span>
                         </th>
-                        <th className="px-2 py-2 text-right font-normal">
-                          <span className="whitespace-nowrap">
-                            Hilang <Hint text="Barang yang seharusnya ikut kembali tapi tidak ada di paket. Dicatat di laporan Barang Hilang." />
-                          </span>
-                        </th>
-                        <th className="px-2 py-2 font-normal">
-                          Lokasi{" "}
-                          <span className="whitespace-nowrap">
-                            Bin{" "}
-                            <Hint text="Bin tempat barang layak jual ditaruh. Otomatis terisi bin utama lokasi tetap SKU (Inventori > SKU per Gudang) saat barang dipilih; kosong = masuk sebagai stok Tanpa bin." />
-                          </span>
-                        </th>
-                        <th className="px-2 py-2 font-normal">
-                          Alasan{" "}
-                          <span className="whitespace-nowrap">
-                            * <Hint text="Alasan pembeli mengembalikan barang. Dipakai untuk analisis retur." />
-                          </span>
-                        </th>
+                        {inspection && (
+                          <>
+                            <th className="px-2 py-2 text-right font-normal whitespace-nowrap">
+                              Layak{" "}
+                              <span className="whitespace-nowrap">
+                                Jual <Hint text="Barang dalam kondisi baik yang masuk lagi ke stok jual di lokasi bin." />
+                              </span>
+                            </th>
+                            <th className="px-2 py-2 text-right font-normal whitespace-nowrap">
+                              Kemasan{" "}
+                              <span className="whitespace-nowrap">
+                                Rusak <Hint text="Barang baik tapi kemasannya rusak. Masuk ke Stok Rusak gudang agar bisa dikemas ulang / diputuskan terpisah." />
+                              </span>
+                            </th>
+                            <th className="px-2 py-2 text-right font-normal">
+                              <span className="whitespace-nowrap">
+                                Rusak <Hint text="Barang rusak / cacat. Masuk ke Stok Rusak gudang dan tidak ikut dijual." />
+                              </span>
+                            </th>
+                            <th className="px-2 py-2 text-right font-normal">
+                              <span className="whitespace-nowrap">
+                                Hilang <Hint text="Barang yang seharusnya ikut kembali tapi tidak ada di paket. Dicatat di laporan Barang Hilang." />
+                              </span>
+                            </th>
+                            <th className="px-2 py-2 font-normal">
+                              Lokasi{" "}
+                              <span className="whitespace-nowrap">
+                                Bin{" "}
+                                <Hint text="Bin tempat barang layak jual ditaruh. Otomatis terisi bin utama lokasi tetap SKU (Inventori > SKU per Gudang); kosong = masuk sebagai stok Tanpa bin." />
+                              </span>
+                            </th>
+                            <th className="px-2 py-2 font-normal">
+                              Alasan{" "}
+                              <span className="whitespace-nowrap">
+                                * <Hint text="Alasan pembeli mengembalikan barang. Dipakai untuk analisis retur." />
+                              </span>
+                            </th>
+                          </>
+                        )}
                         <th className="px-2 py-2 font-normal">
                           <span className="whitespace-nowrap">
                             Foto <Hint text="Foto kondisi barang sebagai bukti, misalnya untuk klaim ke marketplace atau supplier." />
@@ -520,15 +593,27 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                       {rows.map((item, index) => {
                         const showLocation = int(item.qty_good) > 0 || !item.line;
                         const photo = item.preview || item.photo_url;
+                        const balanced = checkedOf(item) === int(item.qty_received);
                         return (
-                          <tr key={item.key} className={clsx("align-top", source === "order" && !qtyOf(item) && "opacity-60")} data-testid="item-row">
+                          <tr key={item.key} className={clsx("align-top", source === "order" && !inspection && !qtyOf(item) && "opacity-60")} data-testid="item-row">
                             <td className="py-1.5 pr-2">
                               {item.line ? (
                                 <div className="min-w-56 pt-1">
                                   <input type="hidden" name={`items[${index}][sales_order_item_id]`} value={item.sales_order_item_id} />
+                                  {inspection && <input type="hidden" name={`items[${index}][product_variant_id]`} value={item.product_variant_id} />}
                                   <p className="font-mono font-medium text-slate-900">{item.line.sku}</p>
                                   <p className="text-xs text-slate-500">{item.line.label.split(" · ").slice(1).join(" · ")}</p>
                                   {item.line.bundle && <p className="text-xs text-violet-600">Isi paket {item.line.bundle}</p>}
+                                </div>
+                              ) : inspection ? (
+                                <div className="min-w-56 pt-1">
+                                  <input type="hidden" name={`items[${index}][product_variant_id]`} value={item.product_variant_id} />
+                                  {source === "order" && (
+                                    <p className="mb-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                                      <ExclamationTriangleIcon className="size-3.5" /> Di luar pesanan
+                                    </p>
+                                  )}
+                                  <p className="font-medium text-slate-900">{variantLabel(item.product_variant_id)}</p>
                                 </div>
                               ) : (
                                 <div>
@@ -556,67 +641,105 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                                 <span className="inline-block pt-1.5 tabular-nums text-slate-600">{item.line ? item.line.shipped : "—"}</span>
                               </td>
                             )}
-                            {(["qty_good", "qty_damaged", "qty_missing"] as const).map((field) => {
-                              const disabled = field === "qty_missing" && !item.line && source === "order";
-                              return (
-                                <td key={field} className="px-2 py-1.5">
+                            <td className="px-2 py-1.5">
+                              {inspection ? (
+                                <>
+                                  <input type="hidden" name={`items[${index}][qty_received]`} value={item.qty_received} />
+                                  <span className={clsx("inline-block w-16 pt-1.5 text-right font-medium tabular-nums", balanced ? "text-slate-900" : "text-amber-600")} data-testid="qty-received">
+                                    {int(item.qty_received)}
+                                  </span>
+                                  {!balanced && (
+                                    <p className="mt-0.5 text-[11px] whitespace-nowrap text-amber-600">
+                                      kondisi {checkedOf(item)} / {int(item.qty_received)}
+                                    </p>
+                                  )}
+                                </>
+                              ) : (
+                                <>
                                   <input
                                     type="number"
                                     min={0}
                                     step={1}
-                                    className={clsx("form-input w-16 text-right", err(`items.${index}.${field}`) && "form-input-error")}
-                                    name={`items[${index}][${field}]`}
-                                    value={item[field]}
+                                    className={clsx("form-input w-16 text-right", err(`items.${index}.qty_received`) && "form-input-error")}
+                                    name={`items[${index}][qty_received]`}
+                                    value={item.qty_received}
                                     placeholder="0"
-                                    disabled={disabled}
-                                    title={disabled ? "Barang di luar pesanan tidak bisa hilang" : undefined}
-                                    aria-label={field === "qty_good" ? "Layak jual" : field === "qty_damaged" ? "Rusak" : "Hilang"}
-                                    onChange={(e) => update(item.key, { [field]: e.target.value })}
+                                    aria-label="Datang"
+                                    onChange={(e) => update(item.key, { qty_received: e.target.value })}
                                   />
-                                  <RowError message={err(`items.${index}.${field}`)} />
-                                </td>
-                              );
-                            })}
-                            <td className="px-2 py-1.5">
-                              {showLocation ? (
+                                  <RowError message={err(`items.${index}.qty_received`)} />
+                                </>
+                              )}
+                            </td>
+                            {inspection &&
+                              (["qty_good", "qty_packaging_damaged", "qty_damaged", "qty_missing"] as const).map((field) => {
+                                const disabled = field === "qty_missing" && !item.line && source === "order";
+                                const label = { qty_good: "Layak jual", qty_packaging_damaged: "Kemasan rusak", qty_damaged: "Rusak", qty_missing: "Hilang" }[field];
+                                return (
+                                  <td key={field} className="px-2 py-1.5">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step={1}
+                                      className={clsx("form-input w-16 text-right", err(`items.${index}.${field}`) && "form-input-error")}
+                                      name={`items[${index}][${field}]`}
+                                      value={item[field]}
+                                      placeholder="0"
+                                      disabled={disabled}
+                                      title={disabled ? "Barang di luar pesanan tidak bisa hilang" : undefined}
+                                      aria-label={label}
+                                      onChange={(e) => update(item.key, { [field]: e.target.value })}
+                                    />
+                                    <RowError message={err(`items.${index}.${field}`)} />
+                                  </td>
+                                );
+                              })}
+                            {inspection && (
+                              <td className="px-2 py-1.5">
+                                {showLocation ? (
+                                  <SelectInput
+                                    className={clsx("form-input min-w-32", err(`items.${index}.warehouse_location_id`) && "form-input-error")}
+                                    name={`items[${index}][warehouse_location_id]`}
+                                    value={item.warehouse_location_id}
+                                    aria-label="Lokasi bin"
+                                    onChange={(e) => update(item.key, { warehouse_location_id: e.target.value })}
+                                  >
+                                    <option value="">Tanpa bin</option>
+                                    {locations.map((l) => (
+                                      <option key={l.id} value={l.id}>
+                                        {l.code}
+                                      </option>
+                                    ))}
+                                  </SelectInput>
+                                ) : (
+                                  <span className="inline-block pt-1.5 text-xs text-slate-400">—</span>
+                                )}
+                                <RowError message={err(`items.${index}.warehouse_location_id`)} />
+                              </td>
+                            )}
+                            {inspection && (
+                              <td className="px-2 py-1.5">
                                 <SelectInput
-                                  className={clsx("form-input min-w-32", err(`items.${index}.warehouse_location_id`) && "form-input-error")}
-                                  name={`items[${index}][warehouse_location_id]`}
-                                  value={item.warehouse_location_id}
-                                  aria-label="Lokasi bin"
-                                  onChange={(e) => update(item.key, { warehouse_location_id: e.target.value })}
+                                  className={clsx("form-input w-44", err(`items.${index}.reason`) && "form-input-error")}
+                                  name={`items[${index}][reason]`}
+                                  value={item.reason}
+                                  aria-label="Alasan"
+                                  onChange={(e) => update(item.key, { reason: e.target.value })}
                                 >
-                                  <option value="">Tanpa bin</option>
-                                  {locations.map((l) => (
-                                    <option key={l.id} value={l.id}>
-                                      {l.code}
+                                  <option value="">Pilih alasan</option>
+                                  {options.reasons.map((o) => (
+                                    <option key={o.value} value={o.value}>
+                                      {o.label}
                                     </option>
                                   ))}
                                 </SelectInput>
-                              ) : (
-                                <span className="inline-block pt-1.5 text-xs text-slate-400">—</span>
-                              )}
-                              <RowError message={err(`items.${index}.warehouse_location_id`)} />
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <SelectInput
-                                className={clsx("form-input w-44", err(`items.${index}.reason`) && "form-input-error")}
-                                name={`items[${index}][reason]`}
-                                value={item.reason}
-                                aria-label="Alasan"
-                                onChange={(e) => update(item.key, { reason: e.target.value })}
-                              >
-                                <option value="">Pilih alasan</option>
-                                {options.reasons.map((o) => (
-                                  <option key={o.value} value={o.value}>
-                                    {o.label}
-                                  </option>
-                                ))}
-                              </SelectInput>
-                              <RowError message={err(`items.${index}.reason`)} />
-                            </td>
+                                <RowError message={err(`items.${index}.reason`)} />
+                              </td>
+                            )}
                             <td className="px-2 py-1.5">
                               <input type="hidden" name={`items[${index}][photo_path]`} value={item.photo_path} />
+                              {!inspection && <input type="hidden" name={`items[${index}][reason]`} value={item.reason} />}
+                              {!inspection && <input type="hidden" name={`items[${index}][warehouse_location_id]`} value={item.warehouse_location_id} />}
                               <div className="flex items-center gap-2">
                                 {photo && (
                                   <a href={photo} target="_blank" rel="noreferrer" className="block size-9 shrink-0 overflow-hidden rounded-md border border-slate-200">
@@ -666,7 +789,7 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                               />
                             </td>
                             <td className="py-1.5 pl-2">
-                              {(source === "manual" ? manualRows.length > 1 : !item.line) && (
+                              {!inspection && (source === "manual" ? manualRows.length > 1 : !item.line) && (
                                 <button type="button" className="btn-icon hover:bg-rose-50 hover:text-rose-600" title="Hapus baris" onClick={() => removeRow(item)}>
                                   <TrashIcon className="size-5" />
                                 </button>
@@ -681,16 +804,25 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                         <td className="py-2 pr-2 text-right" colSpan={source === "order" ? 2 : 1}>
                           Total
                         </td>
-                        <td className="px-2 py-2 text-right font-medium tabular-nums text-emerald-700" data-testid="total-good">
-                          {totals.good}
+                        <td className="px-2 py-2 text-right font-medium tabular-nums text-slate-900" data-testid="total-received">
+                          {totals.received}
                         </td>
-                        <td className="px-2 py-2 text-right font-medium tabular-nums text-rose-600">{totals.damaged}</td>
-                        <td className="px-2 py-2 text-right font-medium tabular-nums text-amber-600">{totals.missing}</td>
-                        <td colSpan={5} />
+                        {inspection && (
+                          <>
+                            <td className="px-2 py-2 text-right font-medium tabular-nums text-emerald-700" data-testid="total-good">
+                              {totals.good}
+                            </td>
+                            <td className="px-2 py-2 text-right font-medium tabular-nums text-orange-600">{totals.packaging}</td>
+                            <td className="px-2 py-2 text-right font-medium tabular-nums text-rose-600">{totals.damaged}</td>
+                            <td className="px-2 py-2 text-right font-medium tabular-nums text-amber-600">{totals.missing}</td>
+                            <td colSpan={2} />
+                          </>
+                        )}
+                        <td colSpan={3} />
                       </tr>
                     </tfoot>
                   </table>
-                  {source === "manual" ? (
+                  {inspection ? null : source === "manual" ? (
                     <button type="button" className="btn-secondary mt-3" onClick={() => setManualRows((list) => [...list, inherit(list[list.length - 1])])}>
                       <PlusIcon className="size-5" /> Tambah Baris
                     </button>
@@ -701,15 +833,23 @@ export function ReturnFormView({ data }: { data: ReturnForm }) {
                       </button>
                       <p className="text-xs text-slate-500">
                         Untuk kelebihan kiriman atau barang lain yang ikut di paket retur. Scan barang yang tidak ada di pesanan juga otomatis masuk ke sini. Tidak mengurangi sisa retur pesanan, tetap
-                        masuk stok saat diterima.
+                        masuk stok saat difinalisasi.
                       </p>
                     </div>
                   )}
-                  <p className="mt-3 text-xs text-slate-500">
-                    Hanya jumlah <span className="font-medium">Layak Jual</span> yang masuk lagi ke stok. Barang <span className="font-medium">Rusak</span> masuk ke Stok Rusak gudang (tidak ikut
-                    dijual), lalu bisa diretur, dimusnahkan, diperbaiki atau dirakit. <span className="font-medium">Hilang</span> untuk barang yang seharusnya ikut kembali tapi tidak ada di paket
-                    (bahan klaim ke Shopee / kurir); alasannya otomatis &quot;Tidak ada di paket&quot;. Tanpa lokasi bin, barang masuk sebagai stok &quot;Tanpa bin&quot;.
-                  </p>
+                  {inspection ? (
+                    <p className="mt-3 text-xs text-slate-500">
+                      Hanya jumlah <span className="font-medium">Layak Jual</span> yang masuk lagi ke stok. <span className="font-medium">Kemasan Rusak</span> dan{" "}
+                      <span className="font-medium">Rusak</span> masuk ke Stok Rusak gudang (tidak ikut dijual), lalu bisa dikemas ulang, diretur, dimusnahkan, diperbaiki atau dirakit.{" "}
+                      <span className="font-medium">Hilang</span> untuk barang yang seharusnya ikut kembali tapi tidak ada di paket (bahan klaim ke Shopee / kurir); alasannya otomatis &quot;Tidak ada
+                      di paket&quot;. Tanpa lokasi bin, barang masuk sebagai stok &quot;Tanpa bin&quot;.
+                    </p>
+                  ) : (
+                    <p className="mt-3 text-xs text-slate-500">
+                      Tahap ini hanya menghitung barang yang ada di paket, lalu paket ditaruh di meja retur. Kondisi (layak jual / kemasan rusak / rusak / hilang), bin dan alasan diisi di tahap{" "}
+                      <span className="font-medium">Inspeksi</span>. Stok baru berubah saat <span className="font-medium">Finalisasi</span>.
+                    </p>
+                  )}
                 </div>
               </div>
             )}

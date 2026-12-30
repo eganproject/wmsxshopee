@@ -1,5 +1,5 @@
 @php
-    $totals = ['good' => $return->items->sum('qty_good'), 'damaged' => $return->items->sum('qty_damaged'), 'missing' => $return->items->sum('qty_missing')];
+    $totals = ['good' => $return->items->sum('qty_good'), 'damaged' => $return->items->sum('qty_damaged') + $return->items->sum('qty_packaging_damaged'), 'missing' => $return->items->sum('qty_missing')];
     $confirmMessage = "{$totals['good']} barang layak jual akan masuk stok"
         .($totals['damaged'] ? ", {$totals['damaged']} barang rusak masuk Stok Rusak" : '')
         .($totals['missing'] ? ", {$totals['missing']} barang hilang dicatat tanpa menambah stok" : '')
@@ -17,7 +17,7 @@
 
     <x-page-header :title="$return->number" :description="'Retur dari '.$return->sender_name.($return->order ? ' · '.$return->order->number : ' · tanpa pesanan')" icon="heroicon-o-arrow-uturn-left">
         <a href="{{ route('sales.returns.index') }}" class="btn-secondary"><x-heroicon-o-arrow-left class="size-5" /> Kembali</a>
-        @if ($return->isDraft())
+        @if ($return->isOpen())
             @can('returns.delete')
                 <form id="delete-return" method="POST" action="{{ route('sales.returns.destroy', $return) }}">@csrf @method('DELETE')</form>
                 <button type="button" class="btn-secondary hover:text-rose-600"
@@ -25,14 +25,16 @@
                     <x-heroicon-o-trash class="size-5" /> Hapus
                 </button>
             @endcan
-            @can('returns.create')
-                <a href="{{ route('sales.returns.edit', $return) }}" class="btn-secondary"><x-heroicon-o-pencil-square class="size-5" /> Edit</a>
-            @endcan
-            @can('returns.receive')
-                <form id="receive-return" method="POST" action="{{ route('sales.returns.receive', $return) }}">@csrf</form>
+            @if ($return->isDraft())
+                @can('returns.create')
+                    <a href="{{ route('sales.returns.edit', $return) }}" class="btn-secondary"><x-heroicon-o-pencil-square class="size-5" /> Edit</a>
+                @endcan
+            @endif
+            @can('returns.finalize')
+                <form id="receive-return" method="POST" action="{{ route('sales.returns.finalize', $return) }}">@csrf</form>
                 <button type="button" class="btn-primary"
-                        @click="$dispatch('confirm', { form: 'receive-return', title: 'Terima retur?', message: @js($confirmMessage), confirmText: 'Terima', variant: 'primary' })">
-                    <x-heroicon-o-check class="size-5" /> Terima
+                        @click="$dispatch('confirm', { form: 'receive-return', title: 'Finalisasi retur?', message: @js($confirmMessage), confirmText: 'Finalisasi', variant: 'primary' })">
+                    <x-heroicon-o-check class="size-5" /> Finalisasi
                 </button>
             @endcan
         @endif
@@ -47,7 +49,7 @@
         <div class="card p-4">
             <p class="text-xs text-slate-500">Rusak (masuk Stok <span class="whitespace-nowrap">Rusak) <x-hint text="Barang rusak / cacat. Masuk ke Stok Rusak gudang dan tidak ikut dijual." /></span></p>
             <p @class(['mt-1 text-2xl font-semibold tabular-nums', 'text-rose-600' => $totals['damaged'] > 0, 'text-slate-400' => ! $totals['damaged']])>{{ number_format($totals['damaged'], 0, ',', '.') }}</p>
-            @if ($totals['damaged'] && ! $return->isDraft())
+            @if ($totals['damaged'] && $return->isFinal())
                 @can('damaged.view')
                     <a href="{{ route('inventory.damaged.index', ['warehouse' => $return->warehouse_id]) }}" class="text-xs text-brand-600 hover:underline">Lihat Stok Rusak</a>
                 @endcan
@@ -66,7 +68,7 @@
                     <p class="mt-1 font-mono text-lg font-semibold text-slate-900">{{ $return->movement->number }}</p>
                 @endcan
             @else
-                <p class="mt-1 text-sm text-slate-400">{{ $return->isDraft() ? 'Dibuat saat retur diterima' : 'Tidak ada (tidak ada yang layak jual)' }}</p>
+                <p class="mt-1 text-sm text-slate-400">{{ $return->isOpen() ? 'Dibuat saat retur difinalisasi' : 'Tidak ada (tidak ada yang layak jual)' }}</p>
             @endif
         </div>
     </div>
@@ -214,8 +216,8 @@
     </div>
 
     <p class="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
-        @if ($return->isDraft())
-            <x-heroicon-o-information-circle class="size-4" /> Stok belum bertambah. Klik Terima setelah barang dicek dan barang layak jual ditaruh di lokasi bin.
+        @if ($return->isOpen())
+            <x-heroicon-o-information-circle class="size-4" /> Stok belum berubah. Isi kondisi barang (inspeksi) lewat Edit, lalu klik Finalisasi setelah barang layak jual ditaruh di lokasi bin.
         @else
             <x-heroicon-o-lock-closed class="size-4" /> Retur yang sudah diterima tidak bisa diubah. Untuk koreksi, catat penyesuaian stok.
         @endif

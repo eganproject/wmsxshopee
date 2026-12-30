@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import clsx from "clsx";
-import { ArrowUturnLeftIcon, EyeIcon, PencilSquareIcon, PlusIcon, PrinterIcon } from "@heroicons/react/24/outline";
+import { ArrowUturnLeftIcon, CheckIcon, ClipboardDocumentCheckIcon, EyeIcon, PencilSquareIcon, PlusIcon, PrinterIcon } from "@heroicons/react/24/outline";
 import type { ReturnList } from "@/lib/types";
 import { withQuery } from "@/lib/query";
 import { num } from "@/lib/format";
@@ -10,18 +10,22 @@ import { Hint } from "@/components/ui/hint";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AppLink } from "@/components/ui/app-link";
-import { ListFilters, ListFooter } from "@/components/master/list-tools";
-import { DocStatusBadge } from "@/components/inventory/doc-shared";
+import { ListFilters, ListFooter, SelectAllHeader, SelectCell, useSelection } from "@/components/master/list-tools";
+import { DocAction, DocStatusBadge } from "@/components/inventory/doc-shared";
 import { SelectInput } from "@/components/ui/select-input";
 import { DateInput } from "@/components/ui/date-input";
 
 export const RETURNS_PATH = "/retur";
 const th = "h-8 px-4 py-0 font-normal";
 
-/** Daftar Retur Penjualan (padanan sales/returns/index.blade.php). */
+/** Daftar Retur Penjualan (padanan sales/returns/index.blade.php) + finalisasi massal retur yang sudah dicek. */
 export function ReturnsView({ data }: { data: ReturnList }) {
   const { query } = data;
   const submitOnChange = (e: React.ChangeEvent<HTMLInputElement>) => e.currentTarget.form?.requestSubmit();
+  // Hanya retur tahap "Sudah Dicek" yang bisa difinalisasi, dan hanya oleh yang punya izin finalisasi.
+  const finalizable = data.can.finalize ? data.rows.filter((r) => r.is_inspected).map((r) => r.id) : [];
+  const selection = useSelection(finalizable);
+  const stageHint = data.stages.map((s) => `${s.label}: ${s.hint}`).join(" ");
 
   return (
     <div className="card">
@@ -77,11 +81,38 @@ export function ReturnsView({ data }: { data: ReturnList }) {
         )}
         <span className="text-xs text-slate-500">Dokumen pengecekan: tiap retur dengan rincian barang, kolom cek dan catatan.</span>
       </div>
+      {selection.selected.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 bg-slate-50 px-4 py-2 text-sm" data-testid="selection-bar">
+          <span className="text-slate-600">
+            <span className="font-semibold text-slate-900">{selection.selected.length}</span> retur dipilih
+          </span>
+          <DocAction
+            url="/api/sales/returns/finalize"
+            body={{ returns: selection.selected }}
+            className="btn-primary"
+            confirm={{
+              title: `Finalisasi ${selection.selected.length} retur?`,
+              message: "Barang layak jual masuk stok di bin yang diisi saat inspeksi, kemasan rusak dan rusak masuk Stok Rusak. Dokumen terkunci setelah finalisasi.",
+              confirmText: "Finalisasi",
+              variant: "primary",
+            }}
+            label={
+              <>
+                <CheckIcon className="size-5" /> Finalisasi ({selection.selected.length})
+              </>
+            }
+          />
+          <button type="button" className="text-slate-500 hover:text-slate-900" onClick={selection.clear}>
+            Batalkan pilihan
+          </button>
+        </div>
+      )}
 
       <div className="overflow-x-auto">
         <table className="min-w-full text-sm">
           <thead className="bg-slate-50 text-left text-[13px] text-slate-500">
             <tr>
+              {finalizable.length > 0 && <SelectAllHeader checked={selection.allSelected} onChange={selection.toggleAll} />}
               <th className={th}>No.</th>
               <th className={th}>Tanggal</th>
               <th className={th}>
@@ -98,6 +129,11 @@ export function ReturnsView({ data }: { data: ReturnList }) {
               </th>
               <th className={th}>Gudang</th>
               <th className={`${th} text-right`}>
+                <span className="whitespace-nowrap">
+                  Datang <Hint text="Jumlah barang yang ada di paket, dihitung saat barang datang." />
+                </span>
+              </th>
+              <th className={`${th} text-right`}>
                 Layak{" "}
                 <span className="whitespace-nowrap">
                   Jual <Hint text="Barang dalam kondisi baik yang masuk lagi ke stok jual di lokasi bin." />
@@ -105,7 +141,7 @@ export function ReturnsView({ data }: { data: ReturnList }) {
               </th>
               <th className={`${th} text-right`}>
                 <span className="whitespace-nowrap">
-                  Rusak <Hint text="Barang rusak / cacat. Masuk ke Stok Rusak gudang dan tidak ikut dijual." />
+                  Rusak <Hint text="Barang rusak / cacat atau kemasan rusak. Masuk ke Stok Rusak gudang dan tidak ikut dijual." />
                 </span>
               </th>
               <th className={`${th} text-right`}>
@@ -115,7 +151,7 @@ export function ReturnsView({ data }: { data: ReturnList }) {
               </th>
               <th className={th}>
                 <span className="whitespace-nowrap">
-                  Status <Hint text="Draft: stok belum berubah dan masih bisa diubah. Diterima: stok sudah diperbarui dan dokumen terkunci." />
+                  Tahap <Hint text={stageHint} />
                 </span>
               </th>
               <th className={`${th} text-right`}>Aksi</th>
@@ -124,6 +160,12 @@ export function ReturnsView({ data }: { data: ReturnList }) {
           <tbody className="divide-y divide-slate-100">
             {data.rows.map((r) => (
               <tr key={r.id} className="hover:bg-slate-50/60" data-testid="return-row">
+                {finalizable.length > 0 &&
+                  (r.is_inspected ? (
+                    <SelectCell checked={selection.isSelected(r.id)} onChange={() => selection.toggle(r.id)} />
+                  ) : (
+                    <td className="w-10 py-2.5 pr-0 pl-4" title={r.is_draft ? "Belum diinspeksi" : "Sudah final"} />
+                  ))}
                 <td className="px-4 py-2.5 font-mono font-medium text-slate-900">
                   <AppLink href={r.url} className="hover:text-brand-600">
                     {r.number}
@@ -149,17 +191,30 @@ export function ReturnsView({ data }: { data: ReturnList }) {
                 <td className="cell-wrap px-4 py-2.5 text-slate-700">{r.sender}</td>
                 <td className="px-4 py-2.5 font-mono text-xs text-slate-600">{r.tracking ?? "—"}</td>
                 <td className="px-4 py-2.5 text-slate-600">{r.warehouse}</td>
-                <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">{num(r.good)}</td>
-                <td className={clsx("px-4 py-2.5 text-right tabular-nums", r.damaged > 0 ? "text-rose-600" : "text-slate-400")}>{num(r.damaged)}</td>
-                <td className={clsx("px-4 py-2.5 text-right tabular-nums", r.missing > 0 ? "font-medium text-amber-600" : "text-slate-400")}>{num(r.missing)}</td>
+                <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">{num(r.received)}</td>
+                <td className={clsx("px-4 py-2.5 text-right tabular-nums", r.is_draft ? "text-slate-300" : "text-slate-700")}>{r.is_draft ? "—" : num(r.good)}</td>
+                <td className={clsx("px-4 py-2.5 text-right tabular-nums", r.is_draft ? "text-slate-300" : r.damaged > 0 ? "text-rose-600" : "text-slate-400")}>{r.is_draft ? "—" : num(r.damaged)}</td>
+                <td className={clsx("px-4 py-2.5 text-right tabular-nums", r.is_draft ? "text-slate-300" : r.missing > 0 ? "font-medium text-amber-600" : "text-slate-400")}>
+                  {r.is_draft ? "—" : num(r.missing)}
+                </td>
                 <td className="px-4 py-2.5">
                   <DocStatusBadge status={r.status} />
                 </td>
                 <td className="px-4 py-2.5">
                   <div className="flex justify-end gap-1">
                     {r.is_draft && data.can.create && (
-                      <AppLink href={r.edit_url} className="btn-icon" title="Edit">
+                      <AppLink href={r.edit_url} className="btn-icon" title="Edit barang datang">
                         <PencilSquareIcon className="size-5" />
+                      </AppLink>
+                    )}
+                    {r.stage < 3 && data.can.inspect && (
+                      <AppLink
+                        href={r.inspect_url}
+                        className={clsx("btn-icon", r.is_draft && "text-sky-600")}
+                        title={r.is_draft ? "Inspeksi (isi kondisi barang)" : "Ubah hasil inspeksi"}
+                        data-testid="inspect-link"
+                      >
+                        <ClipboardDocumentCheckIcon className="size-5" />
                       </AppLink>
                     )}
                     <AppLink href={r.url} className="btn-icon" title="Lihat detail">
@@ -170,7 +225,7 @@ export function ReturnsView({ data }: { data: ReturnList }) {
               </tr>
             ))}
             {data.rows.length === 0 && (
-              <EmptyState colSpan={11} icon={ArrowUturnLeftIcon} title="Belum ada retur penjualan" description="Scan resi paket yang kembali untuk mencatat retur.">
+              <EmptyState colSpan={finalizable.length > 0 ? 13 : 12} icon={ArrowUturnLeftIcon} title="Belum ada retur penjualan" description="Scan resi paket yang kembali untuk mencatat retur.">
                 {data.can.create && (
                   <Link href={`${RETURNS_PATH}/baru`} className="btn-primary">
                     <PlusIcon className="size-5" /> Buat Retur

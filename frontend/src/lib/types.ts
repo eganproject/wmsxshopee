@@ -3254,13 +3254,17 @@ export type ReturnRow = {
     sender: string;
     tracking: string | null;
     warehouse: string;
+    received: number;
     good: number;
     damaged: number;
     missing: number;
     status: DocStatus;
+    stage: number;
     is_draft: boolean;
+    is_inspected: boolean;
     url: string;
     edit_url: string;
+    inspect_url: string;
 };
 
 export type ReturnList = {
@@ -3273,9 +3277,19 @@ export type ReturnList = {
     };
     rows: ReturnRow[];
     pagination: Pagination;
-    urls: { create: string; create_manual: string; export: string; print: string; print_today: string };
-    can: { create: boolean };
+    urls: {
+        create: string;
+        create_manual: string;
+        export: string;
+        print: string;
+        print_today: string;
+    };
+    can: { create: boolean; inspect: boolean; finalize: boolean };
+    stages: { key: ReturnStage; label: string; hint: string }[];
+    finalize_url: string;
 };
+/** Tahap retur: draft = Barang Datang, inspected = Sudah Dicek, received = Selesai (stok berubah). */
+export type ReturnStage = "draft" | "inspected" | "received";
 
 export type ReturnOrderLine = {
     id: number;
@@ -3308,7 +3322,9 @@ export type ReturnLookup = { matched_tracking: boolean; orders: ReturnOrder[] };
 export type ReturnItemInput = {
     sales_order_item_id: string;
     product_variant_id: string;
+    qty_received: string | number;
     qty_good: string | number;
+    qty_packaging_damaged: string | number;
     qty_damaged: string | number;
     qty_missing: string | number;
     warehouse_location_id: string;
@@ -3322,8 +3338,11 @@ export type ReturnForm = {
     locked: boolean;
     message?: string;
     redirect?: string;
+    /** arrival = tahap 1 (jumlah datang), inspection = tahap 2 (kondisi per barang). */
+    stage: "arrival" | "inspection";
     record: {
         id: number | null;
+        status: ReturnStage;
         number: string | null;
         source: "order" | "manual";
         warehouse_id: number | null;
@@ -3347,8 +3366,8 @@ export type ReturnForm = {
         today: string;
         number_example: string;
     };
-    can: { receive: boolean };
-    urls: { back: string };
+    can: { inspect: boolean; finalize: boolean };
+    urls: { back: string; inspect: string | null };
 };
 
 export type ReturnDetail = {
@@ -3356,7 +3375,10 @@ export type ReturnDetail = {
         id: number;
         number: string;
         status: DocStatus;
+        stage: number;
         is_draft: boolean;
+        is_inspected: boolean;
+        is_final: boolean;
         date: string;
         source: "order" | "manual";
         sender: string;
@@ -3371,9 +3393,17 @@ export type ReturnDetail = {
         damaged_url: string | null;
         creator: string | null;
         created_at: string;
+        inspector: string | null;
+        inspected_at: string | null;
         receiver: string | null;
         received_at: string | null;
-        totals: { good: number; damaged: number; missing: number };
+        totals: {
+            received: number;
+            good: number;
+            packaging_damaged: number;
+            damaged: number;
+            missing: number;
+        };
     };
     items: {
         no: number;
@@ -3384,15 +3414,25 @@ export type ReturnDetail = {
         unit: string | null;
         bundle: string | null;
         outside_order: boolean;
+        received: number;
         good: number;
+        packaging_damaged: number;
         damaged: number;
         missing: number;
+        /** Kondisi sudah lengkap (jumlah cocok & alasan terisi). */
+        checked: boolean;
         location: string | null;
-        reason: string;
+        reason: string | null;
         notes: string | null;
     }[];
-    can: { edit: boolean; delete: boolean; receive: boolean };
-    urls: { list: string; edit: string };
+    can: {
+        edit: boolean;
+        delete: boolean;
+        inspect: boolean;
+        finalize: boolean;
+    };
+    stages: { key: ReturnStage; label: string; hint: string }[];
+    urls: { list: string; edit: string; inspect: string; finalize: string };
     history: ActivityHistoryData;
 };
 
