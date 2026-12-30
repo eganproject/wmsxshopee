@@ -30,8 +30,12 @@
                 <td @class(['px-5 py-3.5 text-right font-semibold tabular-nums', 'text-slate-900' => $stock->qty > 0, 'text-slate-400' => $stock->qty <= 0])>
                     {{ $fmt($stock->qty) }}
                     <span class="text-xs font-normal text-slate-500">{{ $stock->variant->product->unit->code }}</span>
-                    @if ($cartons = $stock->variant->cartonLabel((int) $stock->qty))
-                        <p class="text-xs font-normal text-slate-500">{{ $cartons }}</p>
+                    @if ($carton = $cartonInfo[$stock->id] ?? null)
+                        @if ($carton['url'])
+                            <a href="{{ $carton['url'] }}" class="block text-xs font-normal text-slate-600 hover:text-brand-700 hover:underline" title="Buka daftar Koli">{{ $carton['text'] }}</a>
+                        @else
+                            <p @class(['text-xs font-normal', 'text-slate-500' => $carton['count'] === 0, 'text-slate-700' => $carton['count'] > 0]) @if ($carton['count'] === 0) title="Perkiraan dari Isi per Koli di master produk" @endif>{{ $carton['text'] }}</p>
+                        @endif
                     @endif
                 </td>
                 <td @class(['px-5 py-3.5 text-right tabular-nums', 'text-sky-700' => $taken > 0, 'text-slate-400' => $taken === 0])>{{ $fmt($taken) }}</td>

@@ -43,6 +43,13 @@
                 <td @class(['px-5 py-3.5 text-right tabular-nums', 'text-slate-900' => $row->on_hand > 0, 'text-slate-400' => $row->on_hand <= 0])>
                     {{ $fmt($row->on_hand) }}
                     <p class="text-xs text-slate-500">{{ $row->location_count }} lokasi</p>
+                    @if ($carton = $cartonInfo[$row->id] ?? null)
+                        @if ($carton['url'])
+                            <a href="{{ $carton['url'] }}" class="block text-xs font-normal text-slate-600 hover:text-brand-700 hover:underline" title="Buka daftar Koli">{{ $carton['text'] }}</a>
+                        @else
+                            <p @class(['text-xs font-normal', 'text-slate-500' => $carton['count'] === 0, 'text-slate-700' => $carton['count'] > 0]) @if ($carton['count'] === 0) title="Perkiraan dari Isi per Koli di master produk" @endif>{{ $carton['text'] }}</p>
+                        @endif
+                    @endif
                 </td>
                 <td class="px-5 py-3.5 text-right tabular-nums">
                     @if ($row->reserved > 0)
@@ -60,9 +67,6 @@
                 <td @class(['px-5 py-3.5 text-right font-semibold tabular-nums', 'text-slate-900' => $row->available > 0, 'text-rose-600' => $row->available <= 0])>
                     {{ $fmt($row->available) }}
                     <span class="text-xs font-normal text-slate-500">{{ $unit }}</span>
-                    @if ($row->available > 0 && ($cartons = $row->cartonLabel((int) $row->available)))
-                        <p class="text-xs font-normal text-slate-500">{{ $cartons }}</p>
-                    @endif
                 </td>
                 <td class="px-5 py-3.5 text-right tabular-nums">
                     @if ($row->held > 0)

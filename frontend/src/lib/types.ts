@@ -820,6 +820,14 @@ export type StockStatus = {
     hint: string;
 };
 
+export type StockCartonInfo = {
+    count: number;
+    pcs: number;
+    loose: number;
+    text: string;
+    url: string | null;
+};
+
 export type StockVariantRow = {
     id: number;
     sku: string;
@@ -832,7 +840,8 @@ export type StockVariantRow = {
     reserved_waiting: number;
     reserved_picked: number;
     available: number;
-    cartons: string | null;
+    /** Koli nyata (tabel Koli) atau perkiraan dari Isi per Koli (count 0, text diawali ≈). */
+    carton: StockCartonInfo | null;
     held: number;
     sellable: number | null;
     minimum: number | null;
@@ -852,7 +861,7 @@ export type StockLocationRow = {
     warehouse: string;
     location: string | null;
     qty: number;
-    cartons: string | null;
+    carton: StockCartonInfo | null;
     picked: number;
     free: number;
     card_url: string;

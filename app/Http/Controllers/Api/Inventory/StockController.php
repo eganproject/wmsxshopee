@@ -80,10 +80,12 @@ class StockController extends Controller
         $query = $list->variantQuery();
         $rows = $query->with('product.unit')->orderBy('product_variants.sku')->paginate($list->perPage())->withQueryString();
         $sellable = $list->sellable($rows->pluck('id')->all());
+        $cartons = $list->cartonsByVariant($rows->pluck('id')->all());
+        $canViewCartons = request()->user()->can('cartons.view');
         $wh = $list->warehouseId;
 
         return [
-            'rows' => $rows->getCollection()->map(function (ProductVariant $row) use ($ordersUrl, $sellable, $wh) {
+            'rows' => $rows->getCollection()->map(function (ProductVariant $row) use ($ordersUrl, $sellable, $cartons, $canViewCartons, $wh) {
                 $status = StockOverview::status($row);
 
                 return [
@@ -98,7 +100,7 @@ class StockController extends Controller
                     'reserved_waiting' => (int) $row->reserved_waiting,
                     'reserved_picked' => (int) $row->reserved_picked,
                     'available' => (int) $row->available,
-                    'cartons' => $row->available > 0 ? $row->cartonLabel((int) $row->available) : null,
+                    'carton' => StockList::cartonInfo($cartons[$row->id] ?? null, (int) $row->on_hand, $row->on_hand > 0 ? $row->cartonLabel((int) $row->on_hand) : null, StockList::cartonsUrl($canViewCartons, $row->id, $wh)),
                     'held' => (int) $row->held,
                     'sellable' => $wh ? (int) ($sellable[$row->id] ?? 0) : null,
                     'minimum' => $row->minimum === null ? null : (int) $row->minimum,
@@ -119,11 +121,14 @@ class StockController extends Controller
         $totalQty = (int) $list->locationQuery()->sum('stocks.qty');
         $pickedQty = $list->pickedQty();
         $rows = $list->locationOrdered()->paginate($list->perPage())->withQueryString();
+        $cartons = $list->cartonsByStock($rows->getCollection());
+        $canViewCartons = request()->user()->can('cartons.view');
 
         return [
             'total_qty' => $totalQty,
-            'rows' => $rows->getCollection()->map(function (Stock $stock) use ($pickedQty) {
+            'rows' => $rows->getCollection()->map(function (Stock $stock) use ($pickedQty, $cartons, $canViewCartons) {
                 $taken = $pickedQty($stock);
+                $key = StockList::stockKey($stock->product_variant_id, $stock->warehouse_id, $stock->warehouse_location_id);
 
                 return [
                     'id' => $stock->id,
@@ -134,7 +139,7 @@ class StockController extends Controller
                     'warehouse' => $stock->warehouse->code,
                     'location' => $stock->location?->code,
                     'qty' => (int) $stock->qty,
-                    'cartons' => $stock->variant->cartonLabel((int) $stock->qty),
+                    'carton' => StockList::cartonInfo($cartons[$key] ?? null, (int) $stock->qty, $stock->variant->cartonLabel((int) $stock->qty), StockList::cartonsUrl($canViewCartons, $stock->product_variant_id, $stock->warehouse_id, $stock->warehouse_location_id)),
                     'picked' => $taken,
                     'free' => (int) $stock->qty - $taken,
                     'card_url' => Frontend::url('inventory.stock-card.index', array_filter([
