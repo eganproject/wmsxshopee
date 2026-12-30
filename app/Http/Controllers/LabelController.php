@@ -9,6 +9,7 @@ use App\Models\ProductVariant;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Models\WarehouseRack;
+use App\Models\WarehouseTransfer;
 use App\Models\WarehouseZone;
 use App\Support\Barcode;
 use App\Support\ScanCode;
@@ -175,6 +176,7 @@ class LabelController extends Controller
             'offset' => ['nullable', 'integer', 'min:0', 'max:200'],
             'preview' => ['boolean'],
             'receipt' => ['nullable', 'integer'],
+            'transfer' => ['nullable', 'integer'],
             'cartons' => ['nullable', 'array', 'max:500'],
             'cartons.*' => ['integer'],
             'copies' => ['nullable', 'integer', 'min:1', 'max:5'],
@@ -185,8 +187,13 @@ class LabelController extends Controller
         $cartons = Carton::query()
             ->with(['variant.product', 'warehouse:id,code', 'location:id,code', 'receipt:id,number,receipt_date', 'creator:id,name'])
             ->when(filled($options['receipt'] ?? null), fn ($q) => $q->where('goods_receipt_id', GoodsReceipt::query()->findOrFail($options['receipt'])->id))
+            // Koli yang tiba / dibuat lewat transfer antar gudang: label dicetak di gudang tujuan.
+            ->when(filled($options['transfer'] ?? null), function ($q) use ($options) {
+                $transfer = WarehouseTransfer::query()->findOrFail($options['transfer']);
+                $q->where('warehouse_transfer_id', $transfer->id)->where('warehouse_id', $transfer->to_warehouse_id);
+            })
             ->when(! empty($options['cartons']), fn ($q) => $q->whereIn('id', $options['cartons']))
-            ->when(! filled($options['receipt'] ?? null) && empty($options['cartons']), fn ($q) => $q->whereRaw('1 = 0'))
+            ->when(! filled($options['receipt'] ?? null) && ! filled($options['transfer'] ?? null) && empty($options['cartons']), fn ($q) => $q->whereRaw('1 = 0'))
             ->orderBy('id')
             ->get();
 

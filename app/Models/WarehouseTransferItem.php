@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class WarehouseTransferItem extends Model
 {
@@ -16,6 +17,7 @@ class WarehouseTransferItem extends Model
         'stock_request_item_id',
         'qty',
         'received_qty',
+        'qty_putaway',
         'notes',
     ];
 
@@ -24,6 +26,7 @@ class WarehouseTransferItem extends Model
         return [
             'qty' => 'integer',
             'received_qty' => 'integer',
+            'qty_putaway' => 'integer',
         ];
     }
 
@@ -57,5 +60,11 @@ class WarehouseTransferItem extends Model
     public function toLocation(): BelongsTo
     {
         return $this->belongsTo(WarehouseLocation::class, 'to_location_id');
+    }
+
+    /** Koli yang masuk gudang tujuan lewat baris ini: koli yang tiba utuh maupun koli baru dari baris pcs. */
+    public function arrivedCartons(): HasMany
+    {
+        return $this->hasMany(Carton::class, 'warehouse_transfer_item_id')->orderBy('id');
     }
 }

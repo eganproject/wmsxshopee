@@ -3,7 +3,7 @@
         @if (! $warehouse)
             <div class="banner warn"><x-m-icon name="alert" size="s" /><div><b>Belum ada gudang</b>Akun ini belum punya akses ke gudang mana pun.</div></div>
         @else
-            <div class="banner plain"><x-m-icon name="move" size="s" /><div>Barang yang sudah diterima menunggu di <b>Area Terima</b>. Buka dokumennya, scan koli atau SKU, lalu scan rak tujuan.</div></div>
+            <div class="banner plain"><x-m-icon name="move" size="s" /><div>Barang yang sudah diterima (dari supplier maupun transfer antar gudang) menunggu di <b>Area Terima</b>. Buka dokumennya, scan koli atau SKU, lalu scan rak tujuan.</div></div>
 
             <div class="h2">Menunggu putaway</div>
             @if ($queue->isEmpty())
@@ -14,13 +14,13 @@
             @else
                 <div class="card list">
                     @foreach ($queue as $row)
-                        <a href="{{ route('mobile.putaway.show', $row['receipt']) }}" class="it">
-                            <span class="thumb tone-amber"><x-m-icon name="move" /></span>
+                        <a href="{{ $row['receipt']['mobile_url'] }}" class="it">
+                            <span class="thumb {{ $row['receipt']['type'] === 'transfer' ? 'tone-info' : 'tone-amber' }}"><x-m-icon name="{{ $row['receipt']['type'] === 'transfer' ? 'truck' : 'move' }}" /></span>
                             <div class="grow" style="min-width:0">
-                                <div class="t mono" style="font-size:13px">{{ $row['receipt']->number }}</div>
-                                <div class="m truncate">{{ $row['receipt']->supplier?->name ?? '-' }} · {{ $row['receipt']->received_at?->translatedFormat('d M H.i') }}</div>
+                                <div class="t mono" style="font-size:13px">{{ $row['receipt']['number'] }}</div>
+                                <div class="m truncate">{{ $row['receipt']['subtitle'] ?? '-' }} · {{ $row['receipt']['received_at'] }}</div>
                             </div>
-                            <div class="num"><b>{{ $row['pending']['remaining'] }}</b><span class="chip warn">{{ count($row['pending']['cartons']) ? count($row['pending']['cartons']).' koli' : 'pcs sisa' }}</span></div>
+                            <div class="num"><b>{{ $row['remaining'] }}</b><span class="chip warn">{{ count($row['cartons']) ? count($row['cartons']).' koli' : 'pcs sisa' }}</span></div>
                         </a>
                     @endforeach
                 </div>

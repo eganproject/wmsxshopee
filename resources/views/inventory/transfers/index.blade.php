@@ -78,7 +78,7 @@
         <form method="GET" class="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-center">
             <div class="relative flex-1">
                 <x-heroicon-o-magnifying-glass class="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-slate-400" />
-                <input type="search" name="search" value="{{ request('search') }}" placeholder="Cari no. transfer atau referensi..." class="form-input pl-11">
+                <input type="search" name="search" value="{{ request('search') }}" placeholder="Cari no. transfer, surat jalan (SJ-…) atau referensi..." class="form-input pl-11">
             </div>
             <select name="status" class="form-input lg:w-48" onchange="this.form.submit()">
                 <option value="">Semua status</option>
@@ -118,6 +118,7 @@
                         <tr class="hover:bg-slate-50/60">
                             <td class="px-5 py-3.5 font-mono font-medium text-slate-900">
                                 <a href="{{ route('inventory.transfers.show', $transfer) }}" class="hover:text-brand-600">{{ $transfer->number }}</a>
+                                <p class="mt-0.5 text-xs font-normal text-slate-500" title="Nomor surat jalan">{{ $transfer->deliveryNoteNumber() }}</p>
                             </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-slate-600">{{ $transfer->transfer_date->format('d/m/Y') }}</td>
                             <td class="px-5 py-3.5 text-slate-600">{{ $transfer->fromWarehouse?->code }}</td>

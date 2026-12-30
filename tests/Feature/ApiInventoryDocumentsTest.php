@@ -87,6 +87,9 @@ class ApiInventoryDocumentsTest extends TestCase
         $list = $this->getJson('/api/inventory/receipts?status=draft')->assertOk();
         $this->assertSame($receipt->number, $list->json('rows.0.number'));
         $this->assertSame(15, $list->json('rows.0.received'));
+        // Kolom Barang: dua baris SKU sama digabung, qty = diterima + rusak.
+        $this->assertSame([['sku' => 'KAOS-M', 'qty' => 16]], collect($list->json('rows.0.items.items'))->map(fn ($i) => ['sku' => $i['sku'], 'qty' => $i['qty']])->all());
+        $this->assertSame(1, $list->json('rows.0.items.count'));
         $this->assertSame('Draft', $list->json('rows.0.status.label'));
         $this->assertTrue($list->json('filtered'));
 
@@ -104,7 +107,7 @@ class ApiInventoryDocumentsTest extends TestCase
         $this->assertSame(10, (int) Stock::where('warehouse_location_id', $this->binA->id)->sum('qty'));
 
         $show = $this->getJson("/api/inventory/receipts/{$receipt->id}")->assertOk();
-        $this->assertSame('Diterima', $show->json('receipt.status.label'));
+        $this->assertSame('Selesai', $show->json('receipt.status.label'));
         $this->assertSame(['ordered' => 12, 'received' => 10, 'damaged' => 1], $show->json('receipt.totals'));
         $this->assertSame(-1, $show->json('items.0.variance'));
         $this->assertNotNull($show->json('receipt.movement.number'));
@@ -181,7 +184,7 @@ class ApiInventoryDocumentsTest extends TestCase
         $viewer->givePermissionTo(['receipts.view', 'inventory.view']);
         $this->actingAs($viewer);
 
-        $this->getJson('/api/inventory/receipts')->assertOk();
+        $this->getJson('/api/inventory/receipts')->assertOk()->assertJsonStructure(['rows' => ['*' => ['items' => ['items', 'count', 'more']]]]);
         $this->getJson('/api/inventory/receipts/form')->assertForbidden();
         $this->getJson('/api/inventory/transfers')->assertOk();
         $this->getJson('/api/inventory/transfers/form')->assertForbidden();

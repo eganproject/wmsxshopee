@@ -256,7 +256,7 @@ class ReceiptPutawayApprovalTest extends TestCase
         $this->assertSame('pending_approval', $receipt->fresh()->status);
         $this->postJson("/api/inventory/receipts/{$receipt->id}/approve", ['note' => 'OK'])->assertOk()->assertJsonPath('type', 'success');
         $receipt->refresh();
-        $this->assertSame('received', $receipt->status);
+        $this->assertSame('completed', $receipt->status);
         $this->assertSame($this->admin->id, $receipt->approved_by);
         $this->assertSame(10, $this->qty($this->binA));
         $this->postJson("/api/inventory/receipts/{$receipt->id}/approve")->assertStatus(422);

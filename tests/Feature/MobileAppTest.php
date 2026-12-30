@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Models\WarehouseRack;
+use App\Models\WarehouseTransfer;
 use App\Models\WarehouseVariantLocation;
 use App\Models\WarehouseVariantSetting;
 use App\Models\WarehouseZone;
@@ -110,7 +111,7 @@ class MobileAppTest extends TestCase
     {
         $order = $this->order(['tracking_number' => 'RESI-1']);
 
-        foreach (['/m', '/m/qc', '/m/handover', '/m/receipts', '/m/receipts/create', '/m/opname', '/m/stock-check', '/m/returns', '/m/print', '/m/outbox', '/m/account', '/m/offline', '/m/tidy', '/m/sku-location', '/m/locations'] as $url) {
+        foreach (['/m', '/m/qc', '/m/handover', '/m/receipts', '/m/receipts/create', '/m/transfers', '/m/opname', '/m/stock-check', '/m/returns', '/m/print', '/m/outbox', '/m/account', '/m/offline', '/m/tidy', '/m/sku-location', '/m/locations'] as $url) {
             $this->get($url)->assertOk()->assertSee('name="warehouse-id" content="'.$this->warehouse->id.'"', false);
         }
 
@@ -124,6 +125,45 @@ class MobileAppTest extends TestCase
             ->assertJsonFragment(['sku' => 'KAOS-M', 'barcode' => '8991001'])
             ->assertJsonFragment(['code' => 'A01-01-01']);
         $this->getJson('/m/session')->assertOk()->assertJsonStructure(['csrf', 'user', 'warehouse_id', 'app' => ['versionCode', 'versionName', 'url']]);
+    }
+
+    public function test_incoming_transfer_can_be_received_from_android_by_scanning_the_delivery_note(): void
+    {
+        // Bogor mengirim 15 M (Bogor berstok lewat mutasi masuk) ke Jakarta; Jakarta punya lokasi tetap M di A01-01-01.
+        $bogor = Warehouse::create(['code' => 'BGR01', 'name' => 'Gudang Bogor', 'is_active' => true]);
+        app(StockService::class)->record(['type' => 'in', 'warehouse_id' => $bogor->id, 'movement_date' => now()->toDateString()], [
+            ['product_variant_id' => $this->kaosM->id, 'to_location_id' => null, 'qty' => 40],
+        ]);
+        WarehouseVariantLocation::create(['warehouse_id' => $this->warehouse->id, 'product_variant_id' => $this->kaosM->id, 'warehouse_location_id' => $this->bin->id, 'priority' => 1]);
+        $this->post('/inventory/transfers', ['from_warehouse_id' => $bogor->id, 'to_warehouse_id' => $this->warehouse->id, 'transfer_date' => now()->toDateString(), 'items' => [
+            ['product_variant_id' => $this->kaosM->id, 'from_location_id' => null, 'to_location_id' => null, 'qty' => 15],
+        ]])->assertSessionHasNoErrors();
+        $transfer = WarehouseTransfer::latest('id')->firstOrFail();
+
+        // Gudang aktif di HP = Jakarta (gudang tujuan). Beranda: tile Transfer Masuk dengan hitungan; daftar menampilkan kiriman; scan nomor SJ membuka halaman terima.
+        $this->withSession(['mobile_warehouse_id' => $this->warehouse->id]);
+        $this->get('/m')->assertOk()->assertSee('Transfer Masuk')->assertSee('1 perlu diterima');
+        $this->get('/m/transfers')->assertOk()->assertSee($transfer->number)->assertSee('BGR01');
+        $this->get('/m/scan?code='.$transfer->deliveryNoteNumber())->assertRedirect(route('mobile.transfers.show', $transfer));
+        $page = $this->get("/m/transfers/{$transfer->id}")->assertOk();
+        $page->assertSee('Terima di JKT01')->assertSee('KAOS-M');
+        // Bin saran dari lokasi tetap sudah terisi di konfigurasi baris.
+        $page->assertSee('to_location_id\u0022:'.$this->bin->id, false); // @js() merender kutip sebagai \u0022
+
+        // Terima 14 dari 15 dengan rak A01-01-01: stok masuk bin, transfer Selesai, kekurangan tercatat hilang.
+        $itemId = $transfer->items()->value('id');
+        $this->postJson("/m/transfers/{$transfer->id}/receive", ['items' => [$itemId => ['received_qty' => 14, 'to_location_id' => $this->bin->id]]])
+            ->assertOk()->assertJsonPath('status', 'completed')->assertJsonPath('awaits_putaway', false);
+        $this->assertSame(34, (int) Stock::withoutGlobalScope('warehouse_access')->where('warehouse_location_id', $this->bin->id)->where('product_variant_id', $this->kaosM->id)->sum('qty'));
+        $this->assertSame(14, (int) $transfer->fresh()->items()->value('received_qty'));
+
+        // Sudah diterima: tidak bisa diterima dua kali, pindah ke daftar "Sudah diterima".
+        $this->postJson("/m/transfers/{$transfer->id}/receive", ['items' => [$itemId => ['received_qty' => 1, 'to_location_id' => $this->bin->id]]])->assertStatus(422);
+        $this->get('/m/transfers')->assertOk()->assertSee('Sudah diterima')->assertDontSee('1 perlu diterima');
+
+        // Staf tanpa inventory.create hanya melihat; tanpa inventory.view ditolak.
+        $this->actingAs($this->staff(['mobile.access', 'inventory.view']))->get('/m/transfers')->assertOk();
+        $this->actingAs($this->staff(['mobile.access']))->get('/m/transfers')->assertForbidden();
     }
 
     public function test_download_page_links_the_latest_apk(): void
@@ -367,7 +407,7 @@ class MobileAppTest extends TestCase
             ->assertJsonPath('putaway.0.location', 'A01-01-01');
 
         $receipt = GoodsReceipt::firstOrFail();
-        $this->assertSame('received', $receipt->status);
+        $this->assertSame('completed', $receipt->status);
         $this->assertSame(25, (int) Stock::where('product_variant_id', $this->kaosL->id)->whereNull('warehouse_location_id')->value('qty'));
         $this->assertSame(23, (int) Stock::where('product_variant_id', $this->kaosM->id)->where('warehouse_location_id', $this->bin->id)->value('qty'));
         $this->get("/m/receipts/{$receipt->id}")->assertOk()->assertSee('Tanpa bin');
@@ -516,6 +556,29 @@ class MobileAppTest extends TestCase
         $adjustment = StockAdjustment::firstOrFail();
         $this->assertSame('pending', $adjustment->status);
         $this->assertSame(20, (int) Stock::where('product_variant_id', $this->kaosM->id)->where('warehouse_location_id', $this->bin->id)->value('qty'));
+    }
+
+    /** Cek Stok Rak: SKU yang tercatat Tanpa bin discan di rak -> dipindah dari Tanpa bin, bukan ditambah (stok tidak dobel). */
+    public function test_stock_check_moves_unbinned_stock_into_the_bin_instead_of_doubling(): void
+    {
+        // KAOS-L: 20 tanpa bin, 0 di A01-01-01. Petugas menghitung 20 di rak itu.
+        $this->postJson('/m/stock-check', [
+            'reason' => 'found',
+            'reference' => 'Cek rak A01-01-01',
+            'items' => [['product_variant_id' => $this->kaosL->id, 'warehouse_location_id' => $this->bin->id, 'qty' => 20]],
+        ])->assertOk()->assertJsonPath('pulled', 20);
+
+        $adjustment = StockAdjustment::firstOrFail();
+        $this->assertSame(2, $adjustment->items()->count());
+        $this->assertSame(-20, $adjustment->items()->whereNull('warehouse_location_id')->value('qty'));
+
+        $this->post(route('inventory.adjustments.approve', $adjustment))->assertSessionHasNoErrors();
+        $this->assertSame(20, (int) Stock::where('product_variant_id', $this->kaosL->id)->where('warehouse_location_id', $this->bin->id)->value('qty'));
+        $this->assertSame(0, (int) Stock::where('product_variant_id', $this->kaosL->id)->whereNull('warehouse_location_id')->value('qty'));
+        $this->assertSame(20, (int) Stock::where('product_variant_id', $this->kaosL->id)->sum('qty'));
+
+        // Isi rak dari server menyebut stok Tanpa bin per SKU supaya HP bisa memberi petunjuk.
+        $this->getJson('/m/stock-check/bin?code=A01-01-01')->assertOk()->assertJsonPath('items.0.unbinned', 0);
     }
 
     public function test_return_from_order_with_condition_and_photo(): void

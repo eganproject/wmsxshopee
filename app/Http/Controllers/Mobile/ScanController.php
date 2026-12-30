@@ -9,8 +9,8 @@ use App\Models\ProductVariant;
 use App\Models\SalesOrder;
 use App\Models\Stock;
 use App\Models\WarehouseLocation;
+use App\Models\WarehouseTransfer;
 use App\Support\Barcodes;
-use App\Support\Inventory\Cartons;
 use App\Support\ScanCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,6 +37,11 @@ class ScanController extends Controller
 
         if ($user->canAny(['sales.view', 'sales.fulfill', 'returns.create']) && ($order = SalesOrder::findByScan($code))) {
             return view('mobile.scan-order', ['order' => $order->load(['courier', 'warehouse', 'items.variant.product'])]);
+        }
+
+        // QR surat jalan (tautan /t/{nomor}) atau nomor TAG / SJ → layar Transfer Masuk (terima / putaway / lihat).
+        if ($user->can('inventory.view') && preg_match('/^(?:'.WarehouseTransfer::PREFIX.'|'.WarehouseTransfer::DELIVERY_NOTE_PREFIX.')-/i', $code) && ($transfer = WarehouseTransfer::findByNumber($code))) {
+            return redirect()->route('mobile.transfers.show', $transfer);
         }
 
         // QR label koli (atau kode koli lama yang diimpor) → halaman koli di aplikasi.

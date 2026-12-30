@@ -95,9 +95,8 @@ class GoodsReceiptTest extends TestCase
         $this->post('/inventory/receipts', $this->payload(['action' => 'draft']))->assertSessionHasNoErrors();
 
         $numbers = GoodsReceipt::orderBy('id')->pluck('number')->all();
-        $prefix = 'GR'.now()->format('ym').'-';
-        $this->assertSame([$prefix.'001', $prefix.'002'], $numbers);
-        $this->assertLessThanOrEqual(10, strlen($numbers[0]));
+        $prefix = 'GR-'.now()->format('Ym').'-';
+        $this->assertSame([$prefix.'0001', $prefix.'0002'], $numbers);
 
         $receipt = GoodsReceipt::first();
         $this->assertTrue($receipt->isDraft());
@@ -119,7 +118,7 @@ class GoodsReceiptTest extends TestCase
         $this->post("/inventory/receipts/{$receipt->id}/receive")->assertRedirect("/inventory/receipts/{$receipt->id}");
 
         $receipt->refresh();
-        $this->assertSame('received', $receipt->status);
+        $this->assertSame('completed', $receipt->status);
         $this->assertNotNull($receipt->received_at);
         $this->assertSame(10, $this->qty($this->binA)); // yang rusak tidak masuk stok
         $this->assertSame(5, $this->qty($this->binB));
@@ -149,7 +148,7 @@ class GoodsReceiptTest extends TestCase
         ]))->assertSessionHasNoErrors();
 
         $receipt = GoodsReceipt::first();
-        $this->assertSame('received', $receipt->status);
+        $this->assertSame('completed', $receipt->status);
         Storage::disk('public')->assertExists($receipt->attachment_path);
         $this->assertSame(15, $this->qty($this->binA) + $this->qty($this->binB));
     }
@@ -186,7 +185,7 @@ class GoodsReceiptTest extends TestCase
         Event::listen(TransactionBeginning::class, function () use (&$once, $receipt) {
             if (! $once) {
                 $once = true;
-                DB::table('goods_receipts')->where('id', $receipt->id)->update(['status' => 'received']);
+                DB::table('goods_receipts')->where('id', $receipt->id)->update(['status' => 'completed']);
             }
         });
 
@@ -230,7 +229,7 @@ class GoodsReceiptTest extends TestCase
 
         // Tidak ada stok jual yang bertambah; 3 rusak masuk Stok Rusak (siap diretur ke supplier).
         $receipt = GoodsReceipt::first();
-        $this->assertSame('received', $receipt->status);
+        $this->assertSame('completed', $receipt->status);
         $this->assertNull($receipt->stock_movement_id);
         $this->assertSame(0, StockLedger::count());
         $this->assertSame(3, (int) DamagedStock::where('product_variant_id', $this->variant->id)->value('qty'));
@@ -262,7 +261,7 @@ class GoodsReceiptTest extends TestCase
         ]))->assertSessionHasNoErrors();
 
         $receipt = GoodsReceipt::first();
-        $this->assertSame('received', $receipt->status);
+        $this->assertSame('completed', $receipt->status);
         $this->assertNull($receipt->items->first()->warehouse_location_id);
         $this->assertSame(8, (int) Stock::where('product_variant_id', $this->variant->id)->whereNull('warehouse_location_id')->value('qty'));
         $this->get("/inventory/receipts/{$receipt->id}")->assertOk()->assertSee('Tanpa bin');

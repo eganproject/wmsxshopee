@@ -141,9 +141,7 @@ class SalesReturn extends Model
      */
     public static function nextNumber(): string
     {
-        $prefix = self::PREFIX.now()->format('ym').'-';
-
-        return DocumentNumber::next(self::withoutGlobalScope('warehouse_access'), $prefix, 3);
+        return DocumentNumber::nextMonthly(self::withoutGlobalScope('warehouse_access'), self::PREFIX);
     }
 
     /**

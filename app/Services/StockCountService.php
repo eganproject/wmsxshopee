@@ -129,6 +129,11 @@ class StockCountService
      * Posting: stok tiap baris yang sudah dihitung disetel ke hasil hitung lewat
      * satu mutasi Penyesuaian. Baris yang belum dihitung tidak mengubah stok.
      *
+     * Kelebihan hitung di sebuah bin diambil dulu dari stok "Tanpa bin" SKU yang sama
+     * (barang yang tercatat tanpa bin ternyata ada di rak itu), supaya stoknya pindah
+     * ke bin dan tidak terhitung dua kali. Bila baris Tanpa bin SKU itu ikut dihitung
+     * di lembar ini, hitungan itulah yang berlaku dan tidak ada pengambilan otomatis.
+     *
      * @throws ValidationException
      */
     public function post(StockCount $count, ?int $userId): void
@@ -146,6 +151,11 @@ class StockCountService
                 ->orderBy('id')->lockForUpdate()->get();
 
             $adjustments = [];
+            // SKU yang baris Tanpa bin-nya ikut dihitung: tidak diambil otomatis.
+            $unbinnedCounted = $items->whereNull('warehouse_location_id')->pluck('product_variant_id')->map(fn ($id) => (int) $id)->all();
+            // Sisa stok Tanpa bin yang masih bisa diambil per SKU, dan pengambilannya.
+            $pool = [];
+            $pulls = [];
 
             foreach ($items as $item) {
                 $current = $this->currentQty($count->warehouse_id, $item->product_variant_id, $item->warehouse_location_id);
@@ -165,9 +175,39 @@ class StockCountService
                     continue;
                 }
 
-                if ($item->counted_qty !== $current) {
-                    $adjustments[] = ['product_variant_id' => $item->product_variant_id, 'to_location_id' => $item->warehouse_location_id, 'qty' => $item->counted_qty - $current, 'notes' => $note];
+                if ($item->counted_qty === $current) {
+                    continue;
                 }
+
+                $variantId = (int) $item->product_variant_id;
+                $pull = 0;
+                if ($item->counted_qty > $current && $item->warehouse_location_id !== null && ! in_array($variantId, $unbinnedCounted, true)) {
+                    $pool[$variantId] ??= max(0, $this->currentQty($count->warehouse_id, $variantId, null));
+                    $pull = min($item->counted_qty - $current, $pool[$variantId]);
+                    if ($pull > 0) {
+                        $pool[$variantId] -= $pull;
+                        $code = WarehouseLocation::whereKey($item->warehouse_location_id)->value('code');
+                        $pulls[$variantId] ??= ['qty' => 0, 'to' => []];
+                        $pulls[$variantId]['qty'] += $pull;
+                        $pulls[$variantId]['to'][] = "{$pull} ke {$code}";
+                    }
+                }
+
+                $adjustments[] = [
+                    'product_variant_id' => $item->product_variant_id,
+                    'to_location_id' => $item->warehouse_location_id,
+                    'qty' => $item->counted_qty - $current,
+                    'notes' => $pull > 0 ? "{$note} · {$pull} dari tanpa bin" : $note,
+                ];
+            }
+
+            foreach ($pulls as $variantId => $pull) {
+                $adjustments[] = [
+                    'product_variant_id' => $variantId,
+                    'to_location_id' => null,
+                    'qty' => -$pull['qty'],
+                    'notes' => "Opname {$count->number} · dipindah ".implode(', ', $pull['to']),
+                ];
             }
 
             $movementId = null;

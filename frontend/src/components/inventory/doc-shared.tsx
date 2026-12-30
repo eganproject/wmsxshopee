@@ -4,7 +4,8 @@ import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { ExclamationTriangleIcon, QrCodeIcon } from "@heroicons/react/24/outline";
-import type { DocStatus, MasterResult, VariantOption } from "@/lib/types";
+import type { DocItemsSummary, DocStatus, MasterResult, VariantOption } from "@/lib/types";
+import { num } from "@/lib/format";
 import { clientApi, ClientApiError } from "@/lib/client-api";
 import { normalizeScanCode } from "@/lib/scan";
 import { useToast } from "@/components/ui/toast";
@@ -151,5 +152,41 @@ export function DocAction({ url, label, className = "btn-secondary", confirm, me
       </button>
       {confirm && <ConfirmDialog options={open ? confirm : null} onConfirm={run} onCancel={() => !busy && setOpen(false)} busy={busy} />}
     </>
+  );
+}
+
+/** Berapa SKU yang langsung tampil di kolom Barang sebuah daftar; sisanya di balik "+N lagi". */
+const ITEMS_SHOWN = 3;
+
+/**
+ * Kolom "Barang" di daftar dokumen: chip `SKU (qty)` per varian, urut qty terbesar, maksimal tiga
+ * lalu tombol "+N lagi" untuk membuka sisanya di baris itu saja. Nama produk & daftar lengkap ada di tooltip.
+ */
+export function DocItemsCell({ summary, className }: { summary: DocItemsSummary; className?: string }) {
+  const [open, setOpen] = useState(false);
+  if (!summary.count) return <span className={clsx("text-slate-400", className)}>—</span>;
+  const shown = open ? summary.items : summary.items.slice(0, ITEMS_SHOWN);
+  const hidden = summary.count - shown.length;
+  const title = summary.items.map((it) => `${it.sku} (${num(it.qty)})${it.name ? ` · ${it.name}` : ""}`).join("\n") + (summary.more > 0 ? `\n… ${summary.more} SKU lainnya` : "");
+
+  return (
+    <div className={clsx("flex max-w-xs flex-wrap items-center gap-1", className)} title={title} data-testid="doc-items">
+      {shown.map((it) => (
+        <span key={it.sku} className="inline-flex max-w-full items-baseline gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] leading-4 whitespace-nowrap text-slate-700">
+          <span className="truncate">{it.sku}</span>
+          <span className="font-sans font-semibold tabular-nums text-slate-900">({num(it.qty)})</span>
+        </span>
+      ))}
+      {hidden > 0 && (
+        <button type="button" className="rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-medium text-brand-600 hover:bg-brand-50" onClick={() => setOpen(true)} data-testid="doc-items-more">
+          +{num(hidden)} lagi
+        </button>
+      )}
+      {open && summary.items.length > ITEMS_SHOWN && (
+        <button type="button" className="rounded-md px-1.5 py-0.5 text-[11px] leading-4 text-slate-500 hover:bg-slate-100" onClick={() => setOpen(false)}>
+          ringkas
+        </button>
+      )}
+    </div>
   );
 }

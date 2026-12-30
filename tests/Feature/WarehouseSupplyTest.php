@@ -136,7 +136,7 @@ class WarehouseSupplyTest extends TestCase
         $item = $transfer->items()->first();
         $this->post("/inventory/transfers/{$transfer->id}/receive", ['items' => [$item->id => ['received_qty' => 46, 'to_location_id' => $this->bin->id]]])
             ->assertSessionHasNoErrors();
-        $this->assertSame('received', $transfer->fresh()->status);
+        $this->assertSame('completed', $transfer->fresh()->status);
         $this->assertSame(51, $this->qty($this->small));
         $this->assertSame(46, $item->fresh()->received_qty);
 

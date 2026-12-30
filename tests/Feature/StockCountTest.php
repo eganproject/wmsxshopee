@@ -121,7 +121,7 @@ class StockCountTest extends TestCase
     {
         $count = $this->createCount();
 
-        $this->assertMatchesRegularExpression('/^OP\d{4}-001$/', $count->number);
+        $this->assertMatchesRegularExpression('/^OP-\d{6}-0001$/', $count->number);
         $this->assertSame('draft', $count->status);
         $this->assertSame(3, $count->items()->count());
         $this->assertSame(5, $count->items()->whereNull('warehouse_location_id')->value('system_qty'));
@@ -135,7 +135,7 @@ class StockCountTest extends TestCase
 
         $unbinned = $this->createCount('unbinned');
         $this->assertSame([null], $unbinned->items()->pluck('warehouse_location_id')->all());
-        $this->assertSame('OP'.now()->format('ym').'-002', $unbinned->number);
+        $this->assertSame('OP-'.now()->format('Ym').'-0002', $unbinned->number);
 
         $this->post(route('inventory.counts.store'), [
             'warehouse_id' => $this->warehouse->id, 'scope' => 'zone', 'count_date' => now()->toDateString(),
@@ -189,6 +189,52 @@ class StockCountTest extends TestCase
         $this->assertSame(0, $this->qty($this->other, null));
         $this->assertSame(6, $this->qty($this->other, $this->binC));
         $this->assertSame($this->binC->id, $count->items()->value('target_location_id'));
+    }
+
+    /**
+     * Barang yang tercatat Tanpa bin discan di sebuah rak: kelebihan hitung di rak diambil
+     * dari stok Tanpa bin (pindah), bukan ditambah sehingga stok jadi dua kali.
+     */
+    public function test_surplus_in_a_bin_is_taken_from_unbinned_stock_instead_of_doubling(): void
+    {
+        $count = $this->createCount();
+
+        // KAOS-L: 5 tanpa bin di sistem; petugas menghitung 5 di A01-01-02 (baris Tanpa bin tidak dihitung).
+        $new = ['id' => null, 'product_variant_id' => $this->other->id, 'warehouse_location_id' => $this->binC->id, 'counted_qty' => 5];
+        $this->submit($count, $this->lines($count, ['KAOS-M@A01-01-01' => 10], [$new]), 'post')->assertSessionHasNoErrors();
+
+        $this->assertSame(5, $this->qty($this->other, $this->binC));
+        $this->assertSame(0, $this->qty($this->other, null));
+        $this->assertSame(5, (int) Stock::where('product_variant_id', $this->other->id)->where('warehouse_id', $this->warehouse->id)->sum('qty'));
+
+        $movement = $count->fresh()->movement;
+        $this->assertSame(2, $movement->items()->count());
+        $this->assertSame(-5, $movement->items()->whereNull('to_location_id')->value('qty'));
+        $this->assertStringContainsString('dari tanpa bin', $movement->items()->where('to_location_id', $this->binC->id)->value('notes'));
+    }
+
+    public function test_surplus_beyond_unbinned_stock_is_still_a_plus_adjustment(): void
+    {
+        $count = $this->createCount();
+
+        // Hitung 8 di A01-01-02, Tanpa bin hanya 5: 5 dipindah, 3 benar-benar barang lebih.
+        $new = ['id' => null, 'product_variant_id' => $this->other->id, 'warehouse_location_id' => $this->binC->id, 'counted_qty' => 8];
+        $this->submit($count, $this->lines($count, [], [$new]), 'post')->assertSessionHasNoErrors();
+
+        $this->assertSame(8, $this->qty($this->other, $this->binC));
+        $this->assertSame(0, $this->qty($this->other, null));
+    }
+
+    public function test_counted_unbinned_line_disables_the_automatic_pull(): void
+    {
+        $count = $this->createCount();
+
+        // Baris Tanpa bin KAOS-L ikut dihitung (tetap 5): yang di A01-01-02 memang barang tambahan.
+        $new = ['id' => null, 'product_variant_id' => $this->other->id, 'warehouse_location_id' => $this->binC->id, 'counted_qty' => 2];
+        $this->submit($count, $this->lines($count, ['KAOS-L@none' => 5], [$new]), 'post')->assertSessionHasNoErrors();
+
+        $this->assertSame(2, $this->qty($this->other, $this->binC));
+        $this->assertSame(5, $this->qty($this->other, null));
     }
 
     public function test_found_items_can_be_added_and_duplicates_are_rejected(): void

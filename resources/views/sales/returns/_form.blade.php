@@ -48,7 +48,7 @@
                 @if ($return->number)
                     Nomor <span class="font-mono font-medium text-slate-700">{{ $return->number }}</span>
                 @else
-                    Nomor dibuat otomatis saat disimpan, cth. {{ \App\Models\SalesReturn::PREFIX.now()->format('ym') }}-001.
+                    Nomor dibuat otomatis saat disimpan, cth. {{ \App\Support\DocumentNumber::example(\App\Models\SalesReturn::PREFIX) }}.
                 @endif
             </p>
         </div>

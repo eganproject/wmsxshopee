@@ -35,15 +35,15 @@ class DocumentNumberTest extends TestCase
         $this->assertSame($prefix.'10001', $record()->number);
     }
 
-    public function test_sales_order_number_continues_after_999(): void
+    public function test_sales_order_number_continues_after_9999(): void
     {
         $warehouse = Warehouse::create(['code' => 'GD01', 'name' => 'Gudang', 'is_active' => true]);
-        $prefix = SalesOrder::PREFIX.now()->format('ym').'-';
+        $prefix = SalesOrder::PREFIX.'-'.now()->format('Ym').'-';
 
-        foreach (['998', '999', '1000'] as $sequence) {
+        foreach (['9998', '9999', '10000'] as $sequence) {
             SalesOrder::create(['number' => $prefix.$sequence, 'status' => 'draft', 'warehouse_id' => $warehouse->id, 'order_date' => now()->toDateString(), 'customer_name' => 'Budi']);
         }
 
-        $this->assertSame($prefix.'1001', SalesOrder::nextNumber());
+        $this->assertSame($prefix.'10001', SalesOrder::nextNumber());
     }
 }

@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { GlowingEffect } from "@/components/ui/glowing-effect";
 import type { Dashboard } from "@/lib/types";
 import { num } from "@/lib/format";
 import { ResiRangeForm } from "./resi-range-form";
@@ -15,7 +16,8 @@ export function ResiRecap({ resi, warehouseId }: { resi: Resi; warehouseId: numb
   const max = Math.max(1, ...resi.rows.flatMap((row) => row.days.map((day) => day.count)));
 
   return (
-    <div className="card lg:col-span-3">
+    <div className="card relative lg:col-span-3">
+      <GlowingEffect />
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
         <div>
           <h2 className="text-base font-semibold text-slate-900">Rekap Resi Harian per Ekspedisi</h2>

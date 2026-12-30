@@ -4,9 +4,7 @@ namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\GoodsReceiptRequest;
-use App\Models\Carton;
 use App\Models\GoodsReceipt;
-use App\Models\GoodsReceiptItem;
 use App\Models\Supplier;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
@@ -17,7 +15,6 @@ use App\Support\Inventory\GoodsReceipts;
 use App\Support\Inventory\Putaway;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -61,7 +58,7 @@ class GoodsReceiptController extends Controller
         return view('inventory.receipts.show', [
             'receipt' => $receipt,
             'putaway' => $receipt->stagesPutaway() && $receipt->isPosted() ? Putaway::pending($receipt, request()->user()) : null,
-            'racks' => $receipt->awaitsPutaway() ? WarehouseLocation::where('warehouse_id', $receipt->warehouse_id)->where('is_active', true)->where('is_receiving', false)->orderBy('code')->get(['id', 'code']) : collect(),
+            'racks' => $receipt->awaitsPutaway() ? WarehouseLocation::where('warehouse_id', $receipt->warehouse_id)->storable()->orderBy('code')->get(['id', 'code']) : collect(),
         ]);
     }
 
@@ -110,31 +107,12 @@ class GoodsReceiptController extends Controller
         return redirect()->to(Frontend::url('inventory.receipts.show', $receipt))->with('success', "{$receipt->number} ditolak dan kembali jadi Draft.");
     }
 
-    /** Putaway dari web: pcs per baris ke rak pilihan (koli utuh lewat kode). */
+    /** Putaway dari web: koli utuh / pcs per baris ke rak pilihan, atau semua ke rak saran (all=1). */
     public function putaway(Request $request, GoodsReceipt $receipt, StockService $stock): RedirectResponse
     {
-        $this->doPutaway($request, $receipt, $stock);
+        $result = Putaway::fromRequest($request, $receipt, $stock);
 
-        return redirect()->to(Frontend::url('inventory.receipts.show', $receipt))->with('success', $receipt->fresh()->status === 'completed' ? "Putaway {$receipt->number} selesai, semua barang sudah di rak." : 'Barang dipindah ke rak.');
-    }
-
-    /** @throws ValidationException */
-    protected function doPutaway(Request $request, GoodsReceipt $receipt, StockService $stock): GoodsReceipt
-    {
-        $data = $request->validate([
-            'carton_id' => ['nullable', 'integer', Rule::exists('cartons', 'id')->where('goods_receipt_id', $receipt->id)],
-            'item_id' => ['required_without:carton_id', 'nullable', 'integer', Rule::exists('goods_receipt_items', 'id')->where('goods_receipt_id', $receipt->id)],
-            'qty' => ['required_with:item_id', 'nullable', 'integer', 'min:1'],
-            'to_location_id' => ['nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $receipt->warehouse_id)->where('is_active', true)],
-        ], [], ['carton_id' => 'koli', 'item_id' => 'baris', 'qty' => 'jumlah', 'to_location_id' => 'rak tujuan']);
-
-        $to = filled($data['to_location_id'] ?? null) ? WarehouseLocation::withoutGlobalScope('warehouse_access')->find($data['to_location_id']) : null;
-
-        if (filled($data['carton_id'] ?? null)) {
-            return Putaway::carton(Carton::withoutGlobalScope('warehouse_access')->findOrFail($data['carton_id']), $to, $request->user()->id, $stock);
-        }
-
-        return Putaway::item(GoodsReceiptItem::findOrFail($data['item_id']), (int) $data['qty'], $to, $request->user()->id, $stock);
+        return redirect()->to(Frontend::url('inventory.receipts.show', $receipt))->with('success', $result['message']);
     }
 
     public function destroy(GoodsReceipt $receipt): RedirectResponse

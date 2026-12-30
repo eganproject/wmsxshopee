@@ -11,6 +11,15 @@
     <x-page-header :title="$transfer->number" :description="$transfer->fromWarehouse->code.' → '.$transfer->toWarehouse->code" icon="heroicon-o-truck">
         <a href="{{ route('inventory.transfers.index') }}" class="btn-secondary"><x-heroicon-o-arrow-left class="size-5" /> Kembali</a>
         <a href="{{ route('inventory.transfers.delivery-note', $transfer) }}" target="_blank" class="btn-secondary"><x-heroicon-o-printer class="size-5" /> Cetak Surat Jalan</a>
+        @if (request()->boolean('cetak'))
+            {{-- Dibuka setelah Kirim Transfer: surat jalan langsung membuka dialog cetak dari iframe tersembunyi. --}}
+            <iframe src="{{ route('inventory.transfers.delivery-note', ['transfer' => $transfer, 'print' => 1]) }}" title="Surat Jalan {{ $transfer->deliveryNoteNumber() }}" class="hidden" aria-hidden="true"></iframe>
+        @endif
+        @if ($cartons->isNotEmpty())
+            @can('cartons.manage')
+                <a href="{{ route('labels.cartons', ['transfer' => $transfer->id]) }}" target="_blank" class="btn-secondary"><x-heroicon-o-qr-code class="size-5" /> Cetak Label Koli</a>
+            @endcan
+        @endif
         @if ($transfer->isSent() && $canCancel)
             @can('inventory.create')
                 <button type="button" class="btn-secondary text-rose-600" @click="$dispatch('cancel-transfer')"><x-heroicon-o-x-circle class="size-5" /> Batalkan</button>
@@ -34,6 +43,10 @@
         <div>
             <p class="text-xs font-medium tracking-wider text-slate-500 uppercase">Tanggal Kirim</p>
             <p class="mt-1 text-sm font-medium text-slate-900">{{ $transfer->transfer_date->translatedFormat('d F Y') }}</p>
+        </div>
+        <div>
+            <p class="text-xs font-medium tracking-wider text-slate-500 uppercase">No. Surat Jalan</p>
+            <p class="mt-1 font-mono text-sm font-medium text-slate-900">{{ $transfer->deliveryNoteNumber() }}</p>
         </div>
         <div>
             <p class="text-xs font-medium tracking-wider text-slate-500 uppercase">Referensi</p>
@@ -80,7 +93,13 @@
         <div class="border-b border-slate-100 px-5 py-3">
             <h2 class="text-base font-semibold text-slate-900">Barang</h2>
             @if ($receiving)
-                <p class="mt-0.5 text-sm text-slate-500">Cocokkan jumlah yang benar-benar sampai dan pilih bin tujuan, lalu klik Terima. Kekurangan tercatat sebagai barang hilang di laporan Barang Hilang.</p>
+                <p class="mt-0.5 text-sm text-slate-500">
+                    @if ($stagesPutaway)
+                        Cocokkan jumlah yang benar-benar sampai, lalu klik Terima. Stok masuk ke <span class="font-mono">{{ $area }}</span> dan dinaikkan ke rak lewat Putaway (bin yang dipilih di sini jadi saran rak). Kekurangan tercatat sebagai barang hilang.
+                    @else
+                        Cocokkan jumlah yang benar-benar sampai dan pilih bin tujuan, lalu klik Terima. Kekurangan tercatat sebagai barang hilang di laporan Barang Hilang.
+                    @endif
+                </p>
             @endif
         </div>
         <x-form-errors class="mx-5 mt-4" />
@@ -91,7 +110,7 @@
                         <th class="px-5 py-3">SKU</th>
                         <th class="px-5 py-3">Produk / Varian</th>
                         <th class="px-5 py-3">Lokasi Asal</th>
-                        <th class="px-5 py-3">Lokasi <span class="whitespace-nowrap">Tujuan <x-hint text="Bin di gudang tujuan tempat barang ditaruh saat diterima." /></span></th>
+                        <th class="px-5 py-3">{{ $stagesPutaway ? 'Saran' : 'Lokasi' }} <span class="whitespace-nowrap">{{ $stagesPutaway ? 'Rak' : 'Tujuan' }} <x-hint :text="$stagesPutaway ? 'Gudang tujuan berputaway terpisah: barang masuk Area Terima dulu, bin di sini hanya saran rak saat putaway.' : 'Bin di gudang tujuan tempat barang ditaruh saat diterima.'" /></span></th>
                         <th class="px-5 py-3 text-right"><span class="whitespace-nowrap">Dikirim <x-hint text="Jumlah yang keluar dari gudang asal." /></span></th>
                         <th class="px-5 py-3 text-right"><span class="whitespace-nowrap">Diterima <x-hint text="Jumlah yang benar-benar diterima. Bila kurang dari yang dikirim, kekurangannya dicatat di laporan Barang Hilang." /></span></th>
                     </tr>
@@ -106,6 +125,9 @@
                                 @if ($item->carton)
                                     <p class="mt-0.5 text-xs font-normal text-violet-700"><a href="{{ route('cartons.qr', $item->carton->code) }}" class="hover:underline">Koli {{ $item->carton->code }}</a> · {{ $item->carton->statusLabel() }}</p>
                                 @endif
+                                @foreach ($cartons->where('warehouse_transfer_item_id', $item->id)->where('id', '!=', $item->carton_id) as $c)
+                                    <p class="mt-0.5 text-xs font-normal text-violet-700"><a href="{{ route('cartons.qr', $c->code) }}" class="hover:underline">Koli {{ $c->code }}</a> · {{ $c->qty_initial }} pcs · {{ $c->statusLabel() }}</p>
+                                @endforeach
                             </td>
                             <td class="cell-wrap px-5 py-3">
                                 <p class="font-medium text-slate-900">{{ $item->variant->product->name }}</p>
@@ -158,6 +180,10 @@
             </div>
         @endif
     </form>
+
+    @if ($putaway)
+        <x-inventory.putaway-card :putaway="$putaway" :racks="$racks" :action="route('inventory.transfers.putaway', $transfer)" :awaiting="$transfer->awaitsPutaway() && $canReceive" />
+    @endif
 
     @if ($transfer->isSent() && $canCancel)
         @can('inventory.create')

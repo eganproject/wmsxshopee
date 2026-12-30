@@ -2441,13 +2441,23 @@ Alpine.data('putawayStageApp', (config) => ({
 
     async put(dest) {
         if (!this.target || this.busy) return;
-        this.busy = true;
         const body = { ...dest, scanned: !!dest.to_code };
         if (this.target.type === 'carton') body.carton_id = this.target.carton.id;
         else {
             body.item_id = this.target.item.id;
             body.qty = Math.max(1, parseInt(this.qty) || 1);
         }
+        await this.send(body);
+    },
+
+    /** Semua koli & pcs yang punya saran rak (bin tujuan / lokasi tetap SKU) ditaruh sekaligus tanpa scan. */
+    async putAll() {
+        if (this.busy) return;
+        await this.send({ all: true });
+    },
+
+    async send(body) {
+        this.busy = true;
         try {
             const { message, completed, ...data } = await postJson(config.store, body);
             this.data = data;
@@ -2460,6 +2470,195 @@ Alpine.data('putawayStageApp', (config) => ({
         } catch (e) {
             bridge.feedback('error');
             toast(e.message, 'bad', 5000);
+        } finally {
+            this.busy = false;
+        }
+    },
+}));
+
+/* ---------- Transfer Masuk: terima kiriman antar gudang dari HP ---------- */
+Alpine.data('transferReceiveApp', (config) => ({
+    receiving: config.locations.length > 0 || !!config.urls?.store,
+    destination: config.destination,
+    locations: config.locations,
+    lines: config.items.map((item) => {
+        // Gudang berlabel koli + SKU punya isi per koli: baris pcs langsung dirinci koli × isi + pcs lepas (seperti di web).
+        const koli = config.destination.labels_cartons && !item.carton && item.per > 0;
+        const n = koli ? Math.floor(item.qty / item.per) : 0;
+        return {
+            ...item,
+            received: item.qty,
+            koli,
+            cartons: koli ? Array.from({ length: n }, () => item.per) : [],
+            codes: koli ? Array.from({ length: n }, () => '') : [],
+            loose: koli ? item.qty - n * item.per : 0,
+            open: false,
+            location_id: item.to_location_id ? String(item.to_location_id) : '',
+        };
+    }),
+    active: null,
+    code: '',
+    busy: false,
+    result: null,
+    catalogData: null,
+
+    async init() {
+        if (!this.receiving) return;
+        useScan((code) => this.scan(code), { hint: this.destination.stages_putaway ? 'Scan barang' : 'Scan barang, lalu rak' });
+        try {
+            this.catalogData = await catalog();
+        } catch (e) {
+            /* tanpa katalog: scan rak masih dicocokkan ke daftar rak transfer ini */
+        }
+    },
+
+    get hint() {
+        if (this.destination.stages_putaway) return `Cocokkan jumlah yang sampai. Stok masuk ke ${this.destination.area} dulu, lalu dinaikkan ke rak lewat Putaway.`;
+        return this.destination.bin_required ? 'Cocokkan jumlah yang sampai. Gudang ini mewajibkan rak: ketuk baris lalu scan label rak.' : 'Cocokkan jumlah yang sampai; ketuk baris lalu scan label rak untuk menaruhnya.';
+    },
+
+    /** Scan: kode rak → rak baris aktif (atau semua baris tanpa rak); SKU/barcode → pilih barisnya; mode scan koli → QR koli baris aktif. */
+    scan(raw) {
+        const code = String(raw || this.code).trim();
+        this.code = '';
+        if (!code) return;
+        const location = this.locations.find((l) => norm(l.code) === norm(code));
+        if (location) {
+            if (this.active !== null) {
+                this.lines[this.active].location_id = String(location.id);
+                bridge.feedback('ok');
+                return toast(`${this.lines[this.active].sku} → ${location.code}`, 'ok', 1800);
+            }
+            const empty = this.lines.filter((l) => !l.location_id);
+            if (!empty.length) {
+                bridge.feedback('warn');
+                return toast('Ketuk baris barangnya dulu, lalu scan rak.', 'warn');
+            }
+            empty.forEach((l) => (l.location_id = String(location.id)));
+            bridge.feedback('ok');
+            return toast(`${empty.length} baris tanpa rak → ${location.code}`, 'ok', 2200);
+        }
+        const hit = this.catalogData?.byCode.get(code.toLowerCase());
+        const variantId = hit?.type === 'variant' ? hit.item.id : null;
+        const index = this.lines.findIndex((l) => (variantId && l.variant_id === variantId) || norm(l.sku) === norm(code) || (l.carton && norm(l.carton) === norm(code)));
+        if (index >= 0) {
+            this.active = index;
+            bridge.feedback('scan');
+            return toast(`${this.lines[index].sku} dipilih. Scan rak tujuannya.`, 'ok', 1800);
+        }
+        if (this.destination.scans_cartons && this.active !== null) return this.addCartonCode(code);
+        bridge.feedback('error');
+        toast(`Kode "${code}" bukan barang di transfer ini maupun rak di gudang ini.`, 'bad', 4000);
+    },
+
+    allMatch() {
+        this.lines.forEach((l) => {
+            if (l.koli) {
+                const n = l.per > 0 ? Math.floor(l.qty / l.per) : 0;
+                l.cartons = Array.from({ length: n }, () => l.per);
+                l.codes = Array.from({ length: n }, (_, j) => l.codes[j] ?? '');
+                l.loose = l.qty - n * (l.per || 0);
+            } else l.received = l.qty;
+        });
+        toast('Semua jumlah diterima disamakan dengan yang dikirim.', 'ok', 2000);
+    },
+
+    applyBinToAll(id) {
+        if (!id) return;
+        this.lines.forEach((l) => (l.location_id = String(id)));
+        toast(`Semua baris → ${this.locationCode(id)}`, 'ok', 1800);
+    },
+
+    toggleKoli(line) {
+        if (line.koli) {
+            line.received = Math.min(line.qty, this.lineTotal(line));
+            line.koli = false;
+            line.cartons = [];
+            line.codes = [];
+            line.loose = 0;
+            line.open = false;
+            return;
+        }
+        const per = Number(line.per) || 0;
+        const pcs = Number(line.received) || 0;
+        const n = per > 0 ? Math.floor(pcs / per) : (pcs > 0 ? 1 : 0);
+        line.koli = true;
+        line.per = per > 0 ? per : pcs;
+        line.cartons = Array.from({ length: n }, () => line.per);
+        line.codes = Array.from({ length: n }, () => '');
+        line.loose = per > 0 ? pcs - n * per : 0;
+    },
+
+    setCartons(line, count) {
+        const n = Math.max(0, Math.min(200, parseInt(count) || 0));
+        const fill = Number(line.per) || line.cartons[line.cartons.length - 1] || 0;
+        line.cartons = n <= line.cartons.length ? line.cartons.slice(0, n) : [...line.cartons, ...Array.from({ length: n - line.cartons.length }, () => fill)];
+        line.codes = n <= line.codes.length ? line.codes.slice(0, n) : [...line.codes, ...Array.from({ length: n - line.codes.length }, () => '')];
+    },
+
+    addCartonCode(code) {
+        const line = this.lines[this.active];
+        if (!line.koli) this.toggleKoli(line);
+        if (this.lines.some((l) => l.codes.includes(code))) {
+            bridge.feedback('warn');
+            return toast(`QR ${code} sudah discan.`, 'warn');
+        }
+        let j = line.codes.findIndex((c) => !c);
+        if (j < 0) {
+            this.setCartons(line, line.cartons.length + 1);
+            j = line.cartons.length - 1;
+        }
+        line.codes[j] = code;
+        bridge.feedback('ok');
+        toast(`Koli ${j + 1} ${line.sku}: ${code}`, 'ok', 1800);
+    },
+
+    fillCartons(line) {
+        const per = Math.max(0, Number(line.per) || 0);
+        if (line.cartons.every((q) => q === line.cartons[0])) line.cartons = line.cartons.map(() => per);
+    },
+
+    lineTotal(line) {
+        if (!line.koli) return Number(line.received || 0);
+        return line.cartons.reduce((s, q) => s + Number(q || 0), 0) + Number(line.loose || 0);
+    },
+
+    locationCode(id) {
+        return id ? this.locations.find((l) => String(l.id) === String(id))?.code || this.catalogData?.locationById.get(Number(id))?.code : null;
+    },
+
+    get totalSent() {
+        return this.lines.reduce((s, l) => s + Number(l.qty || 0), 0);
+    },
+    get totalReceived() {
+        return this.lines.reduce((s, l) => s + this.lineTotal(l), 0);
+    },
+
+    async submit() {
+        if (this.busy) return;
+        const over = this.lines.find((l) => this.lineTotal(l) > l.qty);
+        if (over) {
+            bridge.feedback('warn');
+            return toast(`${over.sku}: diterima ${this.lineTotal(over)} melebihi yang dikirim (${over.qty}).`, 'warn', 4000);
+        }
+        if (this.destination.bin_required && this.lines.some((l) => this.lineTotal(l) > 0 && !l.location_id)) {
+            bridge.feedback('warn');
+            return toast('Gudang ini mewajibkan rak: ketuk baris lalu scan / pilih rak untuk tiap barang.', 'warn', 4000);
+        }
+        this.busy = true;
+        const items = {};
+        this.lines.forEach((l) => {
+            items[l.id] = l.koli
+                ? { received_qty: this.lineTotal(l), to_location_id: l.location_id || null, carton_qtys: l.cartons.map((q) => Number(q) || 0), loose_qty: Number(l.loose) || 0, ...(this.destination.scans_cartons ? { carton_codes: l.codes } : {}) }
+                : { received_qty: Number(l.received) || 0, to_location_id: l.location_id || null };
+        });
+        try {
+            this.result = await postJson(config.urls.store, { items });
+            bridge.feedback('ok');
+            toast(this.result.message, 'ok', 4000);
+        } catch (e) {
+            bridge.feedback('error');
+            toast(e.message, 'bad', 6000);
         } finally {
             this.busy = false;
         }
@@ -2786,6 +2985,18 @@ Alpine.data('opnameApp', (config) => ({
         return row.counted_qty === null || row.counted_qty === undefined ? null : row.counted_qty - row.system_qty;
     },
 
+    /**
+     * Kelebihan hitung di bin yang saat posting diambil dari stok Tanpa bin SKU yang sama
+     * (stok pindah ke bin, tidak dobel). Tidak berlaku bila baris Tanpa bin SKU itu ikut dihitung.
+     */
+    pulled(row) {
+        const d = this.diff(row);
+        if (d === null || d <= 0 || row.location_id === null || row.location_id === undefined) return 0;
+        const unbinned = this.lines.find((l) => l.variant_id === row.variant_id && (l.location_id ?? null) === null);
+        if (!unbinned || unbinned.counted_qty !== null && unbinned.counted_qty !== undefined) return 0;
+        return Math.min(d, Math.max(0, unbinned.system_qty));
+    },
+
     async save(action = 'save') {
         const dirty = this.lines.filter((l) => l.dirty);
         const post = action === 'post';
@@ -2847,11 +3058,28 @@ Alpine.data('stockCheckApp', (config) => ({
                 bridge.feedback('error');
                 return toast(`Barang "${code}" tidak dikenal.`, 'bad');
             }
-            this.items.push({ variant_id: variant.id, sku: variant.sku, barcode: variant.barcode, name: variantLabel(variant), system_qty: 0, counted: null, found: true });
+            // Barang tidak tercatat di rak ini. Kalau stoknya tercatat Tanpa bin, kelebihan hitung
+            // nanti dipindah dari sana (bukan ditambah), jadi tampilkan jumlahnya sebagai petunjuk.
+            const unbinned = await this.unbinnedOf(variant.id);
+            this.items.push({ variant_id: variant.id, sku: variant.sku, barcode: variant.barcode, name: variantLabel(variant), system_qty: 0, unbinned, counted: null, found: true });
             row = this.items[this.items.length - 1];
+            if (unbinned > 0) toast(`${variant.sku} tercatat ${unbinned} di Tanpa bin; kelebihan di rak ini akan dipindah dari sana.`, 'info', 3600);
         }
         row.counted = (row.counted ?? 0) + 1;
         bridge.feedback('scan');
+    },
+
+    /** Stok Tanpa bin SKU ini menurut data di HP (0 bila tidak ada). */
+    async unbinnedOf(variantId) {
+        const data = await catalog().catch(() => null);
+        if (!data) return 0;
+        return data.stock.filter(([vid, loc, qty]) => vid === variantId && loc === null && qty > 0).reduce((a, [, , qty]) => a + qty, 0);
+    },
+
+    /** Bagian kelebihan hitung yang akan diambil dari stok Tanpa bin, bukan ditambah. */
+    pulled(row) {
+        const d = this.diff(row);
+        return d === null || d <= 0 ? 0 : Math.min(d, row.unbinned || 0);
     },
 
     async openBin(code, hit) {

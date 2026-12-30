@@ -2,14 +2,18 @@
 
 namespace App\Models;
 
+use App\Contracts\PutawayDocument;
 use App\Models\Concerns\LogsActivity;
 use App\Models\Concerns\ScopedToWarehouse;
 use App\Support\DocumentNumber;
+use App\Support\Frontend;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
-class GoodsReceipt extends Model
+class GoodsReceipt extends Model implements PutawayDocument
 {
     use LogsActivity, ScopedToWarehouse;
 
@@ -20,12 +24,10 @@ class GoodsReceipt extends Model
             'hint' => 'Barang sudah dicatat tapi belum dikonfirmasi diterima. Stok belum bertambah dan dokumen masih bisa diubah.'],
         'pending_approval' => ['label' => 'Menunggu Persetujuan', 'color' => 'amber',
             'hint' => 'Petugas sudah mengajukan Terima. Stok belum bertambah sampai kepala gudang menyetujui; bila ditolak kembali jadi Draft.'],
-        'received' => ['label' => 'Diterima', 'color' => 'emerald',
-            'hint' => 'Penerimaan sudah dikonfirmasi: barang baik masuk stok bin, barang rusak masuk Stok Rusak. Dokumen terkunci.'],
         'putaway' => ['label' => 'Menunggu Putaway', 'color' => 'sky',
             'hint' => 'Stok sudah masuk ke Area Terima (tidak dipakai picking). Petugas memindahkannya ke rak lewat menu Putaway: scan koli / SKU lalu scan rak.'],
         'completed' => ['label' => 'Selesai', 'color' => 'emerald',
-            'hint' => 'Semua barang penerimaan ini sudah dipindah dari Area Terima ke rak.'],
+            'hint' => 'Penerimaan tuntas: barang baik sudah masuk stok bin / rak, barang rusak masuk Stok Rusak. Dokumen terkunci. Gudang putaway terpisah: semua barang sudah naik rak dari Area Terima.'],
     ];
 
     protected $fillable = [
@@ -129,11 +131,14 @@ class GoodsReceipt extends Model
         return $this->status === 'pending_approval';
     }
 
-    /** Stok sudah masuk (diterima, menunggu putaway, atau selesai). */
+    /** Stok sudah masuk (menunggu putaway atau selesai). 'received' = dokumen lama sebelum status disamakan. */
     public function isPosted(): bool
     {
         return in_array($this->status, ['received', 'putaway', 'completed'], true);
     }
+
+    /** Status yang menandakan stok sudah masuk, untuk query laporan. */
+    public const POSTED_STATUSES = ['received', 'putaway', 'completed'];
 
     public function awaitsPutaway(): bool
     {
@@ -185,14 +190,12 @@ class GoodsReceipt extends Model
     }
 
     /**
-     * Nomor pendek berurutan per bulan, cth. GR2610-001. Lewat 999 urutan
-     * tetap jalan jadi 4 digit (GR2610-1000). Panggil di dalam transaksi.
+     * Nomor berurutan per bulan berpola seragam, cth. GR-202612-0001 (dokumen lama
+     * GR2610-001 tetap berlaku). Panggil di dalam transaksi.
      */
     public static function nextNumber(): string
     {
-        $prefix = self::PREFIX.now()->format('ym').'-';
-
-        return DocumentNumber::next(self::withoutGlobalScope('warehouse_access'), $prefix, 3);
+        return DocumentNumber::nextMonthly(self::withoutGlobalScope('warehouse_access'), self::PREFIX);
     }
 
     public function activityModule(): string
@@ -218,6 +221,56 @@ class GoodsReceipt extends Model
                 .' · '.($item->location?->code ?? 'tanpa bin')
                 .($item->notes ? ' · '.$item->notes : '')
             ))->all(),
+        ];
+    }
+    // ---- Kontrak PutawayDocument (barang menunggu di Area Terima lalu naik rak) ----
+
+    public function putawayWarehouse(): Warehouse
+    {
+        return $this->warehouse()->withoutGlobalScope('warehouse_access')->firstOrFail();
+    }
+
+    public function putawayLines(): Collection
+    {
+        $this->loadMissing(['items.variant.product', 'items.location']);
+
+        return $this->items->where('qty_received', '>', 0)->values()->map(fn (GoodsReceiptItem $item) => [
+            'id' => $item->id,
+            'variant' => $item->variant,
+            'qty' => (int) $item->qty_received,
+            'qty_putaway' => (int) $item->qty_putaway,
+            'suggested' => $item->location,
+        ]);
+    }
+
+    public function putawayCartons(): Builder
+    {
+        return Carton::withoutGlobalScope('warehouse_access')->where('goods_receipt_id', $this->id)->orderBy('id');
+    }
+
+    public function putawayCartonItemColumn(): string
+    {
+        return 'goods_receipt_item_id';
+    }
+
+    public function putawayLineModel(): string
+    {
+        return GoodsReceiptItem::class;
+    }
+
+    public function finishPutaway(): void
+    {
+        $this->update(['status' => 'completed', 'completed_at' => now()]);
+    }
+
+    public function putawayMeta(?User $user = null): array
+    {
+        return [
+            'type' => 'receipt',
+            'subtitle' => $this->supplier?->name,
+            'received_at' => $this->received_at,
+            'url' => $user?->can('receipts.view') ? Frontend::url('inventory.receipts.show', $this) : null,
+            'mobile_url' => route('mobile.putaway.show', $this),
         ];
     }
 }

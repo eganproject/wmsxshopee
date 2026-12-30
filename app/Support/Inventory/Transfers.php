@@ -29,6 +29,8 @@ class Transfers
             ->with(['fromWarehouse' => fn ($q) => $q->withoutGlobalScope('warehouse_access'), 'toWarehouse' => fn ($q) => $q->withoutGlobalScope('warehouse_access'), 'creator'])
             ->withSum('items', 'qty')
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
+            // Perlu diterima: Dalam Perjalanan ke gudang yang bisa diakses user (kiriman masuk, bukan kiriman keluar).
+            ->when($request->boolean('inbox'), fn ($q) => $q->where('status', 'sent')->when(WarehouseAccess::ids() !== null, fn ($q) => $q->whereIn('to_warehouse_id', WarehouseAccess::ids() ?? [])))
             ->when($request->filled('warehouse'), fn ($q) => $q->where(fn ($q) => $q->where('from_warehouse_id', $request->integer('warehouse'))->orWhere('to_warehouse_id', $request->integer('warehouse'))))
             ->when($request->filled('from'), fn ($q) => $q->where('from_warehouse_id', $request->integer('from')))
             ->when($request->filled('to'), fn ($q) => $q->where('to_warehouse_id', $request->integer('to')))
@@ -38,7 +40,9 @@ class Transfers
             // Sumber: transfer yang memenuhi Permintaan Barang vs transfer manual (tanpa PB).
             ->when($request->input('source') === 'request', fn ($q) => $q->whereHas('items', fn ($i) => $i->whereNotNull('stock_request_item_id')))
             ->when($request->input('source') === 'manual', fn ($q) => $q->whereDoesntHave('items', fn ($i) => $i->whereNotNull('stock_request_item_id')))
+            // Cari nomor transfer, nomor surat jalan (SJ-… dipetakan ke TAG-…), referensi, catatan, SKU atau nama produk.
             ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('number', 'like', '%'.$request->string('search').'%')
+                ->orWhere('number', 'like', '%'.WarehouseTransfer::numberFromDeliveryNote($request->string('search')).'%')
                 ->orWhere('reference', 'like', '%'.$request->string('search').'%')
                 ->orWhere('notes', 'like', '%'.$request->string('search').'%')
                 ->orWhereHas('items.variant', fn ($v) => $v->where('sku', 'like', '%'.$request->string('search').'%')
@@ -52,7 +56,42 @@ class Transfers
 
     public static function filtered(Request $request): bool
     {
-        return $request->hasAny(['search', 'status', 'warehouse', 'from', 'to', 'creator', 'date_from', 'date_to', 'source', 'request']);
+        return $request->hasAny(['search', 'status', 'inbox', 'warehouse', 'from', 'to', 'creator', 'date_from', 'date_to', 'source', 'request']);
+    }
+
+    /**
+     * Jumlah transfer per status (untuk pil filter) + `inbox` = Dalam Perjalanan ke gudang yang bisa
+     * diakses user (perlu diterima), dalam gudang yang bisa diakses.
+     *
+     * @return array<string, int>
+     */
+    public static function counts(): array
+    {
+        $rows = WarehouseTransfer::query()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+        $ids = WarehouseAccess::ids();
+        $inbox = WarehouseTransfer::query()->where('status', 'sent')->when($ids !== null, fn ($q) => $q->whereIn('to_warehouse_id', $ids ?? []))->count();
+
+        return collect(WarehouseTransfer::STATUSES)->keys()->mapWithKeys(fn ($key) => [$key => (int) ($rows[$key] ?? 0)])->put('inbox', $inbox)->all();
+    }
+
+    /**
+     * Saran bin tujuan saat menerima: bin utama lokasi tetap tiap SKU di gudang tujuan, [id varian => id bin].
+     * Dipakai form Terima web & Android untuk mengisi bin otomatis (baris yang pengirimnya tidak memilih bin).
+     *
+     * @return array<int, int>
+     */
+    public static function suggestedBins(WarehouseTransfer $transfer): array
+    {
+        $variantIds = $transfer->items->pluck('product_variant_id')->unique()->values()->all();
+        $storable = self::receiveLocations($transfer)->pluck('id')->flip();
+
+        return app(FixedBins::class)->for([$transfer->to_warehouse_id], $variantIds)
+            ->mapWithKeys(function ($bins, $key) use ($storable) {
+                $variant = (int) explode(':', $key)[1];
+                $first = $bins->first(fn ($bin) => $storable->has($bin['location_id']));
+
+                return $first ? [$variant => (int) $first['location_id']] : [];
+            })->all();
     }
 
     /** Pilihan filter "Sumber" di daftar transfer. */
@@ -121,6 +160,7 @@ class Transfers
         $items = [];
         $heldOrder = null;
         $requests = null;
+        $skuExcess = collect();
         $from = $request->integer('from') ?: null;
         $to = $request->integer('to') ?: null;
 
@@ -141,6 +181,7 @@ class Transfers
         // ?from=&to=&sku=12:30,15:8 (dari tampilan Permintaan per SKU): jumlah per SKU dibagi otomatis ke baris PB terbuka rute itu.
         if ($request->filled('sku') && $from && $to && ($picked = StockRequests::allocate($from, $to, StockRequests::parseSkuParam((string) $request->input('sku'))))) {
             $requests = $picked['requests'];
+            $skuExcess = $picked['excess'];
             $items = self::prefill($from, $to, $picked['rows']);
         }
 
@@ -173,12 +214,14 @@ class Transfers
         return [
             'heldOrder' => $heldOrder,
             'requests' => $requests,
+            // Jumlah dari tampilan per SKU yang melebihi sisa PB dan tidak jadi baris: [{sku, qty, allocated}].
+            'skuExcess' => $skuExcess,
             'sources' => $sources,
             'destinations' => $destinations,
             'from' => $from,
             'to' => $to,
             'prefill' => $items,
-            // Bin tujuan yang bisa dipilih: bukan Area Terima (transfer tidak lewat antrean putaway).
+            // Bin tujuan yang bisa dipilih: bukan Area Terima (stok masuk ke sana otomatis di gudang berputaway terpisah).
             'locations' => WarehouseLocation::withoutGlobalScope('warehouse_access')
                 ->whereIn('warehouse_id', $destinations->pluck('id'))
                 ->where('is_receiving', false)
@@ -213,6 +256,23 @@ class Transfers
     {
         return WarehouseLocation::withoutGlobalScope('warehouse_access')->where('warehouse_id', $transfer->to_warehouse_id)
             ->storable()->orderBy('code')->get(['id', 'code']);
+    }
+
+    /**
+     * Transfer ini lewat Area Terima gudang tujuan: sedang Menunggu Putaway, atau sudah Selesai
+     * dengan catatan putaway (ada baris yang pernah dinaikkan dari Area Terima).
+     */
+    public static function usesPutaway(WarehouseTransfer $transfer): bool
+    {
+        return $transfer->awaitsPutaway() || ($transfer->status === 'completed' && $transfer->items()->where('qty_putaway', '>', 0)->exists());
+    }
+
+    /** Pesan setelah Terima, sesuai alur gudang tujuan. */
+    public static function receivedMessage(WarehouseTransfer $transfer): string
+    {
+        return $transfer->awaitsPutaway()
+            ? "Transfer {$transfer->number} diterima, stok masuk ke Area Terima dan menunggu putaway (menu Putaway di Android atau tombol Taruh di bawah)."
+            : "Transfer {$transfer->number} diterima, stok masuk ke gudang tujuan.";
     }
 
     /** Gudang tujuan mewajibkan bin untuk setiap barang yang diterima (setelan "Lokasi bin wajib diisi"). */

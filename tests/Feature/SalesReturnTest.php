@@ -128,7 +128,7 @@ class SalesReturnTest extends TestCase
 
         $return = SalesReturn::with('items')->sole();
 
-        $this->assertMatchesRegularExpression('/^RT\d{4}-001$/', $return->number);
+        $this->assertMatchesRegularExpression('/^RT-\d{6}-0001$/', $return->number);
         $this->assertSame('received', $return->status);
         $this->assertSame('Budi', $return->sender_name);
         $this->assertSame('JX123', $return->tracking_number);

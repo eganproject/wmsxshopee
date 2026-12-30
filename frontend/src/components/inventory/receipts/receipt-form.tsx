@@ -640,19 +640,11 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                             Barang Diterima
                                         </h2>
                                         <p className="mt-0.5 text-sm text-slate-500">
-                                            Scan SKU / barcode: barang baru
-                                            menambah baris, barang yang sama
-                                            menambah jumlah. Isi jumlah pcs di
-                                            kolom Diterima Baik. Barang yang
-                                            punya <b>Isi per Koli</b> di master
-                                            produk otomatis jadi baris koli
-                                            (scan = 1 koli): tinggal isi jumlah
-                                            koli dan pcs lepas. Barang lain yang
-                                            datang dalam koli: klik tombol{" "}
-                                            <b>Koli</b> di barisnya lalu isi
-                                            jumlah koli, isi per koli, dan pcs
-                                            lepas (yang tidak dalam koli);
-                                            totalnya dihitung otomatis.
+                                            Scan SKU / barcode atau pilih
+                                            barang, lalu isi jumlah pcs di kolom
+                                            Diterima Baik; barang yang datang
+                                            dalam koli pakai tombol <b>Koli</b>.{" "}
+                                            <Hint text="Scan: barang baru menambah baris, barang yang sama menambah jumlah. Barang yang punya Isi per Koli di master produk otomatis jadi baris koli (scan = 1 koli): tinggal isi jumlah koli dan pcs lepas. Barang lain yang datang dalam koli: klik tombol Koli di barisnya lalu isi jumlah koli, isi per koli, dan pcs lepas; totalnya dihitung otomatis." />
                                             {scanCartons &&
                                                 " Gudang ini memberi kode koli dari label yang sudah ada: scan QR tiap koli setelah scan barangnya."}
                                         </p>

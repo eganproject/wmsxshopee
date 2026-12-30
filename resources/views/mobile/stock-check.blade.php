@@ -5,7 +5,7 @@
                 <div class="card pad center" style="padding:22px 16px">
                     <div class="thumb tone-amber" style="margin:0 auto 12px;width:60px;height:60px;border-radius:18px"><x-m-icon name="layers" size="l" /></div>
                     <div style="font-size:16px;font-weight:650">Scan label rak</div>
-                    <div class="muted" style="font-size:12.5px;margin:4px 0 16px">Hitung isi rak, selisihnya diajukan sebagai penyesuaian stok dan menunggu approval.</div>
+                    <div class="muted" style="font-size:12.5px;margin:4px 0 16px">Hitung isi rak, selisihnya diajukan sebagai penyesuaian stok dan menunggu approval. Barang yang tercatat Tanpa bin tapi ada di rak ini otomatis dipindah ke rak, bukan ditambah.</div>
                     <button type="button" class="btn b" style="width:100%" @click="$scan()" :class="loading && 'is-busy'"><x-m-icon name="scan" />Scan rak</button>
                     <form class="scanfield" style="margin-top:10px" @submit.prevent="scan()">
                         <input x-model="code" class="input" placeholder="atau ketik kode rak" autocomplete="off" autocapitalize="off" enterkeyhint="go">
@@ -38,6 +38,9 @@
                                     <span x-text="`Sistem ${row.system_qty}`"></span>
                                     <template x-if="diff(row) !== null">
                                         <span :style="diff(row) === 0 ? 'color:var(--ok)' : 'color:var(--bad);font-weight:600'" x-text="diff(row) === 0 ? ' · cocok' : ` · selisih ${diff(row) > 0 ? '+' : ''}${diff(row)}`"></span>
+                                    </template>
+                                    <template x-if="pulled(row) > 0">
+                                        <span class="chip info" style="height:20px;margin-left:4px" x-text="`${pulled(row)} dipindah dari Tanpa bin`"></span>
                                     </template>
                                 </div>
                             </div>

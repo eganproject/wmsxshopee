@@ -10,6 +10,8 @@ use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
+use App\Models\WarehouseTransfer;
+use App\Models\WarehouseTransferItem;
 use App\Services\StockService;
 use App\Support\Frontend;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,6 +40,7 @@ class Cartons
             ->when($request->filled('warehouse'), fn ($q) => $q->where('warehouse_id', $request->integer('warehouse')))
             ->when($request->filled('variant'), fn ($q) => $q->where('product_variant_id', $request->integer('variant')))
             ->when($request->filled('receipt'), fn ($q) => $q->where('goods_receipt_id', $request->integer('receipt')))
+            ->when($request->filled('transfer'), fn ($q) => $q->where('warehouse_transfer_id', $request->integer('transfer')))
             ->when($request->filled('location'), fn ($q) => $q->where('warehouse_location_id', $request->integer('location')))
             ->when($request->input('status') === 'active', fn ($q) => $q->active())
             ->when($request->filled('status') && $request->input('status') !== 'active', fn ($q) => $q->where('status', $request->input('status')))
@@ -53,7 +56,7 @@ class Cartons
 
     public static function filtered(Request $request): bool
     {
-        return $request->hasAny(['search', 'status', 'warehouse', 'variant', 'receipt', 'location']);
+        return $request->hasAny(['search', 'status', 'warehouse', 'variant', 'receipt', 'transfer', 'location']);
     }
 
     /**
@@ -118,6 +121,56 @@ class Cartons
         }
 
         return $created;
+    }
+
+    /**
+     * Koli berlabel dari baris pcs transfer yang diterima di gudang berlabel koli: kode
+     * nomor transfer + urutan (mode cetak) atau kode yang discan (mode scan). Gudang
+     * berputaway terpisah: koli utuh menunggu di Area Terima; gudang simpan pcs: koli
+     * langsung Dipecah. Panggil di dalam transaksi terima; mengembalikan urutan terakhir.
+     *
+     * @param  list<int|string>  $qtys
+     * @param  list<string>  $codes
+     */
+    public static function createForTransferItem(WarehouseTransfer $transfer, WarehouseTransferItem $item, Warehouse $to, ?int $location, array $qtys, array $codes, int $sequence, ?int $userId): int
+    {
+        $whole = $to->storesWholeCartons();
+        $staged = $to->stagesPutaway();
+        $scan = $to->carton_label === 'scan';
+
+        foreach (array_values($qtys) as $j => $qty) {
+            $qty = (int) $qty;
+            if ($qty <= 0) {
+                continue;
+            }
+            $sequence++;
+            $code = $scan ? trim((string) ($codes[$j] ?? '')) : '';
+            if ($code === '') {
+                $code = Carton::makeCode($transfer->number, $sequence);
+            }
+
+            $carton = Carton::create([
+                'code' => $code,
+                'warehouse_id' => $to->id,
+                'product_variant_id' => $item->product_variant_id,
+                'warehouse_location_id' => $location,
+                'warehouse_transfer_id' => $transfer->id,
+                'warehouse_transfer_item_id' => $item->id,
+                'qty_initial' => $qty,
+                'qty_current' => $whole ? $qty : 0,
+                'status' => $whole ? ($staged ? 'pending' : 'stored') : 'broken_down',
+                'source' => 'transfer',
+                'reference' => $transfer->number,
+                'received_at' => now(),
+                'created_by' => $userId,
+            ]);
+            self::event($carton, 'received', $qty, null, $location, $transfer->number, $staged ? 'Tiba lewat transfer, menunggu putaway di Area Terima' : 'Tiba lewat transfer', $userId);
+            if (! $whole) {
+                self::event($carton, 'broken_down', -$qty, $location, $location, $transfer->number, 'Isi koli jadi stok pcs', $userId);
+            }
+        }
+
+        return $sequence;
     }
 
     /**
@@ -287,7 +340,7 @@ class Cartons
      * Dipakai Transfer Antar Gudang: baris pcs tanpa scan koli hanya boleh mengambil stok
      * lepas; isi koli ber-QR harus dikirim dengan scan QR koli (baris koli utuh).
      *
-     * @return Collection<string, array{variant_id: int, location_id: ?int, stock: int, carton_pcs: int, cartons: int, loose: int}>  kunci "variant:location"
+     * @return Collection<string, array{variant_id: int, location_id: ?int, stock: int, carton_pcs: int, cartons: int, loose: int}> kunci "variant:location"
      */
     public static function looseByLocation(int $warehouseId): Collection
     {
