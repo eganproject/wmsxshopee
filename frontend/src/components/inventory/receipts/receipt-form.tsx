@@ -71,6 +71,20 @@ const int = (v: string | number | undefined | null) =>
 /** Total pcs baris koli: isi semua koli + pcs lepas. */
 const cartonTotal = (row: Pick<Row, "carton_qtys" | "loose_qty">) =>
     row.carton_qtys.reduce((s, q) => s + int(q), 0) + int(row.loose_qty);
+/** Jadikan baris koli: jumlah pcs dipecah jadi koli utuh (isi per koli) + pcs lepas. */
+const toKoli = (row: Row, perHint: number | null): Row => {
+    const per = int(row.per) || int(perHint);
+    const pcs = int(row.qty_received);
+    const cartons = per > 0 ? Math.floor(pcs / per) : 0;
+    return {
+        ...row,
+        koli: true,
+        per: per ? String(per) : row.per,
+        carton_qtys: Array.from({ length: cartons }, () => String(per)),
+        carton_codes: alignCodes([], cartons),
+        loose_qty: pcs - cartons * per > 0 ? String(pcs - cartons * per) : "",
+    };
+};
 /** Ubah jumlah koli: koli lama tetap isinya, koli baru memakai isi per koli (atau isi koli terakhir). */
 const resizeCartons = (row: Row, count: number): string[] => {
     const n = Math.max(0, Math.min(500, count));
@@ -209,17 +223,26 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
         const per = perOf(rows[index].product_variant_id);
         const next = rows.map((row, i) =>
             i === index
-                ? {
+                ? autoKoli({
                       ...row,
                       warehouse_location_id: bins.length
                           ? bins[0].id
                           : row.warehouse_location_id,
                       per: per ? String(per) : row.per,
-                  }
+                  })
                 : row,
         );
         return spread(next, index);
     };
+
+    /**
+     * Barang yang punya "Isi per Koli" di master produk langsung jadi baris koli dengan isi per koli terisi:
+     * pengguna tinggal mengisi jumlah koli (tautan "tanpa koli" bila ternyata datang dalam pcs).
+     */
+    const autoKoli = (row: Row): Row =>
+        row.koli || !int(perOf(row.product_variant_id))
+            ? row
+            : toKoli(row, perOf(row.product_variant_id));
 
     const update = (
         key: number,
@@ -369,12 +392,15 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
             return;
         }
         setScanError("");
-        // Baris yang sudah diubah jadi koli: scan menambah 1 koli; selain itu +1 pcs.
+        // Baris koli (atau barang baru yang punya isi per koli di master): scan menambah 1 koli; selain itu +1 pcs.
         const existing = items
             .filter((row) => row.product_variant_id === String(variant.id))
             .pop();
+        const asKoli = existing
+            ? existing.koli
+            : int(perOf(String(variant.id))) > 0;
         addEntries(
-            existing?.koli
+            asKoli
                 ? [{ id: variant.id, cartons: 1 }]
                 : [{ id: variant.id, received: 1 }],
         );
@@ -396,22 +422,7 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                         loose_qty: "",
                         open: false,
                     };
-                const per = int(row.per) || int(perOf(row.product_variant_id));
-                const pcs = int(row.qty_received);
-                const cartons = per > 0 ? Math.floor(pcs / per) : 0;
-                return {
-                    ...row,
-                    koli: true,
-                    per: per ? String(per) : row.per,
-                    carton_qtys: Array.from({ length: cartons }, () =>
-                        String(per),
-                    ),
-                    carton_codes: alignCodes([], cartons),
-                    loose_qty:
-                        pcs - cartons * per > 0
-                            ? String(pcs - cartons * per)
-                            : "",
-                };
+                return toKoli(row, perOf(row.product_variant_id));
             }),
         );
     };
@@ -632,8 +643,12 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                             Scan SKU / barcode: barang baru
                                             menambah baris, barang yang sama
                                             menambah jumlah. Isi jumlah pcs di
-                                            kolom Diterima Baik. Kalau barang
-                                            datang dalam koli, klik tombol{" "}
+                                            kolom Diterima Baik. Barang yang
+                                            punya <b>Isi per Koli</b> di master
+                                            produk otomatis jadi baris koli
+                                            (scan = 1 koli): tinggal isi jumlah
+                                            koli dan pcs lepas. Barang lain yang
+                                            datang dalam koli: klik tombol{" "}
                                             <b>Koli</b> di barisnya lalu isi
                                             jumlah koli, isi per koli, dan pcs
                                             lepas (yang tidak dalam koli);
@@ -706,7 +721,7 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                                     Diterima Baik{" "}
                                                     <span className="whitespace-nowrap">
                                                         *{" "}
-                                                        <Hint text="Jumlah barang kondisi baik, dalam pcs. Hanya angka ini yang masuk stok jual. Klik tombol Koli bila barang datang dalam koli: isi jumlah koli, isi per koli, dan pcs lepas; totalnya dihitung otomatis." />
+                                                        <Hint text="Jumlah barang kondisi baik, dalam pcs. Hanya angka ini yang masuk stok jual. Barang yang punya Isi per Koli di master otomatis jadi baris koli; untuk barang lain klik tombol Koli bila datang dalam koli: isi jumlah koli, isi per koli, dan pcs lepas; totalnya dihitung otomatis." />
                                                     </span>
                                                 </th>
                                                 <th className="px-2 py-2 text-right font-normal">
@@ -768,7 +783,7 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                                                 aria-label="Barang"
                                                                 onChange={(
                                                                     value,
-                                                                ) =>
+                                                                ) => {
                                                                     update(
                                                                         item.key,
                                                                         {
@@ -785,8 +800,20 @@ export function ReceiptFormView({ data }: { data: ReceiptForm }) {
                                                                                       i,
                                                                                   )
                                                                                 : rows,
+                                                                    );
+                                                                    if (
+                                                                        value &&
+                                                                        !item.koli &&
+                                                                        int(
+                                                                            perOf(
+                                                                                value,
+                                                                            ),
+                                                                        ) > 0
                                                                     )
-                                                                }
+                                                                        setFocusKey(
+                                                                            item.key,
+                                                                        );
+                                                                }}
                                                             />
                                                             <RowError
                                                                 message={err(

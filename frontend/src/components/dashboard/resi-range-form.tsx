@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import { useTransition, type FormEvent } from "react";
 import { DateInput } from "@/components/ui/date-input";
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import Link from "next/link";
 import { FunnelIcon, MagnifyingGlassIcon, NoSymbolIcon, PlusIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { ActionResult, QcExemptList } from "@/lib/types";

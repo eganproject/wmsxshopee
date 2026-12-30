@@ -5,6 +5,7 @@ namespace App\Http\Requests\Inventory;
 use App\Models\WarehouseTransfer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /** Validasi penerimaan transfer di gudang tujuan: jumlah yang sampai dan bin tujuan per baris. */
 class TransferReceiveRequest extends FormRequest
@@ -25,8 +26,27 @@ class TransferReceiveRequest extends FormRequest
         return [
             'items' => ['required', 'array'],
             'items.*.received_qty' => ['required', 'integer', 'min:0', 'max:1000000'],
-            'items.*.to_location_id' => ['nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $this->transfer()->to_warehouse_id)->where('is_active', true)],
+            // Bin tujuan: bin simpan aktif di gudang tujuan; Area Terima bukan pilihan (hanya untuk penerimaan putaway terpisah).
+            'items.*.to_location_id' => ['nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $this->transfer()->to_warehouse_id)->where('is_active', true)->where('is_receiving', 0)],
         ];
+    }
+
+    /** @return array<int, callable> */
+    public function after(): array
+    {
+        return [function (Validator $validator) {
+            // Setelan gudang tujuan "Lokasi bin wajib diisi" berlaku juga saat menerima transfer:
+            // baris yang sampai (jumlah > 0) harus punya bin, sama seperti baris penerimaan dari supplier.
+            $to = $this->transfer()->toWarehouse()->withoutGlobalScope('warehouse_access')->first();
+            if (! $to?->receiving_bin_required) {
+                return;
+            }
+            foreach ($this->input('items', []) as $id => $row) {
+                if ((int) ($row['received_qty'] ?? 0) > 0 && blank($row['to_location_id'] ?? null)) {
+                    $validator->errors()->add("items.{$id}.to_location_id", "Gudang {$to->code} mewajibkan bin tujuan untuk setiap barang yang diterima.");
+                }
+            }
+        }];
     }
 
     /** @return array<string, string> */

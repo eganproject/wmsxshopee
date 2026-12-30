@@ -29,15 +29,44 @@ class StockRequests
             ->when($request->filled('warehouse'), fn ($q) => $q->where(fn ($q) => $q->where('from_warehouse_id', $request->integer('warehouse'))->orWhere('to_warehouse_id', $request->integer('warehouse'))))
             ->when($request->filled('from'), fn ($q) => $q->where('from_warehouse_id', $request->integer('from')))
             ->when($request->filled('to'), fn ($q) => $q->where('to_warehouse_id', $request->integer('to')))
+            ->when($request->filled('creator'), fn ($q) => $q->where('created_by', $request->integer('creator')))
+            ->when(ListDates::from($request), fn ($q, $date) => $q->whereDate('request_date', '>=', $date))
+            ->when(ListDates::to($request), fn ($q, $date) => $q->whereDate('request_date', '<=', $date))
+            // Kebutuhan: terlambat (masih terbuka, lewat tanggal dibutuhkan), hari ini, 7 hari ke depan, tanpa tanggal.
+            ->when($request->input('due') === 'overdue', fn ($q) => $q->open()->whereDate('needed_by', '<', today()))
+            ->when($request->input('due') === 'today', fn ($q) => $q->whereDate('needed_by', today()))
+            ->when($request->input('due') === 'week', fn ($q) => $q->whereDate('needed_by', '>=', today())->whereDate('needed_by', '<=', today()->addDays(7)))
+            ->when($request->input('due') === 'none', fn ($q) => $q->whereNull('needed_by'))
             ->when($request->filled('search'), fn ($q) => $q->where(fn ($q) => $q->where('number', 'like', '%'.$request->string('search').'%')
                 ->orWhere('reference', 'like', '%'.$request->string('search').'%')
-                ->orWhereHas('items.variant', fn ($v) => $v->where('sku', 'like', '%'.$request->string('search').'%'))))
+                ->orWhere('notes', 'like', '%'.$request->string('search').'%')
+                ->orWhereHas('items.variant', fn ($v) => $v->where('sku', 'like', '%'.$request->string('search').'%')
+                    ->orWhereHas('product', fn ($p) => $p->where('name', 'like', '%'.$request->string('search').'%')))))
             ->latest('request_date')->latest('id');
     }
 
     public static function filtered(Request $request): bool
     {
-        return $request->hasAny(['search', 'status', 'warehouse', 'from', 'to']);
+        return $request->hasAny(['search', 'status', 'warehouse', 'from', 'to', 'creator', 'date_from', 'date_to', 'due']);
+    }
+
+    /** Pilihan filter "Kebutuhan" (tanggal dibutuhkan) di daftar PB. */
+    public const DUE_OPTIONS = [
+        ['value' => 'overdue', 'label' => 'Terlambat'],
+        ['value' => 'today', 'label' => 'Dibutuhkan hari ini'],
+        ['value' => 'week', 'label' => 'Dibutuhkan 7 hari ke depan'],
+        ['value' => 'none', 'label' => 'Tanpa tanggal kebutuhan'],
+    ];
+
+    /**
+     * Pengguna yang pernah membuat PB (dalam gudang yang bisa diakses), untuk filter "Dibuat oleh".
+     *
+     * @return Collection<int, array{id: int, name: string}>
+     */
+    public static function creators(): Collection
+    {
+        return User::whereIn('id', StockRequest::query()->select('created_by'))->orderBy('name')->get(['id', 'name'])
+            ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name]);
     }
 
     /** Jumlah permintaan per status (untuk pil filter), dalam gudang yang bisa diakses. */

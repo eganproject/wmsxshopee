@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import { useTransition } from "react";
 import type { Warehouse } from "@/lib/types";
 import { SelectInput } from "@/components/ui/select-input";
