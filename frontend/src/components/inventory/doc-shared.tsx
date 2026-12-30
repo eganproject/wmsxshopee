@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { ExclamationTriangleIcon, QrCodeIcon } from "@heroicons/react/24/outline";
 import type { DocStatus, MasterResult, VariantOption } from "@/lib/types";

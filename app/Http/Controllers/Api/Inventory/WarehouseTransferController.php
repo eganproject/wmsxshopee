@@ -36,6 +36,10 @@ class WarehouseTransferController extends Controller
             'options' => [
                 'statuses' => collect(WarehouseTransfer::STATUSES)->map(fn ($meta, $key) => ['value' => $key, 'label' => $meta['label']])->values(),
                 'warehouses' => Warehouse::orderBy('code')->get(['id', 'code', 'name'])->map(fn ($w) => ['id' => $w->id, 'code' => $w->code, 'name' => $w->name]),
+                // Gudang tujuan bisa di luar akses user (transfer terlihat dari sisi pengirim), jadi tanpa scope akses.
+                'destinations' => Warehouse::withoutGlobalScope('warehouse_access')->orderBy('code')->get(['id', 'code', 'name'])->map(fn ($w) => ['id' => $w->id, 'code' => $w->code, 'name' => $w->name]),
+                'sources' => Transfers::SOURCE_OPTIONS,
+                'creators' => Transfers::creators(),
             ],
             'suggestions' => Transfers::suggestions($supply)->map(fn ($group) => [
                 'warehouse' => ['id' => $group['warehouse']->id, 'code' => $group['warehouse']->code],
@@ -58,6 +62,8 @@ class WarehouseTransferController extends Controller
             'rows' => $rows->getCollection()->map(fn (WarehouseTransfer $t) => [
                 'id' => $t->id,
                 'number' => $t->number,
+                'delivery_note' => $t->deliveryNoteNumber(),
+                'delivery_note_url' => route('inventory.transfers.delivery-note', $t),
                 'date' => $t->transfer_date->format('d/m/Y'),
                 'from' => $t->fromWarehouse?->code,
                 'to' => $t->toWarehouse?->code,
@@ -122,7 +128,9 @@ class WarehouseTransferController extends Controller
         $data = $request->payload();
         $transfer = $service->send($data['header'], $data['items'], $request->user()->id);
 
-        return $this->result("Transfer {$transfer->number} dikirim. Stok tercatat dalam perjalanan sampai diterima.", redirect: Frontend::url('inventory.transfers.show', $transfer));
+        // Surat jalan ikut terbit otomatis; ?cetak=1 membuat halaman detail langsung membuka dialog cetaknya.
+        return $this->result("Transfer {$transfer->number} dikirim, surat jalan {$transfer->deliveryNoteNumber()} siap dicetak. Stok tercatat dalam perjalanan sampai diterima.",
+            redirect: Frontend::url('inventory.transfers.show', $request->wantsDeliveryNote() ? ['transfer' => $transfer, 'cetak' => 1] : $transfer));
     }
 
     public function show(Request $request, WarehouseTransfer $transfer): JsonResponse
@@ -140,6 +148,7 @@ class WarehouseTransferController extends Controller
             'transfer' => [
                 'id' => $transfer->id,
                 'number' => $transfer->number,
+                'delivery_note_number' => $transfer->deliveryNoteNumber(),
                 'status' => $this->status($transfer),
                 'is_sent' => $transfer->isSent(),
                 'is_received' => $transfer->isReceived(),
@@ -205,6 +214,8 @@ class WarehouseTransferController extends Controller
             'urls' => [
                 'list' => Frontend::url('inventory.transfers.index'),
                 'delivery_note' => route('inventory.transfers.delivery-note', $transfer),
+                // Versi yang langsung membuka dialog cetak saat dimuat (dipakai iframe tersembunyi setelah Kirim Transfer).
+                'delivery_note_print' => route('inventory.transfers.delivery-note', ['transfer' => $transfer, 'print' => 1]),
                 'labels' => $cartons->isNotEmpty() && $user->can('cartons.manage') ? route('labels.cartons', ['transfer' => $transfer->id]) : null,
                 'cartons' => $cartons->isNotEmpty() && $user->can('cartons.view') ? Frontend::url('inventory.cartons.index', ['transfer' => $transfer->id]) : null,
             ],

@@ -1210,11 +1210,11 @@ export type TransferSuggestionRow = {
   qty: number;
   qty_label: string | null;
 };
-export type TransferRow = { id: number; number: string; date: string; from: string | null; to: string | null; qty: number; status: DocStatus; creator: string | null; /** Nomor Permintaan Barang yang dipenuhi transfer ini. */ requests: string[]; url: string };
+export type TransferRow = { id: number; number: string; /** Nomor surat jalan (SJ-…), dibuat otomatis dari nomor transfer. */ delivery_note: string; delivery_note_url: string; date: string; from: string | null; to: string | null; qty: number; status: DocStatus; creator: string | null; /** Nomor Permintaan Barang yang dipenuhi transfer ini. */ requests: string[]; url: string };
 export type TransferList = {
   query: Query;
   filtered: boolean;
-  options: { statuses: Option[]; warehouses: { id: number; code: string; name: string }[] };
+  options: { statuses: Option[]; warehouses: WarehouseOption[]; destinations: WarehouseOption[]; sources: Option[]; creators: { id: number; name: string }[] };
   suggestions: { warehouse: { id: number; code: string }; supply: string; create_url: string | null; rows: TransferSuggestionRow[] }[];
   rows: TransferRow[];
   pagination: Pagination;
@@ -1259,6 +1259,8 @@ export type TransferDetail = {
   transfer: {
     id: number;
     number: string;
+    /** Nomor surat jalan (SJ-…), dibuat otomatis dari nomor transfer. */
+    delivery_note_number: string;
     status: DocStatus;
     is_sent: boolean;
     /** Sudah diterima gudang tujuan (Menunggu Putaway atau Selesai). */
@@ -1314,7 +1316,7 @@ export type TransferDetail = {
   putaway: PutawayPending | null;
   racks: { id: number; code: string }[];
   can: { cancel: boolean; putaway: boolean };
-  urls: { list: string; delivery_note: string; labels: string | null; cartons: string | null };
+  urls: { list: string; delivery_note: string; /** Surat jalan yang langsung membuka dialog cetak (?print=1). */ delivery_note_print: string; labels: string | null; cartons: string | null };
   history: ActivityHistoryData;
 };
 
@@ -2750,7 +2752,7 @@ export type StockRequestList = {
   query: Query;
   filtered: boolean;
   counts: Record<string, number>;
-  options: { statuses: Option[]; warehouses: { id: number; code: string; name: string }[] };
+  options: { statuses: Option[]; warehouses: WarehouseOption[]; suppliers: WarehouseOption[]; due: Option[]; creators: { id: number; name: string }[] };
   rows: StockRequestRow[];
   pagination: Pagination;
   urls: { create: string; send: string };

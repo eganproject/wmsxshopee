@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import Link from "next/link";
 import { BookmarkIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";

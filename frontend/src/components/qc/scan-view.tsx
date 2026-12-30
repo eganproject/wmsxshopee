@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { ArrowLeftIcon, ArrowPathIcon, ArrowRightIcon, ArrowsRightLeftIcon, CheckIcon, EyeIcon, NoSymbolIcon, PauseCircleIcon, PlayIcon, QrCodeIcon } from "@heroicons/react/24/outline";
 import type { OrderActionResult, QcLine, QcScan } from "@/lib/types";

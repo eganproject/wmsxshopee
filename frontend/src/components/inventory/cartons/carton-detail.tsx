@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { ArrowLeftIcon, ArrowsRightLeftIcon, MinusCircleIcon, QrCodeIcon } from "@heroicons/react/24/outline";
 import type { CartonDetail, MasterResult } from "@/lib/types";

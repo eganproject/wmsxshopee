@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { ArrowUpIcon, BuildingOffice2Icon, CheckIcon, CubeIcon, ExclamationTriangleIcon, FunnelIcon, MagnifyingGlassIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { MasterResult, SkuSettingBin, SkuSettingRow, SkuSettingsPage } from "@/lib/types";

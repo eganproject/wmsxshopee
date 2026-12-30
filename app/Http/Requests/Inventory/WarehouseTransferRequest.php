@@ -63,6 +63,7 @@ class WarehouseTransferRequest extends FormRequest
             'transfer_date' => ['required', 'date', 'before_or_equal:today'],
             'reference' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'print_delivery_note' => ['nullable', 'boolean'],
             'items' => ['required', 'array', 'min:1', 'max:200'],
             'items.*.product_variant_id' => ['required', 'integer', Rule::exists('product_variants', 'id')],
             'items.*.from_location_id' => ['nullable', 'integer', Rule::exists('warehouse_locations', 'id')->where('warehouse_id', $from)],
@@ -218,6 +219,12 @@ class WarehouseTransferRequest extends FormRequest
     /**
      * @return array{header: array<string, mixed>, items: list<array<string, mixed>>}
      */
+    /** Setelah dikirim, buka surat jalan otomatis (dialog cetak) di halaman detail. */
+    public function wantsDeliveryNote(): bool
+    {
+        return $this->boolean('print_delivery_note');
+    }
+
     public function payload(): array
     {
         $data = $this->validated();

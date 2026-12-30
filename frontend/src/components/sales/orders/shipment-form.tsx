@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
 import { ArrowLeftIcon, ArrowPathIcon, BuildingStorefrontIcon, CheckIcon, ExclamationTriangleIcon, MapPinIcon, QrCodeIcon, TruckIcon } from "@heroicons/react/24/outline";
 import type { MasterResult, ShipmentForm } from "@/lib/types";

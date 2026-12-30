@@ -13,8 +13,10 @@ export async function generateMetadata({ params }: PageProps<"/inventori/transfe
   return { title: (await load((await params).id)).transfer.number };
 }
 
-export default async function Page({ params }: PageProps<"/inventori/transfer/[id]">) {
+export default async function Page({ params, searchParams }: PageProps<"/inventori/transfer/[id]">) {
   const data = await load((await params).id);
+  // ?cetak=1 dari Kirim Transfer: surat jalan langsung dibuka ke dialog cetak.
+  const autoPrint = (await searchParams).cetak === "1";
 
   return (
     <>
@@ -27,7 +29,7 @@ export default async function Page({ params }: PageProps<"/inventori/transfer/[i
         <ChevronRightIcon className="size-3.5" />
         <span className="font-medium text-slate-700">{data.transfer.number}</span>
       </div>
-      <TransferDetailView data={data} />
+      <TransferDetailView data={data} autoPrint={autoPrint} />
     </>
   );
 }

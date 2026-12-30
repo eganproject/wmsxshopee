@@ -39,6 +39,9 @@ class WarehouseTransfer extends Model implements PutawayDocument
 
     public const PREFIX = 'TAG';
 
+    /** Awalan nomor surat jalan; urutannya sama dengan nomor transfer (TAG-202612-0005 → SJ-202612-0005). */
+    public const DELIVERY_NOTE_PREFIX = 'SJ';
+
     protected $fillable = [
         'number',
         'status',
@@ -72,6 +75,21 @@ class WarehouseTransfer extends Model implements PutawayDocument
     public function restrictToWarehouses(Builder $query, array $ids): void
     {
         $query->where(fn ($q) => $q->whereIn($this->qualifyColumn('from_warehouse_id'), $ids)->orWhereIn($this->qualifyColumn('to_warehouse_id'), $ids));
+    }
+
+    /**
+     * Nomor surat jalan dibuat otomatis dari nomor transfer: awalan TAG diganti SJ,
+     * jadi satu transfer selalu punya tepat satu surat jalan tanpa penomoran terpisah.
+     */
+    public function deliveryNoteNumber(): string
+    {
+        return self::DELIVERY_NOTE_PREFIX.substr($this->number, strlen(self::PREFIX));
+    }
+
+    /** Ubah pencarian nomor surat jalan (SJ-…) menjadi pola nomor transfer (TAG-…). */
+    public static function numberFromDeliveryNote(string $search): string
+    {
+        return preg_replace('/^'.self::DELIVERY_NOTE_PREFIX.'(?=-)/i', self::PREFIX, trim($search)) ?? $search;
     }
 
     public function isSent(): bool

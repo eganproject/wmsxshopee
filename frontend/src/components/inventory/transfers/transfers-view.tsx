@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import clsx from "clsx";
-import { ArrowsRightLeftIcon, ExclamationTriangleIcon, EyeIcon, LightBulbIcon, TruckIcon } from "@heroicons/react/24/outline";
+import { ArrowsRightLeftIcon, ExclamationTriangleIcon, EyeIcon, LightBulbIcon, PrinterIcon, TruckIcon } from "@heroicons/react/24/outline";
 import type { TransferList } from "@/lib/types";
 import { withQuery } from "@/lib/query";
 import { num } from "@/lib/format";
@@ -13,6 +13,7 @@ import { AppLink } from "@/components/ui/app-link";
 import { ListFilters, ListFooter } from "@/components/master/list-tools";
 import { DocStatusBadge } from "../doc-shared";
 import { SelectInput } from "@/components/ui/select-input";
+import { DateInput } from "@/components/ui/date-input";
 
 const PATH = "/inventori/transfer";
 const th = "h-8 px-4 py-0 font-normal";
@@ -107,7 +108,7 @@ export function TransfersView({ data }: { data: TransferList }) {
       ))}
 
       <div className="card">
-        <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari no. transfer atau referensi..." filtered={data.filtered}>
+        <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari no. transfer, surat jalan (SJ-…), referensi, SKU, atau nama produk..." filtered={data.filtered} wrap>
           <SelectInput name="status" defaultValue={query.status ?? ""} className="form-input lg:w-44" aria-label="Status">
             <option value="">Semua status</option>
             {data.options.statuses.map((s) => (
@@ -116,21 +117,54 @@ export function TransfersView({ data }: { data: TransferList }) {
               </option>
             ))}
           </SelectInput>
-          <SelectInput name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-48" aria-label="Gudang">
-            <option value="">Semua gudang</option>
+          <SelectInput name="from" defaultValue={query.from ?? ""} className="form-input lg:w-48" aria-label="Dari gudang" title="Gudang asal (pengirim)">
+            <option value="">Dari semua gudang</option>
             {data.options.warehouses.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.code} · {w.name}
               </option>
             ))}
           </SelectInput>
+          <SelectInput name="to" defaultValue={query.to ?? ""} className="form-input lg:w-48" aria-label="Ke gudang" title="Gudang tujuan (penerima)">
+            <option value="">Ke semua gudang</option>
+            {data.options.destinations.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.code} · {w.name}
+              </option>
+            ))}
+          </SelectInput>
+          <SelectInput name="source" defaultValue={query.source ?? ""} className="form-input lg:w-52" aria-label="Sumber" title="Transfer yang memenuhi Permintaan Barang atau transfer manual">
+            <option value="">Semua sumber</option>
+            {data.options.sources.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </SelectInput>
+          {data.options.creators.length > 1 && (
+            <SelectInput name="creator" defaultValue={query.creator ?? ""} className="form-input lg:w-44" aria-label="Dibuat oleh">
+              <option value="">Semua pembuat</option>
+              {data.options.creators.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </SelectInput>
+          )}
+          <DateInput type="date" name="date_from" defaultValue={query.date_from ?? ""} className="form-input lg:w-36" placeholder="Dari tanggal" title="Tanggal kirim dari" aria-label="Dari tanggal" />
+          <DateInput type="date" name="date_to" defaultValue={query.date_to ?? ""} className="form-input lg:w-36" placeholder="Sampai tanggal" title="Tanggal kirim sampai" aria-label="Sampai tanggal" />
           <input type="text" name="request" defaultValue={query.request ?? ""} className="form-input lg:w-44" placeholder="No. permintaan (PB-…)" aria-label="No. permintaan" title="Hanya transfer yang memenuhi permintaan barang ini" />
         </ListFilters>
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead className="bg-slate-50 text-left text-[13px] text-slate-500">
               <tr>
-                <th className={th}>No. Transfer</th>
+                <th className={th}>
+                  No. Transfer /{" "}
+                  <span className="whitespace-nowrap">
+                    Surat Jalan <Hint text="Nomor surat jalan (SJ-…) dibuat otomatis mengikuti nomor transfer. Cari dengan salah satunya." />
+                  </span>
+                </th>
                 <th className={th}>Tanggal Kirim</th>
                 <th className={th}>Dari</th>
                 <th className={th}>Ke</th>
@@ -156,6 +190,9 @@ export function TransfersView({ data }: { data: TransferList }) {
                     <AppLink href={r.url} className="hover:text-brand-600">
                       {r.number}
                     </AppLink>
+                    <p className="mt-0.5 text-xs font-normal text-slate-500" title="Nomor surat jalan">
+                      {r.delivery_note}
+                    </p>
                     {r.requests.length > 0 && (
                       <p className="mt-0.5 text-xs font-normal text-sky-700" title="Memenuhi permintaan barang">
                         {r.requests.join(", ")}
@@ -171,7 +208,10 @@ export function TransfersView({ data }: { data: TransferList }) {
                   </td>
                   <td className="px-4 py-2.5 text-slate-600">{r.creator ?? "—"}</td>
                   <td className="px-4 py-2.5">
-                    <div className="flex justify-end">
+                    <div className="flex justify-end gap-1">
+                      <a href={r.delivery_note_url} target="_blank" rel="noreferrer" className="btn-icon" title={`Cetak surat jalan ${r.delivery_note}`}>
+                        <PrinterIcon className="size-5" />
+                      </a>
                       <AppLink href={r.url} className="btn-icon" title="Lihat detail">
                         <EyeIcon className="size-5" />
                       </AppLink>
