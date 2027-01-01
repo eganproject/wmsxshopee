@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "@/lib/use-router";
 import Link from "next/link";
-import { ArrowDownTrayIcon, ArrowUpTrayIcon, BanknotesIcon, ChatBubbleLeftEllipsisIcon, ClockIcon, InformationCircleIcon, PlusIcon, ShoppingCartIcon } from "@heroicons/react/24/outline";
+import { BanknotesIcon, ChatBubbleLeftEllipsisIcon, ClockIcon, InformationCircleIcon, PlusIcon, ShoppingCartIcon } from "@heroicons/react/24/outline";
 import type { ActionResult, OrderList, OrderRow as Row } from "@/lib/types";
 import { withQuery } from "@/lib/query";
 import { num } from "@/lib/format";
@@ -23,6 +23,7 @@ import { OrderRow } from "./order-row";
 import { BulkBar, type BulkAction } from "./bulk-bar";
 import { HistoryDrawer } from "./history-drawer";
 import { BuyerNotesModal } from "./buyer-notes-modal";
+import { ExcelMenu } from "./excel-menu";
 import { useOrdersScope } from "./scope";
 
 type Pending = { options: ConfirmOptions; run: () => Promise<ActionResult> };
@@ -135,7 +136,7 @@ export function OrdersView({ data }: { data: OrderList }) {
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {!manual && (
             <AppLink
               href={urls.pending_tracking}
@@ -145,26 +146,15 @@ export function OrdersView({ data }: { data: OrderList }) {
               <ClockIcon className="size-5" /> Cek Resi Pending
             </AppLink>
           )}
-          <a
-            href={urls.export}
-            className="btn-secondary"
-            title={`Mengunduh ${num(pagination.total)} pesanan sesuai tab, pencarian dan filter yang sedang dipakai. Isi file: sheet Pesanan, sheet Item (per SKU) dan sheet Info (filter yang dipakai). Centang pesanan untuk mengekspor yang dipilih saja.`}
-          >
-            <ArrowDownTrayIcon className="size-5" /> Ekspor Excel <span className="text-slate-500">({num(pagination.total)})</span>
-          </a>
+          <ExcelMenu exportUrl={urls.export} total={pagination.total} importUrl={can.create ? urls.import : undefined} />
           {can.create && (
-            <>
-              <a href={urls.import} className="btn-secondary">
-                <ArrowUpTrayIcon className="size-5" /> Impor Excel / CSV
-              </a>
-              <AppLink
-                href={urls.create}
-                className="btn-primary"
-                title="Buat penjualan manual (WhatsApp, toko offline, reseller) atau barang keluar tanpa penjualan (sampel, endorse, kirim ke kantor). Jenisnya dipilih di bagian atas formulir."
-              >
-                <PlusIcon className="size-5" /> Pesanan Baru
-              </AppLink>
-            </>
+            <AppLink
+              href={urls.create}
+              className="btn-primary"
+              title="Buat penjualan manual (WhatsApp, toko offline, reseller) atau barang keluar tanpa penjualan (sampel, endorse, kirim ke kantor). Jenisnya dipilih di bagian atas formulir."
+            >
+              <PlusIcon className="size-5" /> Pesanan Baru
+            </AppLink>
           )}
         </div>
       </div>
