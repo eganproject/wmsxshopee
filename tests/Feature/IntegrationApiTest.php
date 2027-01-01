@@ -13,6 +13,7 @@ use App\Models\TiktokShop;
 use App\Models\Unit;
 use App\Models\Warehouse;
 use App\Services\StockService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -322,6 +323,45 @@ class IntegrationApiTest extends TestCase
         $this->create(['name' => 'X', 'variants' => [['sku' => 'A1'], ['sku' => 'A2']]])->assertUnprocessable();
         $this->create(['name' => 'X', 'variants' => 'A1'])->assertUnprocessable();
         $this->assertSame(1, ProductVariant::count());
+    }
+
+    public function test_numeric_looking_skus_and_names_are_compared_as_text(): void
+    {
+        $this->allowProducts();
+        $rows = [['sku' => '0123', 'name' => '100'], ['sku' => '123', 'name' => '1e2'], ['sku' => '1E2', 'name' => 'A']];
+
+        $this->create(['name' => 'X', 'variants' => $rows])->assertCreated();
+        $this->create(['name' => 'X', 'variants' => [...$rows, ['sku' => '100', 'name' => '0100']]])->assertCreated()->assertJsonPath('items.*.created', [false, false, false, true]);
+        $this->assertSame(['0123', '123', '1E2', '100'], Product::sole()->variants()->pluck('sku')->all());
+    }
+
+    public function test_skus_the_database_treats_as_equal_are_a_clear_conflict(): void
+    {
+        $this->allowProducts();
+        // MySQL menganggap RÉS = RES, SQLite tidak, jadi aturan uniknya ditiru di sini.
+        ProductVariant::creating(function (ProductVariant $v) {
+            if ($v->sku === 'RES') {
+                throw new UniqueConstraintViolationException('sqlite', 'insert', [], new \Exception('duplicate'));
+            }
+        });
+
+        $this->create(['name' => 'X', 'variants' => [['sku' => 'RÉS', 'name' => 'A'], ['sku' => 'RES', 'name' => 'B']]])->assertConflict()->assertJsonPath('code', 'product_mismatch');
+        $this->assertSame(0, Product::count());
+    }
+
+    public function test_sku_creation_waits_for_its_turn(): void
+    {
+        $this->allowProducts();
+        Sleep::fake(syncWithCarbon: true);
+        $lock = Cache::lock('integration:products', 60);
+        $this->assertTrue($lock->get());
+        $body = ['name' => 'X', 'variants' => [['sku' => 'TRIP1']]];
+
+        $this->create($body)->assertStatus(503)->assertJsonPath('code', 'busy');
+        $this->assertSame(0, Product::count());
+        $lock->release();
+        $this->create($body)->assertCreated();
+        $this->create($body)->assertOk();
     }
 
     private function variant(string $sku, bool $active = true): ProductVariant

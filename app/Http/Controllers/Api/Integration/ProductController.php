@@ -10,9 +10,11 @@ use App\Models\ProductBarcode;
 use App\Models\ProductVariant;
 use App\Models\Unit;
 use App\Support\Activity;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -42,16 +44,31 @@ class ProductController extends Controller
             'brand' => ['nullable', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:5000'],
             'variants' => ['required', 'array', 'min:1', 'max:100'],
-            'variants.*.sku' => ['required', 'string', 'alpha_dash', 'max:50', 'distinct'],
+            'variants.*.sku' => ['required', 'string', 'alpha_dash', 'max:50', 'distinct:strict'],
             'variants.*.name' => [$many ? 'required' : 'nullable', 'string', 'max:100', 'distinct:ignore_case'],
             'variants.*.weight_gram' => ['nullable', 'integer', 'min:0', 'max:1000000'],
         ]);
 
         try {
+            // Satu per satu, supaya permintaan kembar tidak membaca produk yang baru setengah tersimpan.
+            return Cache::lock('integration:products', 30)->block(15, fn () => $this->ensureOrReread($client, $data));
+        } catch (LockTimeoutException) {
+            return $this->error(503, 'busy', 'Optima sedang membuat SKU lain. Coba lagi sebentar.');
+        }
+    }
+
+    private function ensureOrReread(IntegrationClient $client, array $data): JsonResponse
+    {
+        try {
             return $this->ensure($client, $data);
         } catch (UniqueConstraintViolationException) {
-            // Permintaan lain membuat SKU yang sama di saat bersamaan; sekarang sudah terbaca.
+            // Form produk membuat SKU yang sama di saat bersamaan; sekarang sudah terbaca.
+        }
+        try {
             return $this->ensure($client, $data);
+        } catch (UniqueConstraintViolationException) {
+            // Tetap bentrok: database menganggap sama SKU yang hanya beda tanda aksen.
+            return $this->error(409, 'product_mismatch', 'Ada SKU yang dianggap sama oleh Optima, misalnya hanya beda tanda aksen: '.implode(', ', array_column($data['variants'], 'sku')).'.');
         }
     }
 
@@ -75,7 +92,7 @@ class ProductController extends Controller
 
             if ($owner) {
                 $names = $owner->variants()->pluck('name')->map(fn ($name) => $this->key((string) $name));
-                $same = array_filter($missing, fn ($row) => $names->contains($this->key((string) $row['name'])));
+                $same = array_filter($missing, fn ($row) => $names->containsStrict($this->key((string) $row['name'])));
                 if ($same) {
                     return $this->error(409, 'product_mismatch', "Produk {$owner->sku} di Optima sudah punya varian bernama ".implode(', ', array_column($same, 'name')).' dengan SKU lain.');
                 }

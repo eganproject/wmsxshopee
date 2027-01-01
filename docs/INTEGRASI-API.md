@@ -83,4 +83,5 @@ dibuat, 200 bila semuanya sudah ada.
 | 409 | `sku_taken`, `product_mismatch`, `unit_missing` | SKU tidak dibuat; baca `message` lalu bereskan di Optima |
 | 422 | (validasi Laravel) | Perbaiki isi permintaan |
 | 429 | | Tunggu sesuai `Retry-After` |
+| 503 | `busy` | SKU lain sedang dibuat; ulangi dengan isi yang sama |
 | 503 | `token_unavailable` | Coba lagi setelah `Retry-After`; jangan tandai toko putus |
