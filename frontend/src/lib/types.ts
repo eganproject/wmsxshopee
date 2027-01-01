@@ -333,7 +333,6 @@ export type OrderList = {
     urls: {
         blade: string;
         export: string;
-        import: string;
         create: string;
         bulk_pick: string;
         bulk_shipment: string;

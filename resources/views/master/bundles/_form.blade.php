@@ -13,7 +13,7 @@
             <h2 class="flex items-center gap-2 font-semibold text-slate-900">
                 <x-heroicon-o-gift class="size-5 text-slate-400" /> Informasi Paket
             </h2>
-            <p class="mt-0.5 text-sm text-slate-500">SKU paket dipakai saat input atau impor pesanan, dan nanti dicocokkan dengan SKU di Shopee.</p>
+            <p class="mt-0.5 text-sm text-slate-500">SKU paket dipakai saat input pesanan, dan nanti dicocokkan dengan SKU di Shopee.</p>
         </div>
         <div class="grid gap-5 p-6 sm:grid-cols-2">
             <x-input name="sku" label="SKU Paket" tip="SKU yang dipakai di Shopee / TikTok untuk listing paket. Saat paket terjual, stok barang isinya yang berkurang, bukan stok paket." icon="heroicon-o-hashtag" :value="$bundle->sku" placeholder="cth. PAKET-KAOS-3"

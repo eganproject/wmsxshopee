@@ -18,10 +18,7 @@ use App\Models\WarehouseLocation;
 use App\Services\SalesOrderService;
 use App\Services\StockService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use OpenSpout\Common\Entity\Row;
 use OpenSpout\Reader\XLSX\Reader;
-use OpenSpout\Writer\XLSX\Writer;
 use Tests\TestCase;
 
 class SalesOrderTest extends TestCase
@@ -230,73 +227,6 @@ class SalesOrderTest extends TestCase
 
         $this->post("/sales/orders/{$order->id}/reopen")->assertRedirect("/sales/orders/{$order->id}/edit");
         $this->assertSame('draft', $order->fresh()->status);
-    }
-
-    public function test_csv_import_groups_rows_and_skips_existing(): void
-    {
-        $csv = "no_pesanan;tanggal;toko;nama_pembeli;kurir;sku;qty;harga\n"
-            .'A100;'.now()->format('d/m/Y').";Shopee Toko A;Budi;JNE;KAOS-M;2;75000\n"
-            .'A100;'.now()->format('d/m/Y').";Shopee Toko A;Budi;JNE;8991001;1;75000\n"
-            ."A101;;Shopee Toko A;Siti;;KAOS-L;9;70000\n"
-            .";;WhatsApp;Andi;;KAOS-L;1;\n";
-
-        $upload = fn () => $this->post('/sales/orders/import', [
-            'warehouse_id' => $this->warehouse->id,
-            'confirm' => 1,
-            'file' => UploadedFile::fake()->createWithContent('pesanan.csv', $csv),
-        ]);
-
-        $upload()->assertSessionHasNoErrors();
-        $this->assertSame(3, SalesOrder::count());
-        $a100 = SalesOrder::where('external_number', 'A100')->firstOrFail();
-        $this->assertSame(3, (int) $a100->items()->sum('qty'));
-        $this->assertSame('confirmed', $a100->status);
-        $this->assertSame(Courier::where('code', 'JNE')->value('id') ?? $a100->courier_id, $a100->courier_id);
-        // A101 butuh 9 KAOS-L padahal stok 5: tetap draft.
-        $this->assertSame('draft', SalesOrder::where('external_number', 'A101')->value('status'));
-
-        $upload()->assertSessionHasNoErrors();
-        $this->assertSame(4, SalesOrder::count(), 'Baris tanpa no. pesanan selalu jadi pesanan baru; yang bernomor dilewati.');
-        $this->assertCount(2, session('import')['skipped']);
-    }
-
-    public function test_import_with_bad_rows_creates_nothing(): void
-    {
-        $csv = "nama_pembeli,sku,qty\nBudi,KAOS-M,2\nSiti,TIDAK-ADA,1\nAndi,KAOS-L,0\n";
-
-        $this->post('/sales/orders/import', [
-            'warehouse_id' => $this->warehouse->id,
-            'file' => UploadedFile::fake()->createWithContent('pesanan.csv', $csv),
-        ])->assertSessionHasErrors('rows');
-
-        $this->assertSame(0, SalesOrder::count());
-    }
-
-    public function test_xlsx_import_reads_date_cells(): void
-    {
-        $path = tempnam(sys_get_temp_dir(), 'so').'.xlsx';
-        $writer = new Writer;
-        $writer->openToFile($path);
-        $writer->addRow(Row::fromValues(['Nama Pembeli', 'SKU', 'Qty', 'Tanggal', 'No Pesanan']));
-        $writer->addRow(Row::fromValues(['Budi', 'KAOS-M', 2, new \DateTimeImmutable('2026-10-01'), 'X1']));
-        $writer->close();
-
-        $this->post('/sales/orders/import', [
-            'warehouse_id' => $this->warehouse->id,
-            'file' => new UploadedFile($path, 'pesanan.xlsx', null, null, true),
-        ])->assertSessionHasNoErrors();
-
-        $order = SalesOrder::firstOrFail();
-        $this->assertSame('2026-10-01', $order->order_date->toDateString());
-        $this->assertSame('X1', $order->external_number);
-        $this->assertSame('draft', $order->status);
-    }
-
-    public function test_import_templates_download(): void
-    {
-        $this->get('/sales/orders/import')->assertOk();
-        $this->get('/sales/orders/import/template.csv')->assertOk()->assertDownload('template-impor-pesanan.csv');
-        $this->get('/sales/orders/import/template.xlsx')->assertOk()->assertDownload('template-impor-pesanan.xlsx');
     }
 
     public function test_staff_without_permission_cannot_create(): void

@@ -17,9 +17,6 @@
             <x-heroicon-o-arrow-down-tray class="size-5" /> Ekspor Excel <span class="text-slate-500">({{ number_format($orders->total(), 0, ',', '.') }})</span>
         </a>
         @can('sales.create')
-            <a href="{{ route('sales.orders.import') }}" class="btn-secondary">
-                <x-heroicon-o-arrow-up-tray class="size-5" /> Impor Excel / CSV
-            </a>
             {{-- Satu tombol: jenis Penjualan / Barang Keluar dipilih di formulir. --}}
             <a href="{{ \App\Support\Frontend::url('sales.orders.create', $outboundList ? ['kind' => 'outbound'] : []) }}" class="btn-primary"
                data-hint-title="Pesanan Baru" data-hint="Buat penjualan manual (WhatsApp, toko offline, reseller) atau barang keluar tanpa penjualan (sampel, endorse, kirim ke kantor). Jenisnya dipilih di bagian atas formulir.">

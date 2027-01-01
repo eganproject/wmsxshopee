@@ -27,7 +27,6 @@
 
     $actions = [
         ['Buat Pesanan Baru', 'sales.orders.create', 'sales.create', 'tambah order so'],
-        ['Impor Pesanan dari Excel', 'sales.orders.import', 'sales.create', 'upload csv'],
         ['Buat Retur Penjualan', 'sales.returns.create', 'returns.create', 'tambah scan resi'],
         ['Buat Penerimaan Barang', 'inventory.receipts.create', 'receipts.create', 'tambah barang masuk gr'],
         ['Buat Transfer Lokasi', 'inventory.movements.create', 'inventory.create', 'tambah mutasi stok pindah bin'],

@@ -74,7 +74,6 @@ use App\Http\Controllers\Sales\OrderSkuMappingController;
 use App\Http\Controllers\Sales\QcController;
 use App\Http\Controllers\Sales\QcLogController;
 use App\Http\Controllers\Sales\SalesOrderController;
-use App\Http\Controllers\Sales\SalesOrderImportController;
 use App\Http\Controllers\Sales\SalesReturnController;
 use App\Http\Controllers\Sales\ShipmentController;
 use App\Http\Controllers\ScanMissController;
@@ -367,9 +366,6 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
         Route::get('orders', [SalesOrderController::class, 'index'])->middleware('can:sales.view')->name('orders.index');
         Route::get('orders/create', [SalesOrderController::class, 'create'])->middleware('can:sales.create')->name('orders.create');
         Route::post('orders', [SalesOrderController::class, 'store'])->middleware('can:sales.create')->name('orders.store');
-        Route::get('orders/import', [SalesOrderImportController::class, 'create'])->middleware('can:sales.create')->name('orders.import');
-        Route::post('orders/import', [SalesOrderImportController::class, 'store'])->middleware('can:sales.create')->name('orders.import.store');
-        Route::get('orders/import/template.{format}', [SalesOrderImportController::class, 'template'])->middleware('can:sales.create')->name('orders.import.template');
         Route::get('qc', [QcController::class, 'index'])->middleware('can:sales.fulfill')->name('qc.index');
         Route::post('qc', [QcController::class, 'lookup'])->middleware('can:sales.fulfill')->name('qc.lookup');
         // Riwayat & pengaturan QC: substitusi SKU, scan resi ganda, SKU tanpa scan QC.
