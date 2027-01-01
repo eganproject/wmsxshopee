@@ -7,6 +7,8 @@ use App\Http\Controllers\Api\Admin\PerformanceController as ApiPerformanceContro
 use App\Http\Controllers\Api\Admin\RoleController as ApiRoleController;
 use App\Http\Controllers\Api\Admin\UserController as ApiUserController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\Integration\ShopController as IntegrationShopController;
+use App\Http\Controllers\Api\Integration\StockController as IntegrationStockController;
 use App\Http\Controllers\Api\Inventory\AreaController as ApiAreaController;
 use App\Http\Controllers\Api\Inventory\CartonController as ApiCartonController;
 use App\Http\Controllers\Api\Inventory\DamagedDocumentController as ApiDamagedDocumentController;
@@ -359,4 +361,21 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
         Route::get('racks/{rack}', [ApiAreaController::class, 'rack'])->name('rack');
         Route::get('bins/{code}', [ApiAreaController::class, 'bin'])->where('code', '[^/]+')->name('bin');
     });
+});
+
+/*
+|--------------------------------------------------------------------------
+| API antarsistem (docs/INTEGRASI-API.md)
+|--------------------------------------------------------------------------
+|
+| Dipanggil server lain (cth. sistem otomasi) dengan kunci dari
+| `php artisan integration:key`, bukan login pengguna. Hanya membaca; toko &
+| gudangnya dibatasi per kunci.
+|
+*/
+Route::prefix('integration/v1')->name('api.integration.')->middleware(['throttle:120,1', 'integration'])->group(function () {
+    Route::get('shops', [IntegrationShopController::class, 'index'])->name('shops');
+    Route::post('shops/{platform}/{shop}/token', [IntegrationShopController::class, 'token'])
+        ->whereIn('platform', ['shopee', 'tiktok'])->whereNumber('shop')->middleware('throttle:30,1,integration-token')->name('shops.token');
+    Route::get('stock', IntegrationStockController::class)->name('stock');
 });

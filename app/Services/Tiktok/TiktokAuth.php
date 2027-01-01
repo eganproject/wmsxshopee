@@ -76,12 +76,13 @@ class TiktokAuth
     /**
      * Perbarui access token toko (dan toko lain dari otorisasi yang sama).
      * $onlyIfExpiringWithin dipakai penjadwal supaya token yang masih lama dilewati.
+     * $onlyIfTokenHash: lihat ShopeeAuth::refresh().
      */
-    public function refresh(TiktokShop $shop, ?TiktokClient $client = null, ?int $onlyIfExpiringWithin = null): bool
+    public function refresh(TiktokShop $shop, ?TiktokClient $client = null, ?int $onlyIfExpiringWithin = null, ?string $onlyIfTokenHash = null): bool
     {
         $client ??= TiktokClient::make();
 
-        return Cache::lock('tiktok:refresh:'.($shop->open_id ?: $shop->id), 30)->block(15, function () use ($shop, $client, $onlyIfExpiringWithin) {
+        return Cache::lock('tiktok:refresh:'.($shop->open_id ?: $shop->id), 30)->block(15, function () use ($shop, $client, $onlyIfExpiringWithin, $onlyIfTokenHash) {
             $shop->refresh();
 
             // Toko yang sempat ditandai perlu otorisasi ulang tetap dicoba selama refresh token
@@ -91,6 +92,10 @@ class TiktokAuth
             }
 
             if ($onlyIfExpiringWithin !== null && ! $shop->accessTokenExpiresSoon($onlyIfExpiringWithin)) {
+                return false;
+            }
+
+            if ($onlyIfTokenHash !== null && ! hash_equals(hash('sha256', (string) $shop->access_token), $onlyIfTokenHash)) {
                 return false;
             }
 

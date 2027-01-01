@@ -82,13 +82,15 @@ class ShopeeAuth
 
     /**
      * Perbarui access token toko. $onlyIfExpiring dipakai penjadwal supaya
-     * toko yang tokennya masih lama tidak ikut diperbarui.
+     * toko yang tokennya masih lama tidak ikut diperbarui. $onlyIfTokenHash (sha256)
+     * dipakai sistem lain yang tokennya ditolak: hanya diperbarui bila token itu masih
+     * yang terbaru, jadi token yang sudah diganti tidak diperbarui dua kali.
      */
-    public function refresh(ShopeeShop $shop, ?ShopeeClient $client = null, ?int $onlyIfExpiringWithin = null): bool
+    public function refresh(ShopeeShop $shop, ?ShopeeClient $client = null, ?int $onlyIfExpiringWithin = null, ?string $onlyIfTokenHash = null): bool
     {
         $client ??= ShopeeClient::make($shop->environment);
 
-        return Cache::lock("shopee:refresh:{$shop->id}", 30)->block(15, function () use ($shop, $client, $onlyIfExpiringWithin) {
+        return Cache::lock("shopee:refresh:{$shop->id}", 30)->block(15, function () use ($shop, $client, $onlyIfExpiringWithin, $onlyIfTokenHash) {
             // Baca ulang: proses lain mungkin sudah memperbarui saat menunggu lock.
             $shop->refresh();
 
@@ -97,6 +99,10 @@ class ShopeeAuth
             }
 
             if ($onlyIfExpiringWithin !== null && ! $shop->accessTokenExpiresSoon($onlyIfExpiringWithin)) {
+                return false;
+            }
+
+            if ($onlyIfTokenHash !== null && ! hash_equals(hash('sha256', (string) $shop->access_token), $onlyIfTokenHash)) {
                 return false;
             }
 
