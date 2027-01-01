@@ -100,6 +100,7 @@ class OrderController extends Controller
             'query' => collect($request->query())->except('page')->filter(fn ($v) => is_string($v) && $v !== '')->all(),
             'default_dates' => $defaultDates,
             'speed_groups' => OrderList::speedGroups($request),
+            'source_groups' => OrderList::sourceGroups($request),
             'tabs' => collect(['' => ['label' => 'Semua', 'hint' => 'Seluruh pesanan manual, Shopee dan TikTok sesuai filter yang sedang dipakai, dari Draft sampai Batal.', 'next' => null]] + SalesOrder::LIST_TABS)
                 ->map(fn (array $meta, string $key) => [
                     'key' => $key,
@@ -147,7 +148,8 @@ class OrderController extends Controller
             'chips' => [
                 'kinds' => collect(['' => 'Semua'] + SalesOrder::KINDS)->map(fn ($label, $key) => ['value' => $key, 'label' => $label])->values(),
                 'purposes' => $outbound ? collect(['' => 'Semua'] + SalesOrder::OUTBOUND_PURPOSES)->map(fn ($label, $key) => ['value' => $key, 'label' => $label])->values() : null,
-                'platforms' => collect(['' => 'Semua', 'shopee' => 'Shopee', 'tiktok' => 'TikTok', 'manual' => 'Manual'])->map(fn ($label, $key) => ['value' => $key, 'label' => $label])->values(),
+                // Dipakai saat saklar Sumber = Marketplace: 'marketplace' = Shopee dan TikTok.
+                'platforms' => collect(['marketplace' => 'Semua', 'shopee' => 'Shopee', 'tiktok' => 'TikTok'])->map(fn ($label, $key) => ['value' => $key, 'label' => $label])->values(),
                 'shops' => OrderList::shopChips($request)->values(),
                 'couriers' => OrderList::courierChips($request)->values(),
                 'expeditions' => OrderList::expeditionChips($request)->map(fn (array $meta, string $key) => ['value' => $key] + $meta)->values(),

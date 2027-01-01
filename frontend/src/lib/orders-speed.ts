@@ -3,18 +3,25 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 const SPEED_COOKIE = "optima_orders_speed";
-const GROUPS = ["fast", "regular"];
+const SOURCE_COOKIE = "optima_orders_source";
+const SPEED_GROUPS = ["fast", "regular"];
+const SOURCE_GROUPS = ["marketplace", "manual"];
 
 /**
  * Daftar pesanan dibuka POLOS dari menu (tanpa parameter apa pun), tapi pengguna pernah memilih
- * Instan / Ekspedisi di saklar: alihkan ke kelompok yang diingat (cookie). Memilih "Semua"
- * mengosongkan cookie. Tautan yang sudah membawa filter (notifikasi, Cek Resi Pending, pencarian
- * tersimpan, tautan dari Blade) tidak dipersempit, supaya isinya sesuai judul tautannya.
+ * Instan / Reguler atau Marketplace / Manual di saklar: alihkan ke kelompok yang diingat (cookie).
+ * Memilih "Semua" mengosongkan cookie itu. Tautan yang sudah membawa filter (notifikasi, Cek Resi
+ * Pending, pencarian tersimpan, tautan dari Blade) tidak dipersempit, supaya isinya sesuai judul tautannya.
  */
 export async function redirectToRememberedSpeed(base: string, params: Record<string, string | string[] | undefined>): Promise<void> {
   if (Object.keys(params).length > 0) return;
-  const remembered = (await cookies()).get(SPEED_COOKIE)?.value ?? "";
-  if (!GROUPS.includes(remembered)) return;
+  const jar = await cookies();
+  const query = new URLSearchParams();
+  const speed = jar.get(SPEED_COOKIE)?.value ?? "";
+  const source = jar.get(SOURCE_COOKIE)?.value ?? "";
+  if (SPEED_GROUPS.includes(speed)) query.set("speed", speed);
+  if (SOURCE_GROUPS.includes(source)) query.set("platform", source);
+  if (query.size === 0) return;
 
-  redirect(`${base}?speed=${remembered}`);
+  redirect(`${base}?${query}`);
 }

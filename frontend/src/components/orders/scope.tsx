@@ -3,13 +3,12 @@
 import { createContext, useContext } from "react";
 
 /**
- * Cakupan halaman daftar pesanan: halaman Pesanan biasa (/pesanan) atau Penjualan Manual
- * (/pesanan/manual, platform=manual & jenis penjualan terkunci). Semua tautan filter/tab
- * memakai `base` supaya tetap di halaman yang sama.
+ * Cakupan halaman daftar pesanan: jalur dasar yang dipakai semua tautan filter/tab supaya
+ * tetap di halaman yang sama (saat ini hanya /pesanan).
  */
-export type OrdersScope = { base: string; manual: boolean };
+export type OrdersScope = { base: string };
 
-const DEFAULT_SCOPE: OrdersScope = { base: "/pesanan", manual: false };
+const DEFAULT_SCOPE: OrdersScope = { base: "/pesanan" };
 
 const OrdersScopeContext = createContext<OrdersScope>(DEFAULT_SCOPE);
 

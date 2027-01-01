@@ -25,7 +25,6 @@ return [
     'pages' => env('NEXT_FRONTEND', false) ? [
         'dashboard' => '',
         'sales.orders.index' => '/pesanan',
-        'sales.orders.manual' => '/pesanan/manual',
         'sales.orders.pending-tracking' => '/pesanan/resi-pending',
         'sales.orders.show' => '/pesanan/{order}',
         'sales.orders.create' => '/pesanan/baru',

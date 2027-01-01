@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "@/lib/use-router";
 import Link from "next/link";
-import { ArrowDownTrayIcon, BanknotesIcon, ChatBubbleLeftEllipsisIcon, ClockIcon, InformationCircleIcon, PlusIcon, ShoppingCartIcon } from "@heroicons/react/24/outline";
+import { ArrowDownTrayIcon, ChatBubbleLeftEllipsisIcon, ClockIcon, InformationCircleIcon, PlusIcon, ShoppingCartIcon } from "@heroicons/react/24/outline";
 import type { ActionResult, OrderList, OrderRow as Row } from "@/lib/types";
 import { withQuery } from "@/lib/query";
 import { num } from "@/lib/format";
@@ -15,6 +15,7 @@ import { AppLink } from "@/components/ui/app-link";
 import { Pagination } from "@/components/ui/pagination";
 import { StatusTabs } from "./tabs";
 import { SpeedSwitch } from "./speed-switch";
+import { SourceSwitch } from "./source-switch";
 import { MarketplaceChips } from "./marketplace-chips";
 import { Banners } from "./banners";
 import { FilterChips } from "./filter-chips";
@@ -30,7 +31,9 @@ type Pending = { options: ConfirmOptions; run: () => Promise<ActionResult> };
 /** Halaman Pesanan: tab, chip filter, pencarian, tabel dua baris per pesanan, aksi massal, panel riwayat. */
 export function OrdersView({ data }: { data: OrderList }) {
   const router = useRouter();
-  const { base, manual } = useOrdersScope();
+  const { base } = useOrdersScope();
+  // Saklar Sumber = Manual: resi pending dan status marketplace tidak relevan.
+  const manual = data.query.platform === "manual";
   const csrfToken = useMe().csrf_token;
   const toast = useToast();
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -124,19 +127,17 @@ export function OrdersView({ data }: { data: OrderList }) {
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
-            {manual ? <BanknotesIcon className="size-5" /> : <ShoppingCartIcon className="size-5" />}
+            <ShoppingCartIcon className="size-5" />
           </span>
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">{manual ? "Penjualan Manual" : "Pesanan"}</h1>
+            <h1 className="text-xl font-semibold text-slate-900">Pesanan</h1>
             <p className="mt-1 max-w-3xl text-sm text-slate-500">
-              {manual
-                ? "Penjualan di luar marketplace: WhatsApp, toko offline, reseller. Alurnya sama dengan pesanan lain (konfirmasi, picking, kemas, kirim), dan notanya bisa dicetak dari sini atau dari halaman pesanan."
-                : "Pesanan manual, Shopee dan TikTok, juga barang keluar manual (sampel, endorse, kirim ke kantor). Konfirmasi untuk mencadangkan stok, lalu atur pengiriman, picking, kemas dan kirim."}
+              Pesanan Shopee dan TikTok, penjualan manual di luar marketplace (WhatsApp, toko offline, reseller), dan barang keluar manual (sampel, endorse, kirim ke kantor). Pilih sumbernya di saklar Semua / Marketplace / Manual, lalu konfirmasi untuk mencadangkan stok, atur pengiriman, picking, kemas dan kirim.
             </p>
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {!manual && (
+          {manual || (
             <AppLink
               href={urls.pending_tracking}
               className="btn-secondary"
@@ -164,9 +165,12 @@ export function OrdersView({ data }: { data: OrderList }) {
         </div>
       </div>
 
-      <SpeedSwitch data={data} />
+      <div className="flex flex-wrap items-center gap-x-3">
+        <SourceSwitch data={data} />
+        <SpeedSwitch data={data} />
+      </div>
       <StatusTabs data={data} />
-      {!manual && <MarketplaceChips data={data} />}
+      {manual || <MarketplaceChips data={data} />}
       <Banners data={data} />
 
       <div className="card">
@@ -226,7 +230,7 @@ export function OrdersView({ data }: { data: OrderList }) {
                   <td colSpan={can.fulfill ? 5 : 4} className="px-4 py-16 text-center">
                     <ShoppingCartIcon className="mx-auto size-10 text-slate-300" />
                     <p className="mt-3 text-sm font-medium text-slate-900">Belum ada pesanan</p>
-                    <p className="mt-1 text-sm text-slate-500">Input pesanan manual atau impor dari file Excel / CSV.</p>
+                    <p className="mt-1 text-sm text-slate-500">Tidak ada pesanan yang cocok dengan saklar, tab dan filter yang dipilih.</p>
                     {can.create && (
                       <AppLink href={urls.create} className="btn-primary mt-4">
                         <PlusIcon className="size-5" /> Buat Pesanan

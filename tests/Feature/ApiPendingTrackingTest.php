@@ -76,6 +76,30 @@ class ApiPendingTrackingTest extends TestCase
         $this->get('/sales/orders?speed=fast')->assertOk()->assertSee('SO-SD')->assertDontSee('SO-RG');
     }
 
+    public function test_source_switch_groups_marketplace_and_manual(): void
+    {
+        $shop = ShopeeShop::create(['environment' => 'test', 'shop_id' => 778, 'shop_name' => 'Toko Hijau', 'warehouse_id' => $this->warehouse->id, 'status' => 'connected']);
+        $this->order('SO-SP', ['shopee_shop_id' => $shop->id, 'channel_name' => 'Toko Hijau']);
+        $this->order('SO-WA', []);
+        $this->order('BKM-1', ['kind' => 'outbound', 'outbound_purpose' => 'sample']);
+
+        $all = $this->getJson('/api/sales/orders')->assertOk();
+        $groups = collect($all->json('source_groups'))->keyBy('key');
+        $this->assertSame([3, 1, 2], [$groups['']['total'], $groups['marketplace']['total'], $groups['manual']['total']]);
+
+        // Marketplace = Shopee atau TikTok; chip Platform di bawahnya hanya Semua (marketplace) / Shopee / TikTok.
+        $marketplace = $this->getJson('/api/sales/orders?platform=marketplace')->assertOk();
+        $this->assertSame(['SO-SP'], collect($marketplace->json('orders'))->pluck('number')->all());
+        $this->assertSame(['marketplace', 'shopee', 'tiktok'], collect($marketplace->json('chips.platforms'))->pluck('value')->all());
+
+        // Manual = bukan marketplace, termasuk barang keluar manual; chip Jenis memisahkannya.
+        $manual = $this->getJson('/api/sales/orders?platform=manual')->assertOk();
+        $this->assertEqualsCanonicalizing(['SO-WA', 'BKM-1'], collect($manual->json('orders'))->pluck('number')->all());
+        $this->assertSame(['SO-WA'], collect($this->getJson('/api/sales/orders?platform=manual&kind=sale')->json('orders'))->pluck('number')->all());
+        // Jumlah saklar tidak terpengaruh pilihan saklar itu sendiri.
+        $this->assertSame(1, collect($manual->json('source_groups'))->firstWhere('key', 'marketplace')['total']);
+    }
+
     public function test_pending_tracking_lists_unhanded_and_unscanned_orders_before_today(): void
     {
         $shop = ShopeeShop::create(['environment' => 'test', 'shop_id' => 777, 'shop_name' => 'Toko Oranye', 'warehouse_id' => $this->warehouse->id, 'status' => 'connected']);

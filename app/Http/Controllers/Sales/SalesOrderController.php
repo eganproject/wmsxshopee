@@ -315,14 +315,14 @@ class SalesOrderController extends Controller
      * yang sudah diambil / dikemas memakai bin hasil picking-nya.
      */
     /**
-     * Halaman "Penjualan Manual": daftar Pesanan yang dikunci ke penjualan non-marketplace
-     * (platform=manual, jenis penjualan). Di Next.js punya halaman sendiri; di Blade memakai filter.
+     * Tautan lama "Penjualan Manual": sekarang daftar Pesanan dengan saklar Sumber = Manual
+     * (platform=manual) dan jenis penjualan, di Next.js maupun Blade.
      */
     public function manual(Request $request): RedirectResponse
     {
         $query = ['platform' => 'manual', 'kind' => 'sale', ...$request->except(['platform', 'kind'])];
 
-        if ($next = Frontend::pathFor('sales.orders.manual', $request->query())) {
+        if ($next = Frontend::pathFor('sales.orders.index', $query)) {
             return redirect($next);
         }
 
