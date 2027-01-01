@@ -13,6 +13,7 @@ use App\Models\TiktokShop;
 use App\Models\Unit;
 use App\Models\Warehouse;
 use App\Services\StockService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -235,6 +236,132 @@ class IntegrationApiTest extends TestCase
         $this->artisan('integration:key', ['action' => 'list'])->assertSuccessful();
         $this->artisan('integration:key', ['action' => 'revoke', 'name' => 'Baru'])->assertSuccessful();
         $this->assertNotNull($client->fresh()->revoked_at);
+    }
+
+    /** @param  array<string, mixed>  $body */
+    private function create(array $body)
+    {
+        return $this->withToken($this->key)->postJson('/api/integration/v1/products', $body);
+    }
+
+    private function allowProducts(): void
+    {
+        $this->artisan('integration:key', ['action' => 'products', 'name' => 'Otomasi'])->assertSuccessful();
+    }
+
+    public function test_creating_skus_needs_its_own_permission(): void
+    {
+        $body = ['name' => 'Tripod', 'variants' => [['sku' => 'TRIP1']]];
+
+        $this->create($body)->assertForbidden()->assertJsonPath('code', 'products_not_allowed');
+        $this->allowProducts();
+        $this->create($body)->assertCreated();
+        $this->artisan('integration:key', ['action' => 'products', 'name' => 'Otomasi', '--off' => true])->assertSuccessful();
+        $this->create(['name' => 'Tripod', 'variants' => [['sku' => 'TRIP2']]])->assertForbidden();
+        $this->artisan('integration:key', ['action' => 'products', 'name' => 'Tidak Ada'])->assertFailed();
+        $this->assertSame(1, Product::count());
+    }
+
+    public function test_missing_sku_is_created_once_without_stock(): void
+    {
+        $this->allowProducts();
+        $body = ['name' => 'Tripod Banner', 'brand' => 'MGA', 'description' => 'Besi', 'stock' => 9, 'variants' => [['sku' => ' trip1 ', 'name' => 'Default', 'weight_gram' => 1500, 'stock' => 9]]];
+
+        $this->create($body)->assertCreated()->assertExactJson(['items' => [['sku' => 'TRIP1', 'created' => true]]]);
+        $this->create([...$body, 'name' => 'Nama Lain'])->assertOk()->assertExactJson(['items' => [['sku' => 'TRIP1', 'created' => false]]]);
+
+        $product = Product::sole();
+        $this->assertSame(['TRIP1', 'Tripod Banner', false, true], [$product->sku, $product->name, $product->has_variants, $product->is_active]);
+        $this->assertStringContainsString('Otomasi', $product->notes);
+        $variant = ProductVariant::sole();
+        $this->assertSame(['TRIP1', null, 1500], [$variant->sku, $variant->name, $variant->weight_gram]);
+        $this->assertDatabaseCount('stock_ledgers', 0);
+        $this->assertDatabaseHas('activity_logs', ['event' => 'created', 'module' => 'products', 'subject_id' => $product->id]);
+        $this->withToken($this->key)->getJson('/api/integration/v1/stock?warehouse_id='.$this->warehouse->id)->assertOk()->assertJsonPath('items.0.sku', 'TRIP1')->assertJsonPath('items.0.sellable', 0);
+    }
+
+    public function test_sku_written_differently_is_recognised_as_existing(): void
+    {
+        $this->allowProducts();
+        $this->variant('Trip1');
+
+        $this->create(['name' => 'X', 'variants' => [['sku' => 'TRIP1']]])->assertOk()->assertJsonPath('items.0', ['sku' => 'Trip1', 'created' => false]);
+        $this->assertSame(1, ProductVariant::count());
+    }
+
+    public function test_variants_become_one_product_and_later_ones_join_it(): void
+    {
+        $this->allowProducts();
+        $rows = [['sku' => 'K-B', 'name' => 'Biru'], ['sku' => 'K-M', 'name' => 'Merah']];
+
+        $this->create(['name' => 'Kaos', 'variants' => $rows])->assertCreated();
+        $this->create(['name' => 'Kaos', 'variants' => [...$rows, ['sku' => 'K-H', 'name' => 'Hijau']]])->assertCreated()->assertJsonPath('items.*.created', [false, false, true]);
+
+        $product = Product::sole();
+        $this->assertTrue($product->has_variants);
+        $this->assertSame(['K-B', 'K-M', 'K-H'], $product->variants()->pluck('sku')->all());
+        $this->create(['name' => 'Kaos', 'variants' => [...$rows, ['sku' => 'K-X', 'name' => 'hijau']]])->assertConflict()->assertJsonPath('code', 'product_mismatch');
+        $this->assertSame(3, ProductVariant::count());
+    }
+
+    public function test_conflicting_skus_are_refused_and_nothing_is_saved(): void
+    {
+        $this->allowProducts();
+        $kaos = $this->variant('KAOS');
+        $kaos->update(['barcode' => 'BAR-1']);
+        $kaos->aliases()->create(['barcode' => 'ALIAS-1']);
+        Bundle::create(['sku' => 'BUND', 'name' => 'Paket', 'is_active' => true]);
+
+        $this->create(['name' => 'X', 'variants' => [['sku' => 'bar-1']]])->assertConflict()->assertJsonPath('code', 'sku_taken');
+        $this->create(['name' => 'X', 'variants' => [['sku' => 'ALIAS-1']]])->assertConflict()->assertJsonPath('code', 'sku_taken');
+        $this->create(['name' => 'X', 'variants' => [['sku' => 'BUND']]])->assertOk()->assertJsonPath('items.0.created', false);
+        foreach (['KAOS', 'BUND'] as $sku) {
+            $this->create(['name' => 'X', 'variants' => [['sku' => $sku, 'name' => 'A'], ['sku' => 'BARU', 'name' => 'B']]])->assertConflict()->assertJsonPath('code', 'product_mismatch');
+        }
+        $this->create(['name' => 'X', 'variants' => [['sku' => 'A B']]])->assertUnprocessable();
+        $this->create(['name' => 'X', 'variants' => [['sku' => 'A1', 'name' => 'A'], ['sku' => 'a1', 'name' => 'B']]])->assertUnprocessable();
+        $this->create(['name' => 'X', 'variants' => [['sku' => 'A1'], ['sku' => 'A2']]])->assertUnprocessable();
+        $this->create(['name' => 'X', 'variants' => 'A1'])->assertUnprocessable();
+        $this->assertSame(1, ProductVariant::count());
+    }
+
+    public function test_numeric_looking_skus_and_names_are_compared_as_text(): void
+    {
+        $this->allowProducts();
+        $rows = [['sku' => '0123', 'name' => '100'], ['sku' => '123', 'name' => '1e2'], ['sku' => '1E2', 'name' => 'A']];
+
+        $this->create(['name' => 'X', 'variants' => $rows])->assertCreated();
+        $this->create(['name' => 'X', 'variants' => [...$rows, ['sku' => '100', 'name' => '0100']]])->assertCreated()->assertJsonPath('items.*.created', [false, false, false, true]);
+        $this->assertSame(['0123', '123', '1E2', '100'], Product::sole()->variants()->pluck('sku')->all());
+    }
+
+    public function test_skus_the_database_treats_as_equal_are_a_clear_conflict(): void
+    {
+        $this->allowProducts();
+        // MySQL menganggap RÉS = RES, SQLite tidak, jadi aturan uniknya ditiru di sini.
+        ProductVariant::creating(function (ProductVariant $v) {
+            if ($v->sku === 'RES') {
+                throw new UniqueConstraintViolationException('sqlite', 'insert', [], new \Exception('duplicate'));
+            }
+        });
+
+        $this->create(['name' => 'X', 'variants' => [['sku' => 'RÉS', 'name' => 'A'], ['sku' => 'RES', 'name' => 'B']]])->assertConflict()->assertJsonPath('code', 'product_mismatch');
+        $this->assertSame(0, Product::count());
+    }
+
+    public function test_sku_creation_waits_for_its_turn(): void
+    {
+        $this->allowProducts();
+        Sleep::fake(syncWithCarbon: true);
+        $lock = Cache::lock('integration:products', 60);
+        $this->assertTrue($lock->get());
+        $body = ['name' => 'X', 'variants' => [['sku' => 'TRIP1']]];
+
+        $this->create($body)->assertStatus(503)->assertJsonPath('code', 'busy');
+        $this->assertSame(0, Product::count());
+        $lock->release();
+        $this->create($body)->assertCreated();
+        $this->create($body)->assertOk();
     }
 
     private function variant(string $sku, bool $active = true): ProductVariant

@@ -9,9 +9,10 @@ use Illuminate\Console\Command;
 class IntegrationKey extends Command
 {
     protected $signature = 'integration:key
-        {action : create, list, shops (ganti daftar toko) atau revoke}
+        {action : create, list, shops (ganti daftar toko), products (izin membuat SKU) atau revoke}
         {name? : Nama sistem, cth. "Sistem Otomasi"}
-        {--shop=* : Toko yang diizinkan, cth. --shop=shopee:123456 (ID toko di marketplace)}';
+        {--shop=* : Toko yang diizinkan, cth. --shop=shopee:123456 (ID toko di marketplace)}
+        {--off : Cabut izin membuat SKU (untuk products)}';
 
     protected $description = 'Buat, lihat, atur toko atau cabut kunci API untuk sistem lain';
 
@@ -20,15 +21,15 @@ class IntegrationKey extends Command
         $action = $this->argument('action');
 
         if ($action === 'list') {
-            $this->table(['Nama', 'Kunci', 'Toko', 'Terakhir dipakai', 'Status'], IntegrationClient::orderBy('id')->get()->map(fn (IntegrationClient $c) => [
-                $c->name, $c->key_prefix.'…', implode(', ', $c->shops) ?: '-', $c->last_used_at ? "{$c->last_used_at} ({$c->last_used_ip})" : '-', $c->revoked_at ? 'Dicabut' : 'Aktif',
+            $this->table(['Nama', 'Kunci', 'Toko', 'Buat SKU', 'Terakhir dipakai', 'Status'], IntegrationClient::orderBy('id')->get()->map(fn (IntegrationClient $c) => [
+                $c->name, $c->key_prefix.'…', implode(', ', $c->shops) ?: '-', $c->can_create_products ? 'Ya' : 'Tidak', $c->last_used_at ? "{$c->last_used_at} ({$c->last_used_ip})" : '-', $c->revoked_at ? 'Dicabut' : 'Aktif',
             ])->all());
 
             return self::SUCCESS;
         }
 
-        if (! in_array($action, ['create', 'shops', 'revoke'], true)) {
-            return $this->fails('Aksi harus create, list, shops atau revoke.');
+        if (! in_array($action, ['create', 'shops', 'products', 'revoke'], true)) {
+            return $this->fails('Aksi harus create, list, shops, products atau revoke.');
         }
 
         $name = trim((string) $this->argument('name'));
@@ -42,7 +43,7 @@ class IntegrationKey extends Command
                 return $this->fails("Toko \"{$ref}\" tidak dikenali. Contoh: shopee:123456");
             }
         }
-        if ($action !== 'revoke' && $shops === []) {
+        if (in_array($action, ['create', 'shops'], true) && $shops === []) {
             return $this->fails('Sebutkan minimal satu toko dengan --shop.');
         }
 
@@ -69,6 +70,9 @@ class IntegrationKey extends Command
             $client->update(['shops' => $shops]);
             $this->info("Toko untuk {$name}: ".implode(', ', $shops));
             $this->warnUnknown($shops);
+        } elseif ($action === 'products') {
+            $client->update(['can_create_products' => ! $this->option('off')]);
+            $this->info($client->can_create_products ? "{$name} sekarang boleh membuat SKU baru." : "{$name} tidak boleh lagi membuat SKU.");
         } else {
             $client->forceFill(['revoked_at' => now()])->save();
             $this->info("Kunci {$name} dicabut dan langsung tidak berlaku.");
