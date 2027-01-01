@@ -280,17 +280,19 @@
                     </div>
                 </div>
             @endif
-            {{-- Ekspedisi: Instan (Instant + Same Day) vs Reguler, dikenali dari nama layanan / kurir. --}}
-            @php($speedFilter = (string) request('speed'))
+            {{-- Ekspedisi: dikenali dari nama layanan / kurir; bisa dipilih lebih dari satu (param speed dipisah koma). --}}
+            @php($speedFilters = \App\Models\SalesOrder::speedFilters(request('speed')))
+            @php($speedFilter = $speedFilters ? 'x' : '')
             <div class="flex flex-col gap-1.5 sm:flex-row sm:items-start">
                 <span class="w-20 shrink-0 pt-1 text-xs text-slate-500">Ekspedisi</span>
                 <div class="flex flex-wrap gap-1.5" data-testid="expedition-chips">
                     <a href="{{ route('sales.orders.index', request()->except(['speed', 'page'])) }}"
                        @class([$pill, $pillOn => $speedFilter === '', $pillOff => $speedFilter !== ''])>Semua</a>
                     @foreach ($expeditions as $value => $expedition)
-                        <a href="{{ route('sales.orders.index', [...request()->except(['speed', 'page']), 'speed' => $value]) }}"
-                           data-hint-title="{{ $expedition['label'] }}" data-hint="{{ $expedition['hint'] }}"
-                           @class([$pill, $pillOn => $speedFilter === $value, $pillOff => $speedFilter !== $value])>
+                        @php($nextSpeeds = in_array($value, $speedFilters, true) ? array_values(array_diff($speedFilters, [$value])) : [...$speedFilters, $value])
+                        <a href="{{ route('sales.orders.index', [...request()->except(['speed', 'page']), 'speed' => count($nextSpeeds) && count($nextSpeeds) < count($expeditions) ? implode(',', \App\Models\SalesOrder::speedFilters(implode(',', $nextSpeeds))) : null]) }}"
+                           data-hint-title="{{ $expedition['label'] }}" data-hint="{{ $expedition['hint'] }} Klik lagi untuk melepas; bisa dipilih bersama ekspedisi lain."
+                           @class([$pill, $pillOn => in_array($value, $speedFilters, true), $pillOff => ! in_array($value, $speedFilters, true)])>
                             @if ($value === 'regular')
                                 <x-heroicon-o-truck class="size-3.5" />
                             @elseif ($value === 'instant_priority')

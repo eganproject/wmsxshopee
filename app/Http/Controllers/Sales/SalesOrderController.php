@@ -703,7 +703,7 @@ class SalesOrderController extends Controller
         }
         $add('Jenis', SalesOrder::KINDS[(string) $request->input('kind')] ?? null);
         $add('Tujuan', SalesOrder::OUTBOUND_PURPOSES[(string) $request->input('purpose')] ?? null);
-        $add('Platform', ['shopee' => 'Shopee', 'tiktok' => 'TikTok', 'manual' => 'Manual'][(string) $request->input('platform')] ?? null);
+        $add('Platform', ['marketplace' => 'Marketplace', 'shopee' => 'Shopee', 'tiktok' => 'TikTok', 'manual' => 'Manual'][(string) $request->input('platform')] ?? null);
         $add('Toko', $request->filled('channel') ? (string) $request->input('channel') : null);
         $add('Gudang', $request->filled('warehouse') ? Warehouse::find($request->integer('warehouse'))?->code : null);
         $courier = (string) $request->input('courier');

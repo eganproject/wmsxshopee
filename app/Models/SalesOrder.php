@@ -191,16 +191,7 @@ class SalesOrder extends Model
         'priority' => ['prioritas', 'priority'],
     ];
 
-    /**
-     * Saklar Instan / Reguler di atas daftar pesanan (gudang memproses keduanya di meja terpisah).
-     * 'fast' = gabungan Same Day + Instan + Instan Prioritas; 'regular' = ekspedisi biasa (sama dengan chip Reguler).
-     */
-    public const SPEED_GROUPS = [
-        'fast' => ['label' => 'Instan', 'hint' => 'Semua pesanan layanan cepat: Same Day, Instan dan Instan Prioritas. Harus diserahkan ke kurir hari itu juga.'],
-        'regular' => ['label' => 'Reguler', 'hint' => 'Pesanan dikirim kurir dengan layanan biasa (bukan Instant / Same Day), termasuk yang kurirnya belum diatur. Pesanan diambil pembeli tidak termasuk.'],
-    ];
-
-    /** Kunci chip ekspedisi yang termasuk kelompok Instan (saklar 'fast'). */
+    /** Chip ekspedisi layanan cepat; nilai lama `speed=fast` (saklar yang sudah dihapus) = ketiganya. */
     public const FAST_SPEEDS = ['same_day', 'instant', 'instant_priority'];
 
     /**
@@ -954,9 +945,22 @@ class SalesOrder extends Model
     /**
      * Filter ekspedisi (lihat EXPEDITION_FILTERS): 'instant_priority', 'same_day', 'instant' saling lepas
      * mengikuti urutan prioritas deliverySpeed(); 'regular' = dikirim kurir tapi bukan ketiganya.
+     * Beberapa sekaligus (array, atau string "same_day,instant") = salah satunya cocok.
      */
-    public function scopeDeliverySpeed(Builder $query, string $speed): void
+    public function scopeDeliverySpeed(Builder $query, string|array $speed): void
     {
+        $speeds = is_array($speed) ? $speed : self::speedFilters($speed);
+        if (count($speeds) > 1) {
+            $query->where(function (Builder $q) use ($speeds) {
+                foreach ($speeds as $one) {
+                    $q->orWhere(fn (Builder $w) => $w->deliverySpeed($one));
+                }
+            });
+
+            return;
+        }
+        $speed = is_array($speed) ? ($speeds[0] ?? '') : $speed;
+
         $has = fn (string $group) => function (Builder $q) use ($group) {
             foreach (self::SPEED_KEYWORDS[$group] as $keyword) {
                 // COALESCE: layanan kosong tetap terhitung "tidak cocok" (LIKE pada NULL menghasilkan NULL, bukan false).
@@ -971,21 +975,37 @@ class SalesOrder extends Model
             'same_day' => $query->where($has('same_day'))->whereNot($has('priority')),
             'instant' => $query->where($has('instant'))->whereNot($has('same_day'))->whereNot($has('priority')),
             'regular' => $query->where('delivery_type', 'courier')->whereNot($fast),
-            'fast' => $query->where($fast),
             default => null,
         };
     }
 
-    /** Nilai parameter `speed` yang dikenal: chip ekspedisi atau saklar Instan / Reguler. */
-    public static function isSpeedFilter(?string $speed): bool
+    /**
+     * Kunci chip ekspedisi dari parameter `speed`: satu kunci atau beberapa dipisah koma
+     * (chip bisa dipilih lebih dari satu), urut seperti EXPEDITION_FILTERS. 'fast' (nilai lama) = FAST_SPEEDS.
+     *
+     * @return list<string>
+     */
+    public static function speedFilters(?string $speed): array
     {
-        return isset(self::EXPEDITION_FILTERS[(string) $speed]) || isset(self::SPEED_GROUPS[(string) $speed]);
+        $keys = collect(explode(',', (string) $speed))
+            ->flatMap(fn (string $key) => $key === 'fast' ? self::FAST_SPEEDS : [$key])
+            ->filter(fn (string $key) => isset(self::EXPEDITION_FILTERS[$key]));
+
+        return array_values(array_intersect(array_keys(self::EXPEDITION_FILTERS), $keys->all()));
     }
 
-    /** Label filter `speed` untuk ringkasan ekspor / judul. */
+    /** Parameter `speed` berisi setidaknya satu chip ekspedisi yang dikenal? */
+    public static function isSpeedFilter(?string $speed): bool
+    {
+        return self::speedFilters($speed) !== [];
+    }
+
+    /** Label filter `speed` untuk ringkasan ekspor / judul, mis. "Same Day, Instan". */
     public static function speedLabel(?string $speed): ?string
     {
-        return self::EXPEDITION_FILTERS[(string) $speed]['label'] ?? self::SPEED_GROUPS[(string) $speed]['label'] ?? null;
+        $labels = array_map(fn (string $key) => self::EXPEDITION_FILTERS[$key]['label'], self::speedFilters($speed));
+
+        return $labels ? implode(', ', $labels) : null;
     }
 
     /** Pesanan dengan layanan Instant / Same Day / Instan Prioritas (bukan reguler). */

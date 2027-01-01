@@ -99,7 +99,6 @@ class OrderController extends Controller
         return response()->json([
             'query' => collect($request->query())->except('page')->filter(fn ($v) => is_string($v) && $v !== '')->all(),
             'default_dates' => $defaultDates,
-            'speed_groups' => OrderList::speedGroups($request),
             'source_groups' => OrderList::sourceGroups($request),
             'tabs' => collect(['' => ['label' => 'Semua', 'hint' => 'Seluruh pesanan manual, Shopee dan TikTok sesuai filter yang sedang dipakai, dari Draft sampai Batal.', 'next' => null]] + SalesOrder::LIST_TABS)
                 ->map(fn (array $meta, string $key) => [

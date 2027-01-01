@@ -14,7 +14,6 @@ import { ConfirmDialog, type ConfirmOptions } from "@/components/ui/confirm-dial
 import { AppLink } from "@/components/ui/app-link";
 import { Pagination } from "@/components/ui/pagination";
 import { StatusTabs } from "./tabs";
-import { SpeedSwitch } from "./speed-switch";
 import { SourceSwitch } from "./source-switch";
 import { MarketplaceChips } from "./marketplace-chips";
 import { Banners } from "./banners";
@@ -165,10 +164,7 @@ export function OrdersView({ data }: { data: OrderList }) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3">
-        <SourceSwitch data={data} />
-        <SpeedSwitch data={data} />
-      </div>
+      <SourceSwitch data={data} />
       <StatusTabs data={data} />
       {manual || <MarketplaceChips data={data} />}
       <Banners data={data} />

@@ -247,24 +247,6 @@ class OrderList
     }
 
     /**
-     * Saklar Semua / Instan / Reguler di atas tab status: jumlah ikut semua filter lain kecuali `speed`.
-     *
-     * @return Collection<int, array{key: string, label: string, hint: string, total: int}>
-     */
-    public static function speedGroups(Request $request): Collection
-    {
-        $others = $request->duplicate(collect($request->query())->except(['speed', 'page'])->all());
-        $count = fn (?string $speed) => self::filtered($others)
-            ->when($request->filled('status'), fn ($query) => $query->inListTab((string) $request->input('status')))
-            ->when($speed !== null, fn ($query) => $query->deliverySpeed($speed))
-            ->count();
-
-        return collect(['' => ['label' => 'Semua', 'hint' => 'Semua pesanan, instan maupun ekspedisi (termasuk diambil pembeli).']] + SalesOrder::SPEED_GROUPS)
-            ->map(fn (array $meta, string $key) => ['key' => $key, 'label' => $meta['label'], 'hint' => $meta['hint'], 'total' => $count($key === '' ? null : $key)])
-            ->values();
-    }
-
-    /**
      * Chip kurir di atas daftar: kurir yang dipakai pesanan sesuai filter, beserta jumlahnya.
      *
      * @return Collection<int, array{value: string, name: string, count: int}>
