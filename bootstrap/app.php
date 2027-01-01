@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuthenticateIntegration;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\ForceJsonResponse;
 use App\Http\Middleware\IdempotentRequest;
@@ -37,6 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
+            'integration' => AuthenticateIntegration::class,
             'idempotent' => IdempotentRequest::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
