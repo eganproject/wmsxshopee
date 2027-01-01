@@ -7,14 +7,15 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * Sistem lain yang boleh membaca lewat /api/integration/v1 (cth. sistem otomasi).
+ * Sistem lain yang boleh membaca lewat /api/integration/v1 (cth. sistem otomasi),
+ * dan membuat SKU bila izinnya dinyalakan.
  * Dibuat & dicabut dengan `php artisan integration:key`.
  */
 class IntegrationClient extends Model
 {
     public const PLATFORMS = ['shopee' => ShopeeShop::class, 'tiktok' => TiktokShop::class];
 
-    protected $fillable = ['name', 'shops'];
+    protected $fillable = ['name', 'shops', 'can_create_products'];
 
     protected $hidden = ['key_hash'];
 
@@ -22,6 +23,7 @@ class IntegrationClient extends Model
     {
         return [
             'shops' => 'array',
+            'can_create_products' => 'boolean',
             'last_used_at' => 'datetime',
             'revoked_at' => 'datetime',
         ];

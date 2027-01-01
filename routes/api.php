@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Admin\PerformanceController as ApiPerformanceContro
 use App\Http\Controllers\Api\Admin\RoleController as ApiRoleController;
 use App\Http\Controllers\Api\Admin\UserController as ApiUserController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\Integration\ProductController as IntegrationProductController;
 use App\Http\Controllers\Api\Integration\ShopController as IntegrationShopController;
 use App\Http\Controllers\Api\Integration\StockController as IntegrationStockController;
 use App\Http\Controllers\Api\Inventory\AreaController as ApiAreaController;
@@ -369,8 +370,8 @@ Route::middleware(['auth:sanctum', 'active'])->name('api.')->group(function () {
 |--------------------------------------------------------------------------
 |
 | Dipanggil server lain (cth. sistem otomasi) dengan kunci dari
-| `php artisan integration:key`, bukan login pengguna. Hanya membaca; toko &
-| gudangnya dibatasi per kunci.
+| `php artisan integration:key`, bukan login pengguna. Toko & gudangnya dibatasi
+| per kunci. Hanya membaca, kecuali membuat SKU bila kuncinya diizinkan.
 |
 */
 Route::prefix('integration/v1')->name('api.integration.')->middleware(['throttle:120,1', 'integration'])->group(function () {
@@ -378,4 +379,5 @@ Route::prefix('integration/v1')->name('api.integration.')->middleware(['throttle
     Route::post('shops/{platform}/{shop}/token', [IntegrationShopController::class, 'token'])
         ->whereIn('platform', ['shopee', 'tiktok'])->whereNumber('shop')->middleware('throttle:30,1,integration-token')->name('shops.token');
     Route::get('stock', IntegrationStockController::class)->name('stock');
+    Route::post('products', IntegrationProductController::class)->middleware('throttle:30,1,integration-product')->name('products');
 });
