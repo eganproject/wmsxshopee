@@ -196,7 +196,6 @@ class OrderController extends Controller
             'urls' => [
                 'blade' => route('sales.orders.index', $request->query()),
                 'export' => route('sales.orders.index', [...$request->except(['page', 'ids']), 'export' => 'xlsx']),
-                'import' => route('sales.orders.import'),
                 'create' => Frontend::url('sales.orders.create', $outbound ? ['kind' => 'outbound'] : []),
                 'bulk_pick' => route('api.sales.orders.pick.bulk'),
                 'bulk_shipment' => route('api.sales.orders.shipment.bulk'),

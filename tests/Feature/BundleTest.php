@@ -214,27 +214,6 @@ class BundleTest extends TestCase
         ])->assertSessionHasErrors('items.0.bundle_id');
     }
 
-    public function test_import_accepts_bundle_sku(): void
-    {
-        $this->bundle();
-
-        $csv = "no_pesanan;nama_pembeli;sku;qty;harga\n"
-            ."B100;Budi;PAKET-3;2;200000\n"
-            ."B100;Budi;KAOS-L;1;70000\n";
-
-        $this->post('/sales/orders/import', [
-            'warehouse_id' => $this->warehouse->id,
-            'confirm' => 1,
-            'file' => UploadedFile::fake()->createWithContent('pesanan.csv', $csv),
-        ])->assertSessionHasNoErrors();
-
-        $order = SalesOrder::with(['items', 'bundles'])->firstOrFail();
-        $this->assertSame('confirmed', $order->status);
-        $this->assertCount(1, $order->bundles);
-        $this->assertSame(7, (int) $order->items->sum('qty'));
-        $this->assertSame(470000.0, $order->subtotal());
-    }
-
     private function csv(string $content): UploadedFile
     {
         return UploadedFile::fake()->createWithContent('paket.csv', $content);
