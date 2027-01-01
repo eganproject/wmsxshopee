@@ -56,6 +56,8 @@ class SidebarNavigationTest extends TestCase
         foreach (['penjualan', 'inventori', 'master', 'marketplace'] as $key) {
             $this->assertStringContainsString('data-group="'.$key.'"', $html);
         }
+        // Penjualan Manual bukan menu sidebar lagi (saklar Sumber di halaman Pesanan).
+        $this->assertStringNotContainsString('>Penjualan Manual<', $html);
         // Grup aktif (Inventori) terbuka dari server, grup lain menunggu status tersimpan (x-cloak).
         $this->assertMatchesRegularExpression('#data-group="inventori".*?<ul x-show="isOpen\(\'inventori\'\)"[^>]*>#s', $html);
         $this->assertDoesNotMatchRegularExpression('#data-group="inventori"[^>]*>.*?<ul x-show="isOpen\(\'inventori\'\)"[^>]*x-cloak#s', $html);

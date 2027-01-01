@@ -5,6 +5,7 @@ namespace App\Support\Sales;
 use App\Models\Courier;
 use App\Models\SalesOrder;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as BaseBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
@@ -54,9 +55,7 @@ class OrderList
             ->when($request->filled('purpose'), fn ($query) => $query->where('outbound_purpose', $request->input('purpose')))
             ->when($request->filled('warehouse'), fn ($query) => $query->where('warehouse_id', $request->integer('warehouse')))
             ->when($request->filled('channel'), fn ($query) => $query->where('channel_name', $request->input('channel')))
-            ->when($request->input('platform') === 'shopee', fn ($query) => $query->whereNotNull('shopee_shop_id'))
-            ->when($request->input('platform') === 'tiktok', fn ($query) => $query->whereNotNull('tiktok_shop_id'))
-            ->when($request->input('platform') === 'manual', fn ($query) => $query->whereNull('shopee_shop_id')->whereNull('tiktok_shop_id'))
+            ->tap(fn ($query) => self::platformFilter($query, (string) $request->input('platform')))
             ->when($request->input('courier') === 'none', fn ($query) => $query->whereNull('courier_id'))
             ->when(ctype_digit((string) $request->input('courier')), fn ($query) => $query->where('courier_id', $request->integer('courier')))
             ->tap(fn ($query) => self::dateFilter($query, $request))
@@ -207,20 +206,43 @@ class OrderList
     }
 
     /**
-     * Saklar Semua / Instan / Reguler di atas tab status: jumlah ikut semua filter lain kecuali `speed`.
+     * Filter platform: shopee / tiktok / marketplace (Shopee atau TikTok) / manual (bukan marketplace).
+     * Nilai lain atau kosong = semua.
+     */
+    public static function platformFilter(Builder|BaseBuilder $query, string $platform): void
+    {
+        match ($platform) {
+            'shopee' => $query->whereNotNull('shopee_shop_id'),
+            'tiktok' => $query->whereNotNull('tiktok_shop_id'),
+            'marketplace' => $query->where(fn ($q) => $q->whereNotNull('shopee_shop_id')->orWhereNotNull('tiktok_shop_id')),
+            'manual' => $query->whereNull('shopee_shop_id')->whereNull('tiktok_shop_id'),
+            default => null,
+        };
+    }
+
+    /** Kelompok saklar Sumber di atas tab status: kunci = nilai param `platform`. */
+    public const SOURCE_GROUPS = [
+        '' => ['label' => 'Semua', 'hint' => 'Semua pesanan: Shopee, TikTok, dan penjualan di luar marketplace.'],
+        'marketplace' => ['label' => 'Marketplace', 'hint' => 'Pesanan dari toko Shopee dan TikTok yang terhubung.'],
+        'manual' => ['label' => 'Manual', 'hint' => 'Penjualan di luar marketplace (WhatsApp, toko offline, reseller) dan barang keluar manual. Saring jenisnya lewat chip Jenis.'],
+    ];
+
+    /**
+     * Saklar Semua / Marketplace / Manual: jumlah tiap kelompok mengikuti tab status dan filter lain,
+     * kecuali platform dan toko (toko hanya ada di marketplace).
      *
      * @return Collection<int, array{key: string, label: string, hint: string, total: int}>
      */
-    public static function speedGroups(Request $request): Collection
+    public static function sourceGroups(Request $request): Collection
     {
-        $others = $request->duplicate(collect($request->query())->except(['speed', 'page'])->all());
-        $count = fn (?string $speed) => self::filtered($others)
+        $others = $request->duplicate(collect($request->query())->except(['platform', 'channel', 'page'])->all());
+        $count = fn (string $platform) => self::filtered($others)
             ->when($request->filled('status'), fn ($query) => $query->inListTab((string) $request->input('status')))
-            ->when($speed !== null, fn ($query) => $query->deliverySpeed($speed))
+            ->tap(fn ($query) => self::platformFilter($query, $platform))
             ->count();
 
-        return collect(['' => ['label' => 'Semua', 'hint' => 'Semua pesanan, instan maupun ekspedisi (termasuk diambil pembeli).']] + SalesOrder::SPEED_GROUPS)
-            ->map(fn (array $meta, string $key) => ['key' => $key, 'label' => $meta['label'], 'hint' => $meta['hint'], 'total' => $count($key === '' ? null : $key)])
+        return collect(self::SOURCE_GROUPS)
+            ->map(fn (array $meta, string $key) => ['key' => $key, 'label' => $meta['label'], 'hint' => $meta['hint'], 'total' => $count($key)])
             ->values();
     }
 
@@ -262,9 +284,7 @@ class OrderList
     {
         return SalesOrder::query()->toBase()
             ->whereNotNull('channel_name')
-            ->when($request->input('platform') === 'shopee', fn ($query) => $query->whereNotNull('shopee_shop_id'))
-            ->when($request->input('platform') === 'tiktok', fn ($query) => $query->whereNotNull('tiktok_shop_id'))
-            ->when($request->input('platform') === 'manual', fn ($query) => $query->whereNull('shopee_shop_id')->whereNull('tiktok_shop_id'))
+            ->tap(fn ($query) => self::platformFilter($query, (string) $request->input('platform')))
             ->groupBy('channel_name')
             ->selectRaw('channel_name, MAX(CASE WHEN shopee_shop_id IS NOT NULL THEN 1 ELSE 0 END) as shopee, MAX(CASE WHEN tiktok_shop_id IS NOT NULL THEN 1 ELSE 0 END) as tiktok')
             ->orderBy('channel_name')

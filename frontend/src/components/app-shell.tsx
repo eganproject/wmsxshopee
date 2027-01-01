@@ -40,7 +40,7 @@ function matches(path: string, pathname: string): boolean {
 
 /**
  * Halaman Next.js yang sedang dibuka cocok dengan item menu ini? (pathname tanpa basePath)
- * Bila ada item menu lain yang jalurnya lebih spesifik (mis. /pesanan/manual di bawah /pesanan),
+ * Bila ada item menu lain yang jalurnya lebih spesifik (mis. /pesanan/resi-pending di bawah /pesanan),
  * hanya item yang paling spesifik yang aktif.
  */
 function isActive(entry: { app: boolean; url: string }, pathname: string, paths: string[]): boolean {

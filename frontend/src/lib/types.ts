@@ -243,8 +243,8 @@ export type Option = { value: string; label: string };
 export type OrderList = {
     query: Query;
     default_dates: boolean;
-    /** Saklar Semua / Instan / Ekspedisi di atas tab status (param `speed`: '' | fast | regular). */
-    speed_groups: { key: string; label: string; hint: string; total: number }[];
+    /** Saklar Semua / Marketplace / Manual (param `platform`: '' | marketplace | manual). */
+    source_groups: { key: string; label: string; hint: string; total: number }[];
     tabs: {
         key: string;
         label: string;

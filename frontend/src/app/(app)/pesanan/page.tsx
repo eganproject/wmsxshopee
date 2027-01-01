@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ChevronRightIcon, HomeIcon } from "@heroicons/react/24/outline";
 import { apiFetch } from "@/lib/api";
-import { redirectToRememberedSpeed } from "@/lib/orders-speed";
+import { redirectToRememberedSource } from "@/lib/orders-source";
 import type { OrderList } from "@/lib/types";
 import { OrdersView } from "@/components/orders/orders-view";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export default async function OrdersPage({ searchParams }: PageProps<"/pesanan">) {
   const params = await searchParams;
-  await redirectToRememberedSpeed("/pesanan", params);
+  await redirectToRememberedSource("/pesanan", params);
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (typeof value === "string" && value !== "") query.set(key, value);

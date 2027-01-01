@@ -48,7 +48,7 @@ class ApiPendingTrackingTest extends TestCase
         return $order;
     }
 
-    public function test_speed_switch_groups_instant_and_regular(): void
+    public function test_expedition_chips_can_combine_several_services(): void
     {
         $jne = Courier::firstOrCreate(['code' => 'JNE'], ['name' => 'JNE', 'is_active' => true]);
         $this->order('SO-SD', ['courier_id' => $jne->id, 'courier_service' => 'SPX Sameday']);
@@ -57,23 +57,51 @@ class ApiPendingTrackingTest extends TestCase
         $this->order('SO-RG', ['courier_id' => $jne->id, 'courier_service' => 'JNE REG']);
         $this->order('SO-PU', ['delivery_type' => 'self_pickup']);
 
-        $all = $this->getJson('/api/sales/orders')->assertOk();
-        $groups = collect($all->json('speed_groups'))->keyBy('key');
-        $this->assertSame([5, 3, 1], [$groups['']['total'], $groups['fast']['total'], $groups['regular']['total']]);
+        $numbers = fn (string $query) => collect($this->getJson('/api/sales/orders?'.$query)->assertOk()->json('orders'))->pluck('number')->sort()->values()->all();
 
-        $fast = $this->getJson('/api/sales/orders?speed=fast')->assertOk();
-        $this->assertEqualsCanonicalizing(['SO-SD', 'SO-IN', 'SO-PR'], collect($fast->json('orders'))->pluck('number')->all());
-        // Jumlah saklar tidak terpengaruh pilihan saklar itu sendiri.
-        $this->assertSame(3, collect($fast->json('speed_groups'))->firstWhere('key', 'fast')['total']);
+        // Satu chip seperti biasa; beberapa chip dipisah koma = salah satunya cocok.
+        $this->assertSame(['SO-RG'], $numbers('speed=regular'));
+        $this->assertSame(['SO-IN', 'SO-PR', 'SO-SD'], $numbers('speed=same_day,instant,instant_priority'));
+        $this->assertSame(['SO-PR', 'SO-RG'], $numbers('speed=instant_priority,regular'));
+        // Nilai lama dari saklar yang sudah dihapus tetap dikenal; nilai asing diabaikan.
+        $this->assertSame(['SO-IN', 'SO-PR', 'SO-SD'], $numbers('speed=fast'));
+        $this->assertSame(['SO-IN', 'SO-PR', 'SO-PU', 'SO-RG', 'SO-SD'], $numbers('speed=ngawur'));
+        $this->assertSame('Same Day, Reguler', SalesOrder::speedLabel('regular,same_day'));
+        $this->assertSame(['same_day', 'regular'], SalesOrder::speedFilters('regular,same_day'));
 
-        $regular = $this->getJson('/api/sales/orders?speed=regular')->assertOk();
-        $this->assertSame(['SO-RG'], collect($regular->json('orders'))->pluck('number')->all());
+        // Jumlah chip tidak terpengaruh chip ekspedisi yang sedang dipilih.
+        $chips = collect($this->getJson('/api/sales/orders?speed=regular')->json('chips.expeditions'))->keyBy('value');
+        $this->assertSame([1, 1, 1, 1], [$chips['same_day']['count'], $chips['instant']['count'], $chips['instant_priority']['count'], $chips['regular']['count']]);
 
-        // Halaman Blade & ekspor juga menerima speed=fast.
+        // Halaman Blade & ekspor juga menerima beberapa nilai.
         auth()->forgetGuards();
         auth()->shouldUse('web');
         $this->actingAs(User::where('username', 'superadmin')->first());
-        $this->get('/sales/orders?speed=fast')->assertOk()->assertSee('SO-SD')->assertDontSee('SO-RG');
+        $this->get('/sales/orders?speed=instant_priority,regular')->assertOk()->assertSee('SO-PR')->assertSee('SO-RG')->assertDontSee('SO-SD');
+    }
+
+    public function test_source_switch_groups_marketplace_and_manual(): void
+    {
+        $shop = ShopeeShop::create(['environment' => 'test', 'shop_id' => 778, 'shop_name' => 'Toko Hijau', 'warehouse_id' => $this->warehouse->id, 'status' => 'connected']);
+        $this->order('SO-SP', ['shopee_shop_id' => $shop->id, 'channel_name' => 'Toko Hijau']);
+        $this->order('SO-WA', []);
+        $this->order('BKM-1', ['kind' => 'outbound', 'outbound_purpose' => 'sample']);
+
+        $all = $this->getJson('/api/sales/orders')->assertOk();
+        $groups = collect($all->json('source_groups'))->keyBy('key');
+        $this->assertSame([3, 1, 2], [$groups['']['total'], $groups['marketplace']['total'], $groups['manual']['total']]);
+
+        // Marketplace = Shopee atau TikTok; chip Platform di bawahnya hanya Semua (marketplace) / Shopee / TikTok.
+        $marketplace = $this->getJson('/api/sales/orders?platform=marketplace')->assertOk();
+        $this->assertSame(['SO-SP'], collect($marketplace->json('orders'))->pluck('number')->all());
+        $this->assertSame(['marketplace', 'shopee', 'tiktok'], collect($marketplace->json('chips.platforms'))->pluck('value')->all());
+
+        // Manual = bukan marketplace, termasuk barang keluar manual; chip Jenis memisahkannya.
+        $manual = $this->getJson('/api/sales/orders?platform=manual')->assertOk();
+        $this->assertEqualsCanonicalizing(['SO-WA', 'BKM-1'], collect($manual->json('orders'))->pluck('number')->all());
+        $this->assertSame(['SO-WA'], collect($this->getJson('/api/sales/orders?platform=manual&kind=sale')->json('orders'))->pluck('number')->all());
+        // Jumlah saklar tidak terpengaruh pilihan saklar itu sendiri.
+        $this->assertSame(1, collect($manual->json('source_groups'))->firstWhere('key', 'marketplace')['total']);
     }
 
     public function test_pending_tracking_lists_unhanded_and_unscanned_orders_before_today(): void
