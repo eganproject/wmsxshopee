@@ -139,6 +139,12 @@ class User extends Authenticatable
 
     public function hasAllShops(): bool
     {
+        // Kolom all_shops belum ada (migrasi akses toko belum dijalankan):
+        // perlakukan seperti sebelum fitur ini, semua toko, agar login tidak 500.
+        if ($this->exists && ! array_key_exists('all_shops', $this->getAttributes())) {
+            return true;
+        }
+
         return $this->all_shops || $this->isSuperAdmin();
     }
 
