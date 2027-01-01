@@ -36,12 +36,13 @@ class LostItemsReport extends Report
             ->where('lost_date', '<', $this->to->copy()->addDay()->toDateString())
             ->when($this->warehouseId(), fn ($q, $id) => $q->where('warehouse_id', $id))
             ->when(isset(LostItem::SOURCES[$this->request->input('source')]), fn ($q) => $q->where('source', $this->request->input('source')))
-            ->when($this->hasSearch(), function (Builder $q) {
-                $like = $this->like();
-                $q->where(fn ($q) => $q->where('reference', 'like', $like)
+            ->tap(fn (Builder $q) => $this->applySearch($q,
+                fn ($q, string $search, string $like) => $q->where('reference', 'like', $like)
                     ->orWhereHas('variant', fn ($v) => $v->where('sku', 'like', $like)->orWhere('barcode', 'like', $like)
-                        ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $like))));
-            })
+                        ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $like))),
+                fn ($q, array $terms) => $q->whereIn('reference', $terms)
+                    ->orWhereHas('variant', fn ($v) => $v->whereIn('sku', $terms)->orWhereIn('barcode', $terms)
+                        ->orWhereHas('product', fn ($p) => $p->whereIn('name', $terms)))))
             ->latest('lost_date')
             ->latest('id');
     }

@@ -234,8 +234,14 @@ class StockAnalytics
             return $row;
         });
 
-        if (filled($search)) {
-            $needle = mb_strtolower(trim($search));
+        $terms = SearchTerms::parse($search);
+        if (count($terms) > 1) {
+            // Banyak SKU ditempel sekaligus: cocok persis SKU / nama (tanpa peduli huruf besar-kecil).
+            $wanted = array_flip(array_map('mb_strtolower', $terms));
+            $rows = $rows->filter(fn ($row) => isset($wanted[mb_strtolower($row->sku)])
+                || isset($wanted[mb_strtolower($row->product_name)]))->values();
+        } elseif ($terms !== []) {
+            $needle = mb_strtolower($terms[0]);
             $rows = $rows->filter(fn ($row) => str_contains(mb_strtolower($row->sku), $needle)
                 || str_contains(mb_strtolower($row->product_name), $needle)
                 || str_contains(mb_strtolower((string) $row->variant_name), $needle))->values();
@@ -247,7 +253,9 @@ class StockAnalytics
     /** @param  Builder|\Illuminate\Database\Query\Builder  $query */
     private static function search($query, string $search): void
     {
-        $like = '%'.trim($search).'%';
-        $query->where(fn ($q) => $q->where('product_variants.sku', 'like', $like)->orWhere('products.name', 'like', $like));
+        // Banyak SKU ditempel sekaligus (per baris / koma): cocok persis SKU / barcode / nama.
+        SearchTerms::apply($query, SearchTerms::parse($search),
+            fn ($q, string $term, string $like) => $q->where('product_variants.sku', 'like', $like)->orWhere('products.name', 'like', $like),
+            fn ($q, array $terms) => $q->whereIn('product_variants.sku', $terms)->orWhereIn('product_variants.barcode', $terms)->orWhereIn('products.name', $terms));
     }
 }

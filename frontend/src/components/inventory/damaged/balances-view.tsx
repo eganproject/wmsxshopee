@@ -50,7 +50,7 @@ export function BalancesView({ data }: { data: DamagedBalanceList }) {
       )}
 
       <div className="card">
-        <ListFilters path={DAMAGED_PATH} search={query.search ?? ""} placeholder="Cari SKU atau nama produk..." filtered={data.filtered}>
+        <ListFilters path={DAMAGED_PATH} search={query.search ?? ""} placeholder="Cari SKU atau nama produk..." filtered={data.filtered} multi>
           <SelectInput name="warehouse" defaultValue={query.warehouse ?? ""} className="form-input lg:w-44" aria-label="Gudang">
             <option value="">Semua gudang</option>
             {data.options.warehouses.map((w) => (

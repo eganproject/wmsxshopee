@@ -14,6 +14,7 @@ use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Support\Barcodes;
 use App\Support\Frontend;
+use App\Support\SearchTerms;
 use App\Support\XlsxExport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -47,12 +48,14 @@ class DamagedStocks
             ->select('damaged_stocks.*')
             ->when(! $request->boolean('zero'), fn ($query) => $query->where('damaged_stocks.qty', '>', 0))
             ->when($request->filled('warehouse'), fn ($query) => $query->where('damaged_stocks.warehouse_id', $request->integer('warehouse')))
-            ->when($request->filled('search'), function ($query) use ($request) {
-                $like = '%'.$request->string('search')->trim().'%';
-                $query->where(fn ($q) => $q->where('product_variants.sku', 'like', $like)
+            // Banyak SKU ditempel sekaligus: cocok persis SKU / barcode / nama produk.
+            ->tap(fn ($query) => SearchTerms::apply($query, SearchTerms::fromRequest($request),
+                fn ($q, string $search, string $like) => $q->where('product_variants.sku', 'like', $like)
                     ->orWhere('product_variants.barcode', 'like', $like)
-                    ->orWhere('products.name', 'like', $like));
-            })
+                    ->orWhere('products.name', 'like', $like),
+                fn ($q, array $terms) => $q->whereIn('product_variants.sku', $terms)
+                    ->orWhereIn('product_variants.barcode', $terms)
+                    ->orWhereIn('products.name', $terms)))
             ->orderBy('product_variants.sku')
             ->orderBy('damaged_stocks.warehouse_id');
     }
@@ -114,11 +117,12 @@ class DamagedStocks
             ->when($request->filled('variant'), fn ($query) => $query->where('product_variant_id', $request->integer('variant')))
             ->when($request->filled('from'), fn ($query) => $query->whereDate('movement_date', '>=', $request->date('from')))
             ->when($request->filled('to'), fn ($query) => $query->whereDate('movement_date', '<=', $request->date('to')))
-            ->when($request->filled('search'), function ($query) use ($request) {
-                $like = '%'.$request->string('search')->trim().'%';
-                $query->where(fn ($q) => $q->where('reference', 'like', $like)
-                    ->orWhereHas('variant', fn ($v) => $v->where('sku', 'like', $like)->orWhereHas('product', fn ($p) => $p->where('name', 'like', $like))));
-            })
+            ->tap(fn ($query) => SearchTerms::apply($query, SearchTerms::fromRequest($request),
+                fn ($q, string $search, string $like) => $q->where('reference', 'like', $like)
+                    ->orWhereHas('variant', fn ($v) => $v->where('sku', 'like', $like)->orWhereHas('product', fn ($p) => $p->where('name', 'like', $like))),
+                fn ($q, array $terms) => $q->whereIn('reference', $terms)
+                    ->orWhereHas('variant', fn ($v) => $v->whereIn('sku', $terms)->orWhereIn('barcode', $terms)
+                        ->orWhereHas('product', fn ($p) => $p->whereIn('name', $terms)))))
             ->latest('movement_date')
             ->latest('id');
     }

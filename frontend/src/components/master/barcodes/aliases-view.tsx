@@ -109,7 +109,7 @@ export function BarcodeAliasesView({ data }: { data: BarcodeAliasList }) {
     <>
       {can.edit && <AddAliasForm lookupUrl="/api/master/barcodes/lookup" />}
       <div className="card">
-        <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari barcode, SKU atau nama produk..." filtered={data.filtered} />
+        <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari barcode, SKU atau nama produk..." filtered={data.filtered} multi />
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead className="bg-slate-50 text-left text-[13px] text-slate-500">

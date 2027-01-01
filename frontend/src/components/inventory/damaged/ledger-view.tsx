@@ -21,7 +21,7 @@ export function LedgerView({ data }: { data: DamagedLedgerList }) {
 
   return (
     <div className="card">
-      <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari SKU, produk, atau no. dokumen..." filtered={data.filtered}>
+      <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari SKU, produk, atau no. dokumen..." filtered={data.filtered} multi>
         {query.variant && <input type="hidden" name="variant" value={query.variant} />}
         <SelectInput name="type" defaultValue={query.type ?? ""} className="form-input lg:w-44" aria-label="Jenis">
           <option value="">Semua jenis</option>

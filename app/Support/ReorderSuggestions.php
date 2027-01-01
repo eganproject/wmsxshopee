@@ -70,10 +70,10 @@ class ReorderSuggestions
             ->leftJoinSub($incoming, 'incoming', $perWarehouse('incoming'))
             ->leftJoin('warehouses as supply', 'supply.id', '=', 'warehouses.supply_warehouse_id')
             ->where(fn ($q) => $q->whereRaw(StockLevels::HAS_MINIMUM)->orWhere('sold.qty', '>', 0))
-            ->when(filled($search), function ($q) use ($search) {
-                $like = '%'.trim($search).'%';
-                $q->where(fn ($q) => $q->where('product_variants.sku', 'like', $like)->orWhere('products.name', 'like', $like));
-            })
+            // Banyak SKU ditempel sekaligus (per baris / koma): cocok persis SKU / barcode / nama.
+            ->tap(fn ($query) => SearchTerms::apply($query, SearchTerms::parse($search),
+                fn ($q, string $term, string $like) => $q->where('product_variants.sku', 'like', $like)->orWhere('products.name', 'like', $like),
+                fn ($q, array $terms) => $q->whereIn('product_variants.sku', $terms)->orWhereIn('product_variants.barcode', $terms)->orWhereIn('products.name', $terms)))
             ->toBase()
             ->selectRaw('product_variants.id, product_variants.sku, product_variants.name as variant_name, '.StockLevels::MINIMUM.' as min_stock,
                 warehouses.id as warehouse_id, warehouses.code as warehouse_code, supply.code as supply_code,

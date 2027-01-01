@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
-import { ArrowUpIcon, BuildingOffice2Icon, CheckIcon, CubeIcon, ExclamationTriangleIcon, FunnelIcon, MagnifyingGlassIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ArrowUpIcon, BuildingOffice2Icon, CheckIcon, CubeIcon, ExclamationTriangleIcon, FunnelIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { MasterResult, SkuSettingBin, SkuSettingRow, SkuSettingsPage } from "@/lib/types";
 import { clientApi, ClientApiError } from "@/lib/client-api";
 import { withQuery } from "@/lib/query";
@@ -15,6 +15,7 @@ import { LocalSelect } from "@/components/ui/local-select";
 import { useToast } from "@/components/ui/toast";
 import { ListFooter } from "@/components/master/list-tools";
 import { SelectInput } from "@/components/ui/select-input";
+import { MultiSearch } from "@/components/ui/multi-search";
 
 export const SKU_SETTINGS_PATH = "/inventori/sku-gudang";
 type Setting = { bins: SkuSettingBin[]; min_qty: string; max_qty: string };
@@ -83,7 +84,7 @@ export function SkuSettingsView({ data }: { data: SkuSettingsPage }) {
           e.preventDefault();
           applyFilters(e.currentTarget);
         }}
-        className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-center"
+        className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-start"
         data-testid="sku-settings-filters"
       >
         <SelectInput name="warehouse" defaultValue={warehouse ? String(warehouse.id) : ""} className="form-input lg:w-56" aria-label="Gudang" onChange={submitOnChange}>
@@ -93,10 +94,7 @@ export function SkuSettingsView({ data }: { data: SkuSettingsPage }) {
             </option>
           ))}
         </SelectInput>
-        <div className="relative flex-1">
-          <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-slate-400" />
-          <input type="search" name="search" defaultValue={query.search ?? ""} placeholder="Cari SKU, barcode atau nama produk..." className="form-input pl-11" />
-        </div>
+        <MultiSearch defaultValue={query.search ?? ""} placeholder="Cari SKU, barcode atau nama produk..." />
         <SelectInput name="filter" defaultValue={query.filter ?? ""} className="form-input lg:w-52" aria-label="Saring" onChange={submitOnChange}>
           {data.options.filters.map((f) => (
             <option key={f.value} value={f.value}>

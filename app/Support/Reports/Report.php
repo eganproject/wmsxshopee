@@ -5,7 +5,10 @@ namespace App\Support\Reports;
 use App\Models\Warehouse;
 use App\Support\Frontend;
 use App\Support\ReportsMenu;
+use App\Support\SearchTerms;
+use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator as PaginatorContract;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
@@ -83,12 +86,29 @@ abstract class Report
 
     protected function like(): string
     {
-        return '%'.$this->request->string('search')->trim().'%';
+        return SearchTerms::like((string) $this->request->input('search'));
     }
 
     protected function hasSearch(): bool
     {
-        return $this->request->filled('search');
+        return $this->searchTerms() !== [];
+    }
+
+    /** @return list<string> */
+    protected function searchTerms(): array
+    {
+        return SearchTerms::fromRequest($this->request);
+    }
+
+    /**
+     * Pencarian SKU gaya Ginee: satu kata → "mengandung" lewat $single(q, term, like);
+     * banyak kata (per baris / koma) → cocok persis lewat $multiple(q, terms).
+     *
+     * @param  Builder|\Illuminate\Database\Query\Builder  $query
+     */
+    protected function applySearch($query, Closure $single, Closure $multiple): void
+    {
+        SearchTerms::apply($query, $this->searchTerms(), $single, $multiple);
     }
 
     /** @return array{0: Carbon, 1: Carbon} */
@@ -193,7 +213,8 @@ abstract class Report
 
     protected function searchFilter(string $placeholder = 'Cari SKU atau nama produk...'): array
     {
-        return ['type' => 'search', 'name' => 'search', 'value' => (string) $this->request->input('search', ''), 'placeholder' => $placeholder];
+        return ['type' => 'search', 'name' => 'search', 'value' => (string) $this->request->input('search', ''), 'placeholder' => $placeholder,
+            'multi_placeholder' => 'Satu SKU / barcode per baris.'];
     }
 
     /** @param  list<array{value: string, text: string}>  $options */

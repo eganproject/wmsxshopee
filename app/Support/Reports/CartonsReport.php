@@ -50,10 +50,9 @@ class CartonsReport extends Report
             ->join('product_variants', 'product_variants.id', '=', 'cartons.product_variant_id')
             ->join('products', 'products.id', '=', 'product_variants.product_id')
             ->leftJoin('units', 'units.id', '=', 'products.unit_id')
-            ->when($this->hasSearch(), function (Builder $q) {
-                $like = $this->like();
-                $q->where(fn ($q) => $q->where('product_variants.sku', 'like', $like)->orWhere('product_variants.barcode', 'like', $like)->orWhere('products.name', 'like', $like));
-            })
+            ->tap(fn (Builder $q) => $this->applySearch($q,
+                fn ($q, string $search, string $like) => $q->where('product_variants.sku', 'like', $like)->orWhere('product_variants.barcode', 'like', $like)->orWhere('products.name', 'like', $like),
+                fn ($q, array $terms) => $q->whereIn('product_variants.sku', $terms)->orWhereIn('product_variants.barcode', $terms)->orWhereIn('products.name', $terms)))
             ->selectRaw("cartons.warehouse_id, warehouses.code as warehouse_code, warehouses.name as warehouse_name,
                 cartons.product_variant_id, product_variants.sku, product_variants.name as variant_name, product_variants.pcs_per_carton, products.name as product_name, units.code as unit_code,
                 COUNT(*) as cartons_total,

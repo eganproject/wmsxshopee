@@ -64,13 +64,15 @@ class RequestFulfillmentReport extends Report
             ->when($this->request->filled('to_warehouse'), fn ($q) => $q->where('stock_requests.to_warehouse_id', $this->request->integer('to_warehouse')))
             ->when($this->from, fn ($q) => $q->where('stock_requests.request_date', '>=', $this->from->toDateString()))
             ->when($this->to, fn ($q) => $q->where('stock_requests.request_date', '<', $this->to->copy()->addDay()->toDateString()))
-            ->when($this->hasSearch(), function (Builder $q) {
-                $like = $this->like();
-                $q->where(fn ($q) => $q->where('stock_requests.number', 'like', $like)
+            ->tap(fn (Builder $q) => $this->applySearch($q,
+                fn ($q, string $search, string $like) => $q->where('stock_requests.number', 'like', $like)
                     ->orWhere('stock_requests.reference', 'like', $like)
                     ->orWhereHas('variant', fn ($v) => $v->where('sku', 'like', $like)->orWhere('barcode', 'like', $like)
-                        ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $like))));
-            });
+                        ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $like))),
+                fn ($q, array $terms) => $q->whereIn('stock_requests.number', $terms)
+                    ->orWhereIn('stock_requests.reference', $terms)
+                    ->orWhereHas('variant', fn ($v) => $v->whereIn('sku', $terms)->orWhereIn('barcode', $terms)
+                        ->orWhereHas('product', fn ($p) => $p->whereIn('name', $terms)))));
     }
 
     private static function applyStatus(Builder $query, ?string $status): Builder

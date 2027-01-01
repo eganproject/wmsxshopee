@@ -12,6 +12,7 @@ use App\Services\Shopee\ShopeeCatalog;
 use App\Services\Tiktok\TiktokCatalog;
 use App\Services\WarehouseSupply;
 use App\Support\Frontend;
+use App\Support\SearchTerms;
 use App\Support\StockPushError;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
@@ -233,7 +234,7 @@ class ChannelProducts
     private function listings(Collection $scope, Request $request): Builder
     {
         $removed = $request->input('status') === 'removed';
-        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], trim($request->string('search')->toString())).'%';
+        $terms = SearchTerms::fromRequest($request);
         $union = null;
 
         foreach ($scope->groupBy('platform') as $platform => $shops) {
@@ -254,10 +255,14 @@ class ChannelProducts
                 ->selectRaw('SUM(CASE WHEN stock_error IS NOT NULL THEN 1 ELSE 0 END) as failed')
                 ->whereIn($shopColumn, $ids)
                 ->when($removed, fn ($q) => $q->whereNotNull('removed_at'), fn ($q) => $q->whereNull('removed_at'))
-                ->when($request->filled('search'), fn ($q) => $q->whereIn($listingColumn, fn ($sub) => $sub->select($listingColumn)->from($table)
+                // Banyak SKU ditempel sekaligus: cocok persis SKU channel, ID produk, atau nama.
+                ->when($terms !== [], fn ($q) => $q->whereIn($listingColumn, fn ($sub) => $sub->select($listingColumn)->from($table)
                     ->whereIn($shopColumn, $ids)
-                    ->where(fn ($w) => $w->where($nameColumn, 'like', $like)->orWhere($skuColumn, 'like', $like)
-                        ->orWhere($variantColumn, 'like', $like)->orWhere($listingColumn, 'like', $like))))
+                    ->tap(fn ($sub) => SearchTerms::apply($sub, $terms,
+                        fn ($w, string $search, string $like) => $w->where($nameColumn, 'like', $like)->orWhere($skuColumn, 'like', $like)
+                            ->orWhere($variantColumn, 'like', $like)->orWhere($listingColumn, 'like', $like),
+                        fn ($w, array $terms) => $w->whereIn($skuColumn, $terms)->orWhereIn($listingColumn, $terms)
+                            ->orWhereIn($nameColumn, $terms)->orWhereIn($variantColumn, $terms)))))
                 ->when($request->input('listing') === 'live', fn ($q) => $q->whereIn('channel_status', self::LIVE_STATUSES))
                 ->when($request->input('listing') === 'hidden', fn ($q) => $q->whereNotNull('channel_status')->whereNotIn('channel_status', self::LIVE_STATUSES))
                 ->groupBy($shopColumn, $listingColumn);

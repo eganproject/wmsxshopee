@@ -7,6 +7,7 @@ use App\Models\ProductBarcode;
 use App\Models\ProductVariant;
 use App\Support\Barcodes;
 use App\Support\Frontend;
+use App\Support\SearchTerms;
 use App\Support\XlsxExport;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,16 +29,19 @@ class BarcodeAliases
     /** Daftar alias, urut barcode; ?search mencari barcode, catatan, SKU, atau nama produk. */
     public static function query(Request $request): Builder
     {
-        $search = trim((string) $request->input('search'));
-        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $search).'%';
-
         return ProductBarcode::query()
             ->with(['variant.product', 'creator'])
-            ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
-                ->where('barcode', 'like', $like)
-                ->orWhere('notes', 'like', $like)
-                ->orWhereHas('variant', fn (Builder $v) => $v->where('sku', 'like', $like)
-                    ->orWhereHas('product', fn (Builder $p) => $p->where('name', 'like', $like)))))
+            ->tap(fn (Builder $query) => SearchTerms::apply($query, SearchTerms::fromRequest($request),
+                fn (Builder $q, string $search, string $like) => $q
+                    ->where('barcode', 'like', $like)
+                    ->orWhere('notes', 'like', $like)
+                    ->orWhereHas('variant', fn (Builder $v) => $v->where('sku', 'like', $like)
+                        ->orWhereHas('product', fn (Builder $p) => $p->where('name', 'like', $like))),
+                // Banyak kode sekaligus: cocok persis alias, SKU, barcode utama, atau nama produk.
+                fn (Builder $q, array $terms) => $q
+                    ->whereIn('barcode', $terms)
+                    ->orWhereHas('variant', fn (Builder $v) => $v->whereIn('sku', $terms)->orWhereIn('barcode', $terms)
+                        ->orWhereHas('product', fn (Builder $p) => $p->whereIn('name', $terms)))))
             ->orderBy('barcode');
     }
 

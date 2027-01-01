@@ -23,7 +23,7 @@ export function ProductsView({ data }: { data: ProductList }) {
 
   return (
     <div className="card">
-      <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari SKU, nama produk, atau barcode..." filtered={data.filtered}>
+      <ListFilters path={PATH} search={query.search ?? ""} placeholder="Cari SKU, nama produk, atau barcode..." filtered={data.filtered} multi>
         <SelectInput name="category" defaultValue={query.category ?? ""} className="form-input md:w-48" aria-label="Kategori">
           <option value="">Semua kategori</option>
           {data.options.categories.map((c) => (

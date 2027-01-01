@@ -13,6 +13,7 @@ use App\Models\TiktokShop;
 use App\Models\TiktokSkuMapping;
 use App\Services\WarehouseSupply;
 use App\Support\Frontend;
+use App\Support\SearchTerms;
 use App\Support\XlsxExport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -92,16 +93,21 @@ class ProductStatus
     {
         $request = $this->request;
         $status = $useRequestStatus ? $request->input('status') : $status;
-        $search = $withSearch && $request->filled('search');
-        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], trim($request->string('search')->toString())).'%';
+        $terms = $withSearch ? SearchTerms::fromRequest($request) : [];
 
+        // Banyak SKU ditempel sekaligus: cocok persis SKU / nama.
         $query = $this->type === 'bundle'
             ? Bundle::query()->where('is_active', true)
-                ->when($search, fn ($q) => $q->where(fn ($q) => $q->where('sku', 'like', $like)->orWhere('name', 'like', $like)))
+                ->tap(fn ($query) => SearchTerms::apply($query, $terms,
+                    fn ($q, string $search, string $like) => $q->where('sku', 'like', $like)->orWhere('name', 'like', $like),
+                    fn ($q, array $terms) => $q->whereIn('sku', $terms)->orWhereIn('name', $terms)))
             : ProductVariant::query()->with('product:id,name')->where('is_active', true)
                 ->whereHas('product', fn ($q) => $q->where('is_active', true))
-                ->when($search, fn ($q) => $q->where(fn ($q) => $q->where('sku', 'like', $like)->orWhere('name', 'like', $like)
-                    ->orWhereHas('product', fn ($q) => $q->where('name', 'like', $like))));
+                ->tap(fn ($query) => SearchTerms::apply($query, $terms,
+                    fn ($q, string $search, string $like) => $q->where('sku', 'like', $like)->orWhere('name', 'like', $like)
+                        ->orWhereHas('product', fn ($q) => $q->where('name', 'like', $like)),
+                    fn ($q, array $terms) => $q->whereIn('sku', $terms)->orWhereIn('barcode', $terms)
+                        ->orWhereHas('product', fn ($q) => $q->whereIn('name', $terms))));
 
         $scope = $this->scope;
         // Ada pemetaan di salah satu toko dalam cakupan (opsional: yang gagal kirim stok).

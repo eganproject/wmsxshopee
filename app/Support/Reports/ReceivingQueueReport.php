@@ -57,14 +57,16 @@ class ReceivingQueueReport extends Report
             ->where(fn ($q) => $q->whereIn('status', self::OPEN_STATUSES)
                 ->orWhere(fn ($q) => $q->where('received_at', '>=', $this->from)->where('received_at', '<', $toExclusive)))
             ->when($this->warehouseId(), fn ($q, $id) => $q->where('warehouse_id', $id))
-            ->when($this->hasSearch(), function (Builder $q) {
-                $like = $this->like();
-                $q->where(fn ($q) => $q->where('number', 'like', $like)
+            ->tap(fn (Builder $q) => $this->applySearch($q,
+                fn ($q, string $search, string $like) => $q->where('number', 'like', $like)
                     ->orWhere('supplier_reference', 'like', $like)
                     ->orWhereHas('supplier', fn ($s) => $s->where('name', 'like', $like))
                     ->orWhereHas('items.variant', fn ($v) => $v->where('sku', 'like', $like)
-                        ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $like))));
-            });
+                        ->orWhereHas('product', fn ($p) => $p->where('name', 'like', $like))),
+                fn ($q, array $terms) => $q->whereIn('number', $terms)
+                    ->orWhereIn('supplier_reference', $terms)
+                    ->orWhereHas('items.variant', fn ($v) => $v->whereIn('sku', $terms)->orWhereIn('barcode', $terms)
+                        ->orWhereHas('product', fn ($p) => $p->whereIn('name', $terms)))));
     }
 
     public function query(): Builder

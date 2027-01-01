@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "@/lib/use-router";
 import clsx from "clsx";
-import { CheckBadgeIcon, CheckCircleIcon, ExclamationTriangleIcon, FunnelIcon, MagnifyingGlassIcon, MinusCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { CheckBadgeIcon, CheckCircleIcon, ExclamationTriangleIcon, FunnelIcon, MinusCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { ProductStatusBreakdown, ProductStatusCell, ProductStatusPage } from "@/lib/types";
 import { withQuery } from "@/lib/query";
 import { num } from "@/lib/format";
@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ListFooter } from "@/components/master/list-tools";
 import { PlatformBadge } from "./marketplace-page";
 import { SelectInput } from "@/components/ui/select-input";
+import { MultiSearch } from "@/components/ui/multi-search";
 
 export const PRODUCT_STATUS_PATH = "/marketplace/status-produk";
 
@@ -94,7 +95,7 @@ export function ProductStatusView({ data }: { data: ProductStatusPage }) {
       <div className="card">
         <form
           method="GET"
-          className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-center"
+          className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-start"
           onSubmit={(e) => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
@@ -104,10 +105,7 @@ export function ProductStatusView({ data }: { data: ProductStatusPage }) {
             );
           }}
         >
-          <div className="relative flex-1">
-            <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
-            <input type="search" name="search" defaultValue={query.search ?? ""} placeholder="Cari SKU atau nama..." className="form-input pl-8" />
-          </div>
+          <MultiSearch defaultValue={query.search ?? ""} placeholder="Cari SKU atau nama..." compact />
           <SelectInput
             name="shop"
             defaultValue={query.shop ?? ""}

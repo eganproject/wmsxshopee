@@ -16,7 +16,6 @@ import {
   FunnelIcon,
   GiftIcon,
   InformationCircleIcon,
-  MagnifyingGlassIcon,
   PlusIcon,
   ShieldCheckIcon,
   ShieldExclamationIcon,
@@ -39,6 +38,7 @@ import { useToast } from "@/components/ui/toast";
 import { ListFooter } from "@/components/master/list-tools";
 import { MarketplacePageHead } from "./marketplace-page";
 import { SelectInput } from "@/components/ui/select-input";
+import { MultiSearch } from "@/components/ui/multi-search";
 
 export const mappingsPath = (platform: string, shop: number) => `/marketplace/pemetaan/${platform}/${shop}`;
 
@@ -183,23 +183,19 @@ export function SkuMappingsView({ data }: { data: SkuMappingsPage }) {
       <div className="card">
         <form
           method="GET"
-          className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-center"
+          className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-start"
           onSubmit={(e) => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
             router.push(path + withQuery(query, { search: String(form.get("search") ?? "") || null, status: String(form.get("status") ?? "") || null }, ["page"]));
           }}
         >
-          <div className="relative flex-1">
-            <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="search"
-              name="search"
-              defaultValue={query.search ?? ""}
-              placeholder={`Cari SKU, nama produk, variasi atau ${data.platform === "shopee" ? "item ID" : "ID"}...`}
-              className="form-input pl-8"
-            />
-          </div>
+          <MultiSearch
+            defaultValue={query.search ?? ""}
+            placeholder={`Cari SKU, nama produk, variasi atau ${data.platform === "shopee" ? "item ID" : "ID"}...`}
+            multiPlaceholder="Satu SKU channel / SKU Optima per baris."
+            compact
+          />
           <SelectInput
             name="status"
             defaultValue={query.status ?? ""}
